@@ -1376,6 +1376,205 @@ function addPerson(parent, kind, opt){
   }
   addPerson(hubSign, 'teacherA', { scale: PS * 1.18, y: H0, mode: 'circle', c: [0, 0], r: 1.3, speed: 0.1 });
 }
+/* =========================================================
+   學校教職員小人（16 位，各帶代表道具）
+   ========================================================= */
+function textPlane(txt, w, h, bg, fg, vertical = false){
+  const cw = vertical ? 128 : 256, ch = vertical ? 128 * txt.length : 112;
+  const cv = document.createElement('canvas'); cv.width = cw; cv.height = ch; const x = cv.getContext('2d');
+  x.fillStyle = bg; x.fillRect(0, 0, cw, ch); x.fillStyle = fg; x.textAlign = 'center'; x.textBaseline = 'middle';
+  x.font = `900 ${vertical ? 96 : Math.min(84, 220 / txt.length)}px "Noto Sans TC","Microsoft JhengHei",sans-serif`;
+  if (vertical) [...txt].forEach((c, i) => x.fillText(c, cw / 2, 64 + i * 128)); else x.fillText(txt, cw / 2, ch / 2 + 4);
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace;
+  return new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: t, toneMapped: false, side: THREE.DoubleSide }));
+}
+function makeFigure(o){
+  const g = new THREE.Group(), b = new THREE.Group(); g.add(b);
+  const skin = M(SKIN), black = M(0x2b2838), shirt = M(o.shirt), pants = M(o.pants);
+  const legs = [], arms = [];
+  for (const s of [-1, 1]){
+    const lg = new THREE.Group(); lg.position.set(0.075 * s, 0.32, 0); b.add(lg);
+    if (o.shorts){ put(lg, G.box, skin, 0, -0.14, 0, 0.075, 0.2, 0.08); put(lg, G.box, M(0xfafafa), 0, -0.25, 0, 0.08, 0.05, 0.085); }
+    else put(lg, G.box, o.skirt ? M(0xfafafa) : pants, 0, -0.13, 0, 0.09, 0.26, 0.1);
+    put(lg, G.box, M(o.shoes ?? 0x3b2a20), 0, -0.3, 0.02, 0.095, 0.05, 0.15);
+    legs.push(lg);
+    const am = new THREE.Group(); am.position.set(0.19 * s, 0.6, 0); b.add(am);
+    put(am, G.box, shirt, 0, -0.06, 0, 0.085, 0.14, 0.095);
+    put(am, G.box, skin, 0, -0.17, 0, 0.065, 0.12, 0.065);
+    put(am, G.ball, skin, 0, -0.24, 0, 0.045);
+    arms.push(am);
+  }
+  if (o.skirt) put(b, G.cone, M(o.skirt), 0, 0.36, 0, 0.24, 0.3, 0.2);
+  else put(b, G.box, pants, 0, 0.33, 0, 0.3, 0.12, 0.18);
+  put(b, G.box, shirt, 0, 0.5, 0, 0.32, 0.26, 0.19);
+  if (o.tie) put(b, G.box, M(o.tie), 0, 0.5, 0.097, 0.04, 0.2, 0.005);
+  if (o.vest) { put(b, G.box, M(o.vest), 0, 0.48, 0, 0.33, 0.2, 0.2); }
+  if (o.apron) put(b, G.box, M(o.apron), 0, 0.42, 0.1, 0.26, 0.34, 0.01);
+  if (o.coat) for (const s of [-1, 1]) put(b, G.box, M(o.coat), 0.11 * s, 0.42, 0.005, 0.12, 0.42, 0.21);
+  if (o.belt) put(b, G.box, M(0x5a3a24), 0, 0.39, 0, 0.33, 0.035, 0.2);
+  const headY = 0.83, head = new THREE.Group(); head.position.y = headY; b.add(head);
+  if (o.monitor){
+    put(head, G.box, M(0xe7e0cc), 0, 0, -0.02, 0.4, 0.32, 0.3); put(head, G.box, M(0x1d2b2a), 0, 0.01, 0.131, 0.32, 0.24, 0.01);
+    const sc = M(0x5ff0c8, {extra:{emissive:0x5ff0c8, emissiveIntensity:0.9}});
+    for (const s of [-1, 1]) put(head, G.box, sc, 0.07 * s, 0.04, 0.137, 0.04, 0.04, 0.005);
+    put(head, G.box, sc, 0, -0.05, 0.137, 0.12, 0.025, 0.005); for (const s of [-1, 1]) put(head, G.box, sc, 0.07 * s, -0.035, 0.137, 0.025, 0.03, 0.005);
+    put(head, G.box, M(0xe7e0cc), 0, -0.2, -0.02, 0.12, 0.08, 0.12);
+  } else {
+    put(head, G.ball, skin, 0, 0, 0, 0.2, 0.2, 0.2);
+    const mouthO = o.shout !== false;
+    for (const s of [-1, 1]){ put(head, G.ball, black, 0.07 * s, 0, 0.18, 0.025, 0.035, 0.02);
+      put(head, G.box, black, 0.075 * s, 0.06, 0.18, 0.07, 0.015, 0.01, 0, 0, s * 0.35); }
+    if (mouthO) put(head, G.ball, M(0x8a2b2b), 0, -0.09, 0.17, 0.05, 0.04, 0.02); else put(head, G.box, M(0xc9785f), 0, -0.09, 0.19, 0.05, 0.012, 0.01);
+    if (o.mask) put(head, G.box, M(0xbfe3f2), 0, -0.08, 0.16, 0.22, 0.1, 0.06);
+    const hc = M(o.hairC ?? 0x2b2220);
+    if (o.hair === 'short' || o.hair === 'spiky'){ put(head, G.ball, hc, 0, 0.07, -0.02, 0.215, 0.16, 0.215); put(head, G.box, hc, 0, 0.12, 0.12, 0.3, 0.07, 0.1);
+      if (o.hair === 'spiky') for (let q = 0; q < 5; q++) put(head, G.cone, hc, -0.12 + q * 0.06, 0.22, 0, 0.04, 0.12, 0.04, 0, 0, (q - 2) * 0.25); }
+    if (o.hair === 'pony' || o.hair === 'bun' || o.hair === 'bob'){ put(head, G.ball, hc, 0, 0.06, -0.02, 0.22, 0.18, 0.22); put(head, G.box, hc, 0, 0.12, 0.13, 0.32, 0.07, 0.1);
+      for (const s of [-1, 1]) put(head, G.box, hc, 0.18 * s, -0.05, 0.02, 0.06, o.hair === 'bob' ? 0.26 : 0.2, 0.16);
+      if (o.hair === 'pony'){ put(head, G.ball, hc, 0.16, -0.06, -0.2, 0.07, 0.2, 0.07); }
+      if (o.hair === 'bun') put(head, G.ball, hc, 0, 0.18, -0.15, 0.09); }
+    if (o.glasses){ for (const s of [-1, 1]) put(head, G.torus, black, 0.075 * s, 0, 0.19, 0.055, 0.055, 0.04); put(head, G.box, black, 0, 0.01, 0.195, 0.05, 0.012, 0.01); }
+    if (o.sunglasses){ for (const s of [-1, 1]) put(head, G.box, M(0x111111), 0.075 * s, 0, 0.19, 0.1, 0.06, 0.02); put(head, G.box, M(0x111111), 0, 0.01, 0.195, 0.06, 0.015, 0.01); }
+    if (o.goggles){ put(head, G.box, M(0x9fd8f0, {extra:{transparent:true, opacity:0.7}}), 0, 0.02, 0.19, 0.3, 0.09, 0.04); put(head, G.box, M(0x5a6a7a), 0, 0.02, 0, 0.42, 0.03, 0.42); }
+    if (o.headband){ put(head, G.box, M(0xfafafa), 0, 0.09, 0, 0.42, 0.05, 0.42); }
+    if (o.cap){ put(head, G.ball, M(o.cap), 0, 0.12, -0.01, 0.215, 0.12, 0.215); put(head, G.box, M(o.cap), 0, 0.1, 0.2, 0.26, 0.02, 0.14);
+      if (o.capText){ const tp = textPlane(o.capText, 0.18, 0.08, '#' + o.cap.toString(16).padStart(6, '0'), '#ffffff'); tp.position.set(0, 0.15, 0.2); tp.rotation.x = -0.35; head.add(tp); } }
+    if (o.nurseCap){ put(head, G.box, M(0xfafafa), 0, 0.2, 0.02, 0.26, 0.1, 0.1); put(head, G.box, M(0xd03a3a), 0, 0.2, 0.072, 0.06, 0.02, 0.005); put(head, G.box, M(0xd03a3a), 0, 0.2, 0.072, 0.02, 0.06, 0.005); }
+    if (o.chefHat){ put(head, G.ball, M(0xfafafa), 0, 0.16, 0, 0.24, 0.14, 0.24); }
+  }
+  g.traverse(m => { if (m.isMesh) m.castShadow = true; });
+  g.userData = { legs, arms, body: b, head };
+  return g;
+}
+const hand = (arm) => { const h = new THREE.Group(); h.position.y = -0.25; arm.add(h); return h; };
+const STAFF = {
+  principal(){ const f = makeFigure({ shirt: 0x2b3550, pants: 0x2b3550, tie: 0x3a6ab0, hair: 'short', glasses: true, belt: true }), u = f.userData;
+    put(u.body, G.box, M(0xc0392b), 0, 0.47, -0.12, 0.38, 0.5, 0.02);                                   // 披風
+    const sash = textPlane('校長', 0.09, 0.26, '#d03a3a', '#ffe680', true); sash.position.set(0.03, 0.5, 0.1); sash.rotation.z = 0.5; u.body.add(sash);
+    const h = hand(u.arms[1]); put(h, G.cyl, M(0xd9a83a, {extra:{metalness:0.6, roughness:0.3}}), 0, 0.1, 0, 0.02, 0.22, 0.02);
+    put(h, G.cone, M(0xf4c35a, {extra:{metalness:0.6, roughness:0.3}}), 0, 0.3, 0, 0.1, 0.18, 0.1, 0, Math.PI); put(h, G.cone, M(0xf4c35a), 0, 0.44, 0, 0.06, 0.08, 0.06);
+    u.hold = { r: -2.4 }; return f; },
+  discipline(){ const f = makeFigure({ shirt: 0x3f4145, pants: 0x2b2838, vest: 0x2b2838, hair: 'spiky', belt: true }), u = f.userData;
+    const tag = textPlane('訓導', 0.14, 0.06, '#ffffff', '#2b2838'); tag.position.set(0, 0.54, 0.103); u.body.add(tag);
+    put(u.head, G.cyl, M(0xd0d4d8, {extra:{metalness:0.6}}), 0, -0.1, 0.22, 0.03, 0.06, 0.03, 0, Math.PI/2);
+    const h = hand(u.arms[0]); const ch = new THREE.Group(); ch.position.set(-0.05, 0.05, 0.12); ch.rotation.y = 0.3; h.add(ch);
+    put(ch, G.box, M(0xb8bcc2, {extra:{metalness:0.5}}), 0, 0.15, 0, 0.3, 0.42, 0.02); put(ch, G.box, M(0x9aa0a8), 0, 0.15, 0.02, 0.24, 0.3, 0.01);
+    u.hold = { l: -0.6 }; return f; },
+  mentor(){ const f = makeFigure({ shirt: 0xfafafa, pants: 0x3a3a40, tie: 0xb23a3a, hair: 'short', hairC: 0x5a3a24, glasses: true }), u = f.userData;
+    put(u.body, G.box, M(0xa98654), 0, 0.5, -0.17, 0.3, 0.34, 0.14); put(u.body, G.box, M(0xfafafa), 0, 0.72, -0.17, 0.26, 0.14, 0.12);
+    for (const k of [0, 1]){ const h = hand(u.arms[k]); put(h, G.cyl, M(0xd03a3a), 0, 0.16, 0, 0.04, 0.42, 0.04); put(h, G.cone, M(0xfafafa), 0, 0.42, 0, 0.04, 0.1, 0.04); put(h, G.cyl, M(0xfafafa), 0, 0.02, 0, 0.042, 0.04, 0.042); }
+    u.hold = { r: -2.3, l: -2.3 }; return f; },
+  guard(){ const f = makeFigure({ shirt: 0x8fb4dc, pants: 0x2b3550, vest: 0x2b2838, cap: 0x2b3550, capText: '保全', sunglasses: true, belt: true, shout: false }), u = f.userData;
+    const h = hand(u.arms[1]); put(h, G.cyl, M(0x2b2838), 0, 0, 0.12, 0.05, 0.28, 0.05, 0, Math.PI/2); put(h, G.cyl, M(0xfff1c9, {extra:{emissive:0xffe08a, emissiveIntensity:0.8}}), 0, 0, 0.27, 0.07, 0.03, 0.07, 0, Math.PI/2);
+    for (let q = 0; q < 3; q++) put(u.body, G.box, M(0xd9a83a, {extra:{metalness:0.6}}), -0.17, 0.36 - q * 0.05, 0.05, 0.02, 0.05, 0.03);
+    u.hold = { r: -1.4 }; return f; },
+  nurse(){ const f = makeFigure({ shirt: 0xfafafa, pants: 0xfafafa, skirt: 0xfafafa, hair: 'pony', hairC: 0x6b4428, mask: true, nurseCap: true, shoes: 0x2b2838 }), u = f.userData;
+    const h = hand(u.arms[1]); put(h, G.cyl, M(0xf4f4f4), 0, 0.3, 0, 0.03, 0.75, 0.03); put(h, G.cyl, M(0xd03a3a), 0, 0.06, 0, 0.032, 0.2, 0.032); put(h, G.ball, M(0xd03a3a), 0, -0.05, 0, 0.045);
+    const hl = hand(u.arms[0]); const sh = new THREE.Group(); sh.position.set(0, 0, 0.1); hl.add(sh);
+    put(sh, G.cyl, M(0x4aa0e0), 0, 0, 0, 0.17, 0.03, 0.17, 0, Math.PI/2); put(sh, G.box, M(0xfafafa), 0, 0, 0.02, 0.05, 0.16, 0.01); put(sh, G.box, M(0xfafafa), 0, 0, 0.02, 0.16, 0.05, 0.01);
+    u.hold = { r: -0.35, l: -0.9 }; return f; },
+  janitor(){ const f = makeFigure({ shirt: 0x4a78c8, pants: 0x3a5a8c, hair: 'spiky', headband: true, belt: true }), u = f.userData;
+    const h = hand(u.arms[1]); put(h, G.cyl, M(0xc89058), 0, 0.2, 0, 0.02, 0.8, 0.02); for (let q = 0; q < 8; q++) put(h, G.box, M(0xf2ead8), Math.cos(q) * 0.04, 0.66, Math.sin(q) * 0.04, 0.025, 0.2, 0.025, 0, 0, Math.cos(q) * 0.5);
+    const hl = hand(u.arms[0]); put(hl, G.cyl, M(0xc89058), 0, 0.08, 0, 0.018, 0.25, 0.018); put(hl, G.cone, M(0xd03a3a), 0, 0.24, 0, 0.08, 0.1, 0.08, 0, Math.PI);
+    u.hold = { r: -0.4, l: -2.2 }; return f; },
+  lunch(){ const f = makeFigure({ shirt: 0xfafafa, pants: 0x3a5a8c, apron: 0xf2a6c0, hair: 'bob', hairC: 0x6b4428, mask: true, chefHat: true }), u = f.userData;
+    const h = hand(u.arms[1]); put(h, G.cyl, M(0xc0c6cc, {extra:{metalness:0.6}}), 0, 0.22, 0, 0.015, 0.45, 0.015); put(h, G.ball, M(0xc0c6cc, {extra:{metalness:0.6}}), 0, 0.48, 0.03, 0.08, 0.04, 0.08);
+    const hl = hand(u.arms[0]); const pot = new THREE.Group(); pot.position.set(0, -0.12, 0.12); hl.add(pot);
+    put(pot, G.cyl, M(0xc8ccd0, {extra:{metalness:0.6}}), 0, 0, 0, 0.17, 0.26, 0.17); const lb = textPlane('營養午餐', 0.24, 0.07, '#d03a3a', '#ffffff'); lb.position.set(0, 0, 0.172); pot.add(lb);
+    u.hold = { r: -2.5, l: -0.3 }; return f; },
+  pe(){ const f = makeFigure({ shirt: 0x4a90e0, pants: 0x2b3550, shorts: true, shoes: 0xfafafa, hair: 'spiky' }), u = f.userData;
+    put(u.body, G.ball, M(0xd0d4d8, {extra:{metalness:0.5}}), 0, 0.56, 0.11, 0.025);
+    const h = hand(u.arms[1]); put(h, G.cone, M(0xef6f20), 0, 0.2, 0, 0.12, 0.3, 0.12); put(h, G.cyl, M(0xfafafa), 0, 0.2, 0, 0.085, 0.05, 0.085);
+    const hl = hand(u.arms[0]); for (let q = 0; q < 4; q++) put(hl, G.ball, M(0xd87a30), (q % 2 - 0.5) * 0.12, -0.12 - Math.floor(q / 2) * 0.11, 0.05, 0.065);
+    u.hold = { r: -2.6, l: -0.1 }; return f; },
+  librarian(){ const f = makeFigure({ shirt: 0xfafafa, pants: 0x2b3550, vest: 0x2b3550, hair: 'bob', hairC: 0x2b2220, glasses: true }), u = f.userData;
+    const cart = new THREE.Group(); cart.position.set(0, 0, 0.45); f.add(cart);
+    put(cart, G.box, M(0x8a8478), 0, 0.3, 0, 0.5, 0.45, 0.32);
+    const books = [0xd03a3a, 0x3a6ab0, 0xf4c35a, 0x5fae5a, 0xb88ad8]; for (let q = 0; q < 8; q++) put(cart, G.box, M(books[q % 5]), -0.2 + q * 0.057, 0.6, 0, 0.05, 0.18 + (q % 3) * 0.03, 0.22);
+    const sg = textPlane('圖書館', 0.4, 0.13, '#2b4f9a', '#ffffff'); sg.position.set(0, 0.3, 0.163); cart.add(sg);
+    for (const [x, z] of [[-0.2,-0.12],[0.2,-0.12],[-0.2,0.12],[0.2,0.12]]) put(cart, G.cyl, M(0x2b2838), x, 0.05, z, 0.05, 0.03, 0.05, 0, 0, Math.PI/2);
+    u.hold = { r: -1.1, l: -1.1 }; return f; },
+  chem(){ const f = makeFigure({ shirt: 0x6a9ad8, pants: 0x6b5a48, coat: 0xfafafa, hair: 'spiky', goggles: true }), u = f.userData;
+    const h = hand(u.arms[1]); put(h, G.cone, M(0x8fe0a0, {extra:{transparent:true, opacity:0.75}}), 0, 0.08, 0.05, 0.1, 0.16, 0.1); put(h, G.cyl, M(0xdfeff5), 0, 0.2, 0.05, 0.03, 0.1, 0.03);
+    const fl = put(h, G.cone, M(0xffb347, {extra:{emissive:0xff8a00, emissiveIntensity:1.2}}), 0, 0.32, 0.05, 0.05, 0.15, 0.05);
+    const smoke = []; for (let q = 0; q < 3; q++) smoke.push(put(h, G.ball, M(0xf0f0f0, {extra:{transparent:true, opacity:0.7}}), 0, 0.4, 0.05, 0.04));
+    u.hold = { r: -1.9 }; u.anim = t => { fl.scale.set(0.05, 0.12 + Math.abs(Math.sin(t * 15)) * 0.08, 0.05); smoke.forEach((m, q) => { const k = (t * 0.7 + q / 3) % 1; m.position.y = 0.4 + k * 0.4; m.scale.setScalar(0.03 + k * 0.06); }); };
+    return f; },
+  computer(){ const f = makeFigure({ shirt: 0xfafafa, pants: 0x3a5a8c, tie: 0x6b4a8a, monitor: true }), u = f.userData;
+    const hl = hand(u.arms[0]); put(hl, G.box, M(0xe7e0cc), 0, -0.02, 0.1, 0.36, 0.03, 0.12, 0.3); for (let q = 0; q < 6; q++) put(hl, G.box, M(0xc9c2ae), -0.13 + q * 0.052, 0.0, 0.11, 0.04, 0.01, 0.08, 0.3);
+    const h = hand(u.arms[1]); const cable = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.015, 6, 20, Math.PI * 1.6), M(0x3a7ad8)); cable.position.set(0, 0.18, 0); cable.rotation.y = Math.PI/2; h.add(cable);
+    u.hold = { r: -2.4, l: -0.8 }; return f; },
+  art(){ const f = makeFigure({ shirt: 0x2b3a6a, pants: 0x3a4a4a, apron: 0xf2e6c8, hair: 'bun', hairC: 0x6b4428 }), u = f.userData;
+    for (let q = 0; q < 6; q++) put(u.body, G.ball, M(TOY[q]), -0.08 + (q % 3) * 0.08, 0.32 + Math.floor(q / 3) * 0.12, 0.106, 0.02, 0.02, 0.005);
+    const h = hand(u.arms[1]); put(h, G.cyl, M(0xa06a3a), 0, 0.22, 0, 0.02, 0.5, 0.02); put(h, G.cone, M(0x3b6ad8), 0, 0.52, 0, 0.04, 0.14, 0.04); put(h, G.ball, M(0xef6f53), 0, 0.6, 0, 0.03);
+    const hl = hand(u.arms[0]); const pal = new THREE.Group(); pal.position.set(0, 0, 0.12); hl.add(pal);
+    put(pal, G.cyl, M(0xd9b07a), 0, 0, 0, 0.2, 0.02, 0.16, 0, Math.PI/2); for (let q = 0; q < 5; q++) put(pal, G.cyl, M(TOY[q]), Math.cos(q * 1.2) * 0.1, Math.sin(q * 1.2) * 0.08, 0.015, 0.03, 0.01, 0.03, 0, Math.PI/2);
+    u.hold = { r: -2.5, l: -0.9 }; return f; },
+  music(){ const f = makeFigure({ shirt: 0x1f1f24, pants: 0x1f1f24, hair: 'short', hairC: 0x5a3a24, glasses: true }), u = f.userData;
+    put(u.body, G.box, M(0xfafafa), 0, 0.53, 0.098, 0.1, 0.18, 0.005); put(u.body, G.box, M(0x111111), 0, 0.62, 0.103, 0.1, 0.035, 0.01);
+    put(u.body, G.box, M(0x1f1f24), 0, 0.3, -0.1, 0.28, 0.26, 0.02, 0, 0.25, 0);
+    const h = hand(u.arms[1]); put(h, G.cyl, M(0xc0c6cc, {extra:{metalness:0.7, roughness:0.25}}), 0, 0.08, 0, 0.02, 0.2, 0.02);
+    for (const s of [-1, 1]) put(h, G.cyl, M(0xc0c6cc, {extra:{metalness:0.7, roughness:0.25}}), 0.06 * s, 0.4, 0, 0.02, 0.45, 0.02);
+    put(h, G.box, M(0xc0c6cc, {extra:{metalness:0.7}}), 0, 0.18, 0, 0.14, 0.03, 0.03);
+    const notes = []; for (let q = 0; q < 2; q++){ const n = new THREE.Group(); f.add(n); put(n, G.ball, M(0xd9a83a), 0, 0, 0, 0.04, 0.03, 0.03); put(n, G.box, M(0xd9a83a), 0.03, 0.08, 0, 0.012, 0.16, 0.012); notes.push(n); }
+    u.hold = { r: -2.3 }; u.anim = t => notes.forEach((n, q) => { const k = (t * 0.5 + q / 2) % 1; n.position.set(-0.3 + Math.sin(k * 6) * 0.05, 0.6 + k * 0.6, 0); n.scale.setScalar(1 - k * 0.6); });
+    return f; },
+  counsel(){ const f = makeFigure({ shirt: 0xf7e1e6, pants: 0x2b3550, vest: 0xd86a8a, hair: 'bob', hairC: 0x8a5a3a, shout: false }), u = f.userData;
+    const hl = hand(u.arms[0]); put(hl, G.box, M(0x8fd0ee), 0, 0.02, 0.12, 0.2, 0.12, 0.14); put(hl, G.box, M(0xfafafa), 0, 0.1, 0.12, 0.08, 0.08, 0.06);
+    const h = hand(u.arms[1]); const sm = new THREE.Group(); sm.position.set(0.02, 0, 0.12); h.add(sm);
+    put(sm, G.cyl, M(0xf7d23a), 0, 0, 0, 0.2, 0.04, 0.2, 0, Math.PI/2); for (const s of [-1, 1]) put(sm, G.box, M(0x2b2838), 0.06 * s, 0.05, 0.022, 0.03, 0.06, 0.01);
+    const smile = new THREE.Mesh(new THREE.TorusGeometry(0.09, 0.015, 6, 14, Math.PI), M(0x2b2838)); smile.rotation.z = Math.PI; smile.position.set(0, -0.01, 0.022); sm.add(smile);
+    const hearts = []; for (let q = 0; q < 2; q++){ const hh = put(f, G.ball, M(0xf29bb5), 0.3, 1.0, 0, 0.05); hearts.push(hh); }
+    u.hold = { r: -0.9, l: -0.9 }; u.anim = t => hearts.forEach((m, q) => { const k = (t * 0.4 + q / 2) % 1; m.position.set(0.28 + q * 0.06, 0.95 + k * 0.5, 0); m.scale.setScalar(0.05 * (1 - k * 0.5)); });
+    return f; },
+  academic(){ const f = makeFigure({ shirt: 0x2b3550, pants: 0x2b3550, tie: 0xd03a3a, hair: 'short', glasses: true }), u = f.userData;
+    const tag = textPlane('教務', 0.12, 0.05, '#ffffff', '#2b2838'); tag.position.set(0.08, 0.58, 0.1); u.body.add(tag);
+    put(u.body, G.box, M(0xfafafa), -0.07, 0.45, 0.1, 0.09, 0.07, 0.005);
+    const triG = (r) => { const sh = new THREE.Shape(); sh.moveTo(0, 0); sh.lineTo(r, 0); sh.lineTo(0, r * 0.7); sh.closePath(); const ho = new THREE.Path(); ho.moveTo(r*0.15, r*0.1); ho.lineTo(r*0.6, r*0.1); ho.lineTo(r*0.15, r*0.42); ho.closePath(); sh.holes.push(ho); return new THREE.ExtrudeGeometry(sh, { depth: 0.02, bevelEnabled: false }); };
+    const yellow = M(0xf4c35a, {extra:{transparent:true, opacity:0.9}});
+    const h = hand(u.arms[1]); const t1 = new THREE.Mesh(triG(0.55), yellow); t1.position.set(-0.05, 0, 0.05); h.add(t1);
+    const hl = hand(u.arms[0]); const pr = new THREE.Mesh(new THREE.RingGeometry(0.12, 0.22, 16, 1, 0, Math.PI), yellow); pr.position.set(0, 0.05, 0.1); pr.material.side = THREE.DoubleSide; hl.add(pr);
+    u.hold = { r: -2.1, l: -1.0 }; return f; },
+  intern(){ const f = makeFigure({ shirt: 0xfafafa, pants: 0x3a5a8c, hair: 'spiky', glasses: true, shout: false }), u = f.userData;
+    put(u.body, G.box, M(0x4f7a4a), 0, 0.5, -0.17, 0.28, 0.32, 0.12);
+    const stack = new THREE.Group(); stack.position.set(0, 0.5, 0.25); f.add(stack);
+    for (let q = 0; q < 9; q++) put(stack, G.box, M(q % 2 ? 0xf4f1ea : 0xfafafa), (Math.sin(q * 2.1)) * 0.02, q * 0.05, 0, 0.32, 0.045, 0.24, Math.sin(q) * 0.08);
+    const lb = textPlane('教案', 0.18, 0.08, '#ffffff', '#2b2838'); lb.position.set(0, 0.36, 0.122); stack.add(lb);
+    const drop = put(u.head, G.ball, M(0x8fd0ee), 0.2, 0.08, 0.1, 0.03, 0.045, 0.03);
+    u.hold = { r: -1.3, l: -1.3 }; u.anim = t => { drop.position.y = 0.08 - ((t * 0.8) % 1) * 0.12; stack.rotation.z = Math.sin(t * 2) * 0.05; };
+    return f; },
+};
+function addStaff(parent, role, opt){
+  const f = STAFF[role](); f.scale.setScalar(opt.scale); parent.add(f);
+  people.push({ obj: f, kind: role, y: opt.y, mode: opt.mode, c: opt.c, r: opt.r || 0.5, r2: opt.r2, rot: opt.rot || 0, speed: opt.speed || 0.12,
+    ph: opt.ph ?? Math.random() * 6.28, a: opt.a, b: opt.b });
+}
+{
+  const H0 = HUB_TOP, SS = 0.29 * 1.25, park = (role, opt) => addStaff(hubSign, role, { scale: SS, y: H0, ...opt });
+  const road = k => { const a = k * Math.PI / 3 + Math.PI / 6; return [[Math.cos(a) * 3.3 - Math.sin(a) * 0.15, Math.sin(a) * 3.3 + Math.cos(a) * 0.15], [Math.cos(a) * 7.0 - Math.sin(a) * 0.15, Math.sin(a) * 7.0 + Math.cos(a) * 0.15]]; };
+  park('discipline', { mode: 'idle', c: [-0.75, 17.2], rot: 0 });                  // 校門內側
+  park('guard',      { mode: 'idle', c: [0.9, 17.5], rot: 0.2 });
+  park('janitor',    { mode: 'line', a: road(0)[0], b: road(0)[1], speed: 0.1 });
+  park('librarian',  { mode: 'line', a: road(2)[0], b: road(2)[1], speed: 0.09 });
+  park('intern',     { mode: 'line', a: road(4)[0], b: road(4)[1], speed: 0.14 });
+  park('nurse',      { mode: 'circle', c: [0, 0], r: 2.45, speed: 0.12, ph: 1 });
+  park('lunch',      { mode: 'idle', c: [1.9, 3.4], rot: 0.4 });
+  if (CAMPUS_INFO){
+    const C2 = CAMPUS_INFO.court, F = CAMPUS_INFO.fountain;
+    park('principal', { mode: 'idle', c: [C2[0], C2[1] + 0.6], rot: 0 });
+    park('academic',  { mode: 'idle', c: [C2[0] + 0.7, C2[1] + 0.4], rot: -0.3 });
+    park('mentor',    { mode: 'circle', c: F, r: 1.6, speed: 0.12, ph: 3 });
+    park('chem',      { mode: 'idle', c: [F[0] - 1.6, F[1] + 1.2], rot: 0.5 });
+    park('pe',        { mode: 'idle', c: CAMPUS_INFO.track.c, rot: 0 });
+  } else {
+    for (const [r, k] of [['principal', 0], ['academic', 1], ['mentor', 2], ['chem', 3], ['pe', 4]]) park(r, { mode: 'circle', c: [0, 0], r: 1.4, speed: 0.1, ph: k * 1.2 });
+  }
+  // 其他 4 位到同學的大島上
+  const big = islands.map((o, i) => i).sort((a, b) => islands[b].R - islands[a].R);
+  ['computer', 'art', 'music', 'counsel'].forEach((role, k) => { const i = big[k * 3 + 1], o = islands[i], ds = 0.85 + 0.2 * specs[i].size;
+    addStaff(o.group, role, { scale: 0.62 * ds, y: o.groundY, mode: 'circle', c: [0, 0], r: o.R * 0.32, speed: 0.1 }); });
+}
+
 function updatePeople(t, dt){
   for (const p of people){
     const u = p.obj.userData; let moving = true, x, z, hx, hz;
@@ -1396,6 +1595,8 @@ function updatePeople(t, dt){
     u.legs[0].rotation.x = sw; u.legs[1].rotation.x = -sw;
     u.arms[0].rotation.x = -sw * 0.8; u.arms[1].rotation.x = sw * 0.8;
     if (p.wave){ u.arms[1].rotation.set(0, 0, 2.6 + Math.sin(t * 6 + p.ph) * 0.35); }
+    if (u.hold){ if (u.hold.r !== undefined) u.arms[1].rotation.set(u.hold.r + sw * 0.15, 0, 0); if (u.hold.l !== undefined) u.arms[0].rotation.set(u.hold.l - sw * 0.15, 0, 0); }
+    if (u.anim) u.anim(t + p.ph);
     u.body.position.y = moving ? Math.abs(Math.sin(t * 7 * run + p.ph * 3)) * 0.03 : Math.sin(t * 1.5 + p.ph) * 0.008;
   }
 }
