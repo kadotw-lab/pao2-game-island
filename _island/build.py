@@ -34,6 +34,9 @@ TITLE_OVERRIDES = {'114218': '達達特攻', '114244': '姜精改史：姜精戰
                    '115159': '記憶翻牌',
                    '113050': '無盡跑酷', '113074': 'Block Buster 打磚塊', '410044': '逃不掉，死路一條', '113088': '銀河霸主：六僚機煉獄版'}
 
+# 改用指定的線上連結：{學號: 網址}
+LINK_OVERRIDES = {'410044': 'https://gemini.google.com/share/cf47edcb45b4?skid=155b1010-6bbe-4964-93a6-79f9920f77e3'}
+
 def md_page(src, dst, title):
     # 交的是 AI 提示詞（.md）而不是遊戲檔：轉成一頁可閱讀的「遊戲企劃書」
     import markdown
@@ -173,6 +176,7 @@ for cl in CLASSES:
             for g, k in zip(games, COVER_ORDER[num]):
                 if k - 1 < len(covers): g['cover'] = covers[k - 1]['src']
         ext = [u for u in links if 'http' in u]
+        if num in LINK_OVERRIDES: ext = [LINK_OVERRIDES[num]]
         if not games and ext:
             games.append({'title': TITLE_OVERRIDES.get(num, '線上版遊戲'), 'sub': 'Gemini 線上遊戲' if 'gemini' in ext[0] else '線上連結', 'href': ext[0], 'external': True,
                           'cover': covers[0]['src'] if covers else None})

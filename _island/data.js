@@ -3086,8 +3086,8 @@ window.ISLANDS = [
   "games": [
    {
     "title": "逃不掉，死路一條",
-    "sub": "線上連結",
-    "href": "https://docs.google.com/spreadsheets/u/0/d/1eF-Ncz7hpsXQKnJbU_dqwNkqXBW9x7eG1biEdQrTLVw/htmlview",
+    "sub": "Gemini 線上遊戲",
+    "href": "https://gemini.google.com/share/cf47edcb45b4?skid=155b1010-6bbe-4964-93a6-79f9920f77e3",
     "external": true,
     "cover": "_island/covers/410044_1.jpg"
    }
