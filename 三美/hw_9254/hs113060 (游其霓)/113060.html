@@ -1,0 +1,1102 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>地鐵跑酷：霓虹快線 | Subway Runner 3D</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <style>
+        /* 基礎樣式與防止手機端下拉刷新、選取文字 */
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: none;
+        }
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #090d16;
+            font-family: 'Segoe UI', 'Microsoft JhengHei', sans-serif;
+        }
+        #canvas-container {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+        /* 街頭塗鴉感霓虹標題字效 */
+        .graffiti-title {
+            text-shadow: 0 4px 0 #1e1b4b, 0 0 25px rgba(56, 189, 248, 0.85);
+        }
+        .coin-glow {
+            text-shadow: 0 0 12px rgba(250, 204, 21, 0.8);
+        }
+        @keyframes float {
+            0%, 100% { transform: translateY(0px); }
+            50% { transform: translateY(-6px); }
+        }
+        .animate-float {
+            animation: float 2.2s ease-in-out infinite;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- 3D 遊戲畫布容器 -->
+    <div id="canvas-container"></div>
+
+    <!-- 頂部狀態列 (HUD) -->
+    <div id="hud" class="fixed top-0 left-0 w-full p-4 md:p-6 flex justify-between items-start z-10 pointer-events-none">
+        <!-- 左上角：分數與倍率 -->
+        <div class="flex flex-col gap-2">
+            <div class="bg-slate-900/80 backdrop-blur-md border border-cyan-400/40 rounded-2xl px-4 py-2 shadow-lg flex items-center gap-3">
+                <div>
+                    <div class="text-[11px] font-bold tracking-wider text-cyan-300 uppercase">SCORE</div>
+                    <div id="hud-score" class="text-2xl md:text-3xl font-black text-white tracking-wider">000000</div>
+                </div>
+                <div class="bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 font-black text-xs px-2 py-1 rounded-lg shadow">
+                    <span id="hud-mult">x1</span>
+                </div>
+            </div>
+
+            <!-- 道具增益狀態條 -->
+            <div id="powerup-bars" class="flex flex-col gap-1.5 mt-1"></div>
+        </div>
+
+        <!-- 右上角：金幣與控制按鈕 -->
+        <div class="flex items-center gap-3">
+            <div class="bg-slate-900/80 backdrop-blur-md border border-yellow-400/40 rounded-2xl px-4 py-2 shadow-lg flex items-center gap-2">
+                <span class="text-xl">🪙</span>
+                <span id="hud-coins" class="text-xl md:text-2xl font-black text-yellow-400 coin-glow">0</span>
+            </div>
+
+            <div class="pointer-events-auto flex gap-2">
+                <button id="btn-sound" class="w-11 h-11 rounded-2xl bg-slate-900/85 border border-slate-700 hover:border-cyan-400 text-white flex items-center justify-center text-lg shadow-lg active:scale-95 transition" title="音效開關">
+                    🔊
+                </button>
+                <button id="btn-pause" class="w-11 h-11 rounded-2xl bg-slate-900/85 border border-slate-700 hover:border-cyan-400 text-white flex items-center justify-center text-lg shadow-lg active:scale-95 transition" title="暫停">
+                    ⏸
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 手機/滑鼠操作提示浮水印 (開局3秒後淡出) -->
+    <div id="controls-hint" class="fixed bottom-8 left-1/2 -translate-x-1/2 z-10 pointer-events-none transition-opacity duration-700 opacity-0">
+        <div class="bg-slate-950/75 backdrop-blur-sm border border-cyan-400/30 text-cyan-200 text-xs md:text-sm px-5 py-2 rounded-full font-semibold tracking-wide">
+            ⬅️ ➡️ 切換軌道 ｜ ⬆️ 跳躍 ｜ ⬇️ 滑鏟翻滾
+        </div>
+    </div>
+
+    <!-- 1. 主選單畫面 (MENU) -->
+    <div id="menu-overlay" class="fixed inset-0 z-20 bg-slate-950/75 backdrop-blur-md flex flex-col items-center justify-center p-6 text-center">
+        <div class="max-w-md w-full bg-slate-900/90 border-2 border-cyan-400/50 rounded-3xl p-7 shadow-2xl shadow-cyan-500/20">
+            <div class="inline-block bg-cyan-500/20 border border-cyan-400/40 text-cyan-300 text-xs font-bold px-3 py-1 rounded-full mb-3 tracking-widest">
+                3D ENDLESS RUNNER
+            </div>
+            <h1 class="text-4xl md:text-5xl font-black text-transparent bg-clip-text bg-gradient-to-r from-cyan-300 via-sky-400 to-fuchsia-400 graffiti-title mb-2">
+                地鐵跑酷<br><span class="text-2xl md:text-3xl text-yellow-300">霓虹快線</span>
+            </h1>
+            <p class="text-slate-300 text-sm mb-6">閃避迎面而來的地鐵列車，收集金幣與超能道具！</p>
+
+            <!-- 玩法與道具圖鑑 -->
+            <div class="bg-slate-950/70 rounded-2xl p-4 text-left text-xs md:text-sm text-slate-200 space-y-2.5 mb-6 border border-slate-800">
+                <div class="flex items-center gap-2.5">
+                    <span class="text-lg">🎮</span>
+                    <span><b>操作</b>：鍵盤 <b class="text-cyan-300">WASD / 方向鍵</b>，或直接在畫面上 <b class="text-cyan-300">上下左右滑動</b>。</span>
+                </div>
+                <div class="flex items-center gap-2.5">
+                    <span class="text-lg">🧲</span>
+                    <span><b class="text-rose-400">超級磁鐵</b>：自動吸取三條軌道上的所有金幣。</span>
+                </div>
+                <div class="flex items-center gap-2.5">
+                    <span class="text-lg">🚀</span>
+                    <span><b class="text-sky-400">噴射背包</b>：飛上高空無視所有障礙並狂吃金幣雨！</span>
+                </div>
+                <div class="flex items-center gap-2.5">
+                    <span class="text-lg">👟</span>
+                    <span><b class="text-emerald-400">彈簧跑鞋</b>：跳躍高度翻倍，輕鬆躍上列車車頂！</span>
+                </div>
+            </div>
+
+            <div class="flex justify-between items-center bg-slate-800/60 rounded-xl px-4 py-2.5 mb-6 text-sm">
+                <span class="text-slate-400 font-semibold">🏆 歷史最高分</span>
+                <span id="menu-best-score" class="text-yellow-400 font-black text-lg">0</span>
+            </div>
+
+            <button id="btn-start" class="w-full py-4 rounded-2xl bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-white font-black text-xl tracking-wider shadow-lg shadow-cyan-500/40 active:scale-95 transition animate-float cursor-pointer">
+                點擊開跑 (TAP TO RUN)
+            </button>
+        </div>
+    </div>
+
+    <!-- 2. 暫停畫面 (PAUSED) -->
+    <div id="pause-overlay" class="fixed inset-0 z-20 bg-slate-950/80 backdrop-blur-md hidden flex-col items-center justify-center p-6 text-center">
+        <div class="max-w-sm w-full bg-slate-900 border border-cyan-500/40 rounded-3xl p-7 shadow-2xl">
+            <h2 class="text-3xl font-black text-white mb-2">遊戲暫停</h2>
+            <p class="text-slate-400 text-sm mb-6">列車已暫時煞車，隨時準備繼續衝刺</p>
+            <div class="flex flex-col gap-3">
+                <button id="btn-resume" class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-cyan-500 to-blue-600 text-white font-bold text-lg shadow-lg active:scale-95 transition cursor-pointer">
+                    繼續跑酷
+                </button>
+                <button id="btn-restart-pause" class="w-full py-3.5 rounded-2xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-base active:scale-95 transition cursor-pointer">
+                    重新開始
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 3. 遊戲結束畫面 (GAME_OVER) -->
+    <div id="gameover-overlay" class="fixed inset-0 z-20 bg-slate-950/85 backdrop-blur-md hidden flex-col items-center justify-center p-6 text-center">
+        <div class="max-w-md w-full bg-slate-900 border-2 border-rose-500/50 rounded-3xl p-7 shadow-2xl shadow-rose-500/20">
+            <div id="new-record-tag" class="hidden inline-block bg-yellow-400 text-slate-950 font-black text-xs px-3 py-1 rounded-full mb-2 animate-bounce">
+                ★ 刷新歷史最高紀錄 ★
+            </div>
+            <h2 class="text-3xl md:text-4xl font-black text-rose-400 mb-1">撞上列車了！</h2>
+            <p class="text-slate-400 text-sm mb-6">差一點就能打破紀錄，再來一局吧！</p>
+
+            <div class="grid grid-cols-3 gap-3 mb-6">
+                <div class="bg-slate-950/80 border border-slate-800 rounded-2xl p-3">
+                    <div class="text-[11px] text-slate-400 font-bold">最終分數</div>
+                    <div id="final-score" class="text-xl font-black text-white mt-1">0</div>
+                </div>
+                <div class="bg-slate-950/80 border border-slate-800 rounded-2xl p-3">
+                    <div class="text-[11px] text-slate-400 font-bold">獲得金幣</div>
+                    <div id="final-coins" class="text-xl font-black text-yellow-400 mt-1">0</div>
+                </div>
+                <div class="bg-slate-950/80 border border-slate-800 rounded-2xl p-3">
+                    <div class="text-[11px] text-slate-400 font-bold">最高紀錄</div>
+                    <div id="final-best" class="text-xl font-black text-cyan-400 mt-1">0</div>
+                </div>
+            </div>
+
+            <button id="btn-retry" class="w-full py-4 rounded-2xl bg-gradient-to-r from-rose-500 to-orange-500 hover:from-rose-400 hover:to-orange-400 text-white font-black text-xl tracking-wider shadow-lg shadow-rose-500/40 active:scale-95 transition cursor-pointer">
+                再跑一次 (PLAY AGAIN)
+            </button>
+        </div>
+    </div>
+
+<script>
+/**
+ * ============================================================================
+ * 地鐵跑酷：霓虹快線 (Subway Runner 3D)
+ * 單頁 Three.js 3D 無盡跑酷遊戲 + Web Audio API 合成音效
+ * ============================================================================
+ */
+
+// 1. 合成器音效系統 (無需外部音檔)
+class RunnerAudio {
+    constructor() {
+        this.ctx = null;
+        this.muted = false;
+    }
+
+    init() {
+        if (!this.ctx) {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            this.ctx = new AudioCtx();
+        }
+        if (this.ctx.state === 'suspended') this.ctx.resume();
+    }
+
+    playTone(freq, type, duration, vol = 0.12, endFreq = null) {
+        if (this.muted || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, now);
+        if (endFreq) osc.frequency.exponentialRampToValueAtTime(endFreq, now + duration);
+        gain.gain.setValueAtTime(vol, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + duration);
+    }
+
+    playSwipe() {
+        this.playTone(260, 'sine', 0.12, 0.08, 480);
+    }
+
+    playJump() {
+        this.playTone(240, 'triangle', 0.22, 0.14, 620);
+    }
+
+    playRoll() {
+        this.playTone(320, 'sine', 0.18, 0.12, 120);
+    }
+
+    playCoin() {
+        this.playTone(987.77, 'sine', 0.08, 0.09); // B5
+        setTimeout(() => this.playTone(1318.51, 'sine', 0.14, 0.09), 50); // E6
+    }
+
+    playPowerup() {
+        const notes = [523.25, 659.25, 783.99, 1046.5];
+        notes.forEach((n, i) => {
+            setTimeout(() => this.playTone(n, 'triangle', 0.15, 0.1), i * 55);
+        });
+    }
+
+    playCrash() {
+        this.playTone(160, 'sawtooth', 0.45, 0.2, 42);
+    }
+}
+
+// 2. 遊戲核心常數
+const LANE_WIDTH = 3.2; // 三條軌道 X 座標為 -3.2, 0, +3.2
+const LANES = [-LANE_WIDTH, 0, LANE_WIDTH];
+const GRAVITY = -46;
+const JUMP_VELOCITY = 17.5;
+const SUPER_JUMP_VELOCITY = 24.5;
+
+class SubwayRunnerGame {
+    constructor() {
+        this.container = document.getElementById('canvas-container');
+        this.audio = new RunnerAudio();
+
+        this.state = 'MENU'; // MENU, PLAYING, PAUSED, GAME_OVER
+        this.highScore = parseInt(localStorage.getItem('subway_neon_best') || '0', 10);
+
+        // 玩家與動態數值
+        this.currentLane = 1; // 0:左, 1:中, 2:右
+        this.playerX = 0;
+        this.playerY = 0;
+        this.playerVy = 0;
+        this.isGrounded = true;
+        this.rollTimer = 0;
+
+        // 道具持續時間
+        this.powerups = {
+            MAGNET: 0,
+            JETPACK: 0,
+            SNEAKERS: 0
+        };
+
+        this.score = 0;
+        this.coins = 0;
+        this.speed = 24;
+        this.spawnZ = -45;
+        this.screenShake = 0;
+
+        this.obstacles = [];
+        this.coinItems = [];
+        this.powerupItems = [];
+        this.particles = [];
+        this.scenery = [];
+
+        this.initThree();
+        this.buildEnvironment();
+        this.buildPlayer();
+        this.bindInputs();
+        this.updateHUD();
+
+        this.lastTime = performance.now();
+        requestAnimationFrame((t) => this.loop(t));
+    }
+
+    // ------------------------------------------------------------------------
+    // 初始化 Three.js 3D 場景、燈光與相機
+    // ------------------------------------------------------------------------
+    initThree() {
+        this.scene = new THREE.Scene();
+        this.scene.background = new THREE.Color(0x0b1120);
+        this.scene.fog = new THREE.FogExp2(0x0b1120, 0.0115);
+
+        this.camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.1, 150);
+        this.camera.position.set(0, 5.4, 9.2);
+        this.camera.lookAt(0, 2.0, -10);
+
+        this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+        this.renderer.setSize(window.innerWidth, window.innerHeight);
+        this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        this.renderer.shadowMap.enabled = true;
+        this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        this.container.appendChild(this.renderer.domElement);
+
+        // 環境光與方向光
+        const hemiLight = new THREE.HemisphereLight(0x7dd3fc, 0x1e293b, 0.95);
+        this.scene.add(hemiLight);
+
+        const dirLight = new THREE.DirectionalLight(0xffffff, 1.1);
+        dirLight.position.set(12, 24, 15);
+        dirLight.castShadow = true;
+        dirLight.shadow.mapSize.width = 1024;
+        dirLight.shadow.mapSize.height = 1024;
+        this.scene.add(dirLight);
+
+        // 響應式視窗縮放
+        window.addEventListener('resize', () => {
+            this.camera.aspect = window.innerWidth / window.innerHeight;
+            this.camera.updateProjectionMatrix();
+            this.renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+    }
+
+    // ------------------------------------------------------------------------
+    // 建立三線道鐵軌與兩側城市霓虹建築
+    // ------------------------------------------------------------------------
+    buildEnvironment() {
+        // 碎石路基
+        const groundGeo = new THREE.PlaneGeometry(22, 220);
+        const groundMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.9 });
+        const ground = new THREE.Mesh(groundGeo, groundMat);
+        ground.rotation.x = -Math.PI / 2;
+        ground.position.z = -80;
+        ground.receiveShadow = true;
+        this.scene.add(ground);
+
+        // 三條軌道的金屬鐵軌與枕木
+        const railMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.8, roughness: 0.25 });
+        const tieMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.85 });
+
+        LANES.forEach(laneX => {
+            // 左右兩根鋼軌
+            [-0.75, 0.75].forEach(offset => {
+                const rail = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.16, 220), railMat);
+                rail.position.set(laneX + offset, 0.08, -80);
+                this.scene.add(rail);
+            });
+
+            // 枕木
+            for (let z = 15; z > -170; z -= 2.2) {
+                const tie = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.08, 0.45), tieMat);
+                tie.position.set(laneX, 0.04, z);
+                this.scene.add(tie);
+            }
+        });
+
+        // 兩側循環移動的城市建築與霓虹燈柱
+        const buildingColors = [0x0f172a, 0x1e1b4b, 0x172554];
+        const neonColors = [0x22d3ee, 0xf43f5e, 0xa855f7, 0xfacc15];
+
+        for (let z = 10; z > -160; z -= 14) {
+            [-1, 1].forEach(side => {
+                const h = 10 + Math.random() * 14;
+                const bGeo = new THREE.BoxGeometry(6, h, 9);
+                const bMat = new THREE.MeshStandardMaterial({
+                    color: buildingColors[Math.floor(Math.random() * buildingColors.length)],
+                    roughness: 0.7
+                });
+                const building = new THREE.Mesh(bGeo, bMat);
+                building.position.set(side * 11.5, h / 2, z);
+
+                // 霓虹燈條裝飾
+                const neonColor = neonColors[Math.floor(Math.random() * neonColors.length)];
+                const stripGeo = new THREE.BoxGeometry(0.25, h * 0.75, 0.4);
+                const stripMat = new THREE.MeshBasicMaterial({ color: neonColor });
+                const strip = new THREE.Mesh(stripGeo, stripMat);
+                strip.position.set(-side * 3.05, 0, 2);
+                building.add(strip);
+
+                this.scene.add(building);
+                this.scenery.push(building);
+            });
+        }
+    }
+
+    // ------------------------------------------------------------------------
+    // 建立 3D 跑酷主角模型 (含四肢擺動動畫、背包與跑鞋)
+    // ------------------------------------------------------------------------
+    buildPlayer() {
+        this.playerGroup = new THREE.Group();
+
+        // 身體 (潮牌連帽衫)
+        const torsoMat = new THREE.MeshStandardMaterial({ color: 0x06b6d4, roughness: 0.4 });
+        this.torso = new THREE.Mesh(new THREE.BoxGeometry(0.95, 1.15, 0.55), torsoMat);
+        this.torso.position.y = 1.35;
+        this.torso.castShadow = true;
+        this.playerGroup.add(this.torso);
+
+        // 頭部與鴨舌帽
+        const headMat = new THREE.MeshStandardMaterial({ color: 0xfde68a, roughness: 0.5 });
+        this.head = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.75, 0.75), headMat);
+        this.head.position.y = 2.35;
+        this.head.castShadow = true;
+        this.playerGroup.add(this.head);
+
+        const capMat = new THREE.MeshStandardMaterial({ color: 0xf43f5e });
+        const cap = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.25, 0.9), capMat);
+        cap.position.set(0, 0.35, -0.08);
+        this.head.add(cap);
+
+        // 左右手臂
+        const armMat = new THREE.MeshStandardMaterial({ color: 0x0284c7 });
+        this.leftArm = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.95, 0.3), armMat);
+        this.leftArm.position.set(-0.66, 1.35, 0);
+        this.playerGroup.add(this.leftArm);
+
+        this.rightArm = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.95, 0.3), armMat);
+        this.rightArm.position.set(0.66, 1.35, 0);
+        this.playerGroup.add(this.rightArm);
+
+        // 左右腿與鞋子
+        const legMat = new THREE.MeshStandardMaterial({ color: 0x1e293b });
+        this.leftLeg = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.85, 0.36), legMat);
+        this.leftLeg.position.set(-0.26, 0.45, 0);
+        this.playerGroup.add(this.leftLeg);
+
+        this.rightLeg = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.85, 0.36), legMat);
+        this.rightLeg.position.set(0.26, 0.45, 0);
+        this.playerGroup.add(this.rightLeg);
+
+        // 噴射背包視覺配件 (預設隱藏)
+        this.jetpackMesh = new THREE.Group();
+        const tankMat = new THREE.MeshStandardMaterial({ color: 0xf97316, metalness: 0.6 });
+        const tankL = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.9, 12), tankMat);
+        tankL.position.set(-0.22, 1.4, 0.42);
+        const tankR = tankL.clone();
+        tankR.position.x = 0.22;
+        this.jetpackMesh.add(tankL, tankR);
+        this.jetpackMesh.visible = false;
+        this.playerGroup.add(this.jetpackMesh);
+
+        this.scene.add(this.playerGroup);
+    }
+
+    // ------------------------------------------------------------------------
+    // 玩家動作控制 (切換跑道 / 跳躍 / 滑鏟翻滾)
+    // ------------------------------------------------------------------------
+    moveLeft() {
+        if (this.state !== 'PLAYING') return;
+        if (this.currentLane > 0) {
+            this.currentLane--;
+            this.audio.playSwipe();
+        }
+    }
+
+    moveRight() {
+        if (this.state !== 'PLAYING') return;
+        if (this.currentLane < 2) {
+            this.currentLane++;
+            this.audio.playSwipe();
+        }
+    }
+
+    jump() {
+        if (this.state !== 'PLAYING' || this.powerups.JETPACK > 0) return;
+        if (this.isGrounded) {
+            this.rollTimer = 0; // 取消滑鏟直接起跳
+            this.playerVy = this.powerups.SNEAKERS > 0 ? SUPER_JUMP_VELOCITY : JUMP_VELOCITY;
+            this.isGrounded = false;
+            this.audio.playJump();
+            this.spawnDustParticles(this.playerX, this.playerY + 0.2, 0, '#38bdf8', 8);
+        }
+    }
+
+    roll() {
+        if (this.state !== 'PLAYING' || this.powerups.JETPACK > 0) return;
+        this.rollTimer = 0.65;
+        if (!this.isGrounded) {
+            // 空中下墜快速落地並進入翻滾
+            this.playerVy = -32;
+        }
+        this.audio.playRoll();
+    }
+
+    bindInputs() {
+        // 鍵盤支援
+        window.addEventListener('keydown', (e) => {
+            if (e.code === 'ArrowLeft' || e.code === 'KeyA') this.moveLeft();
+            else if (e.code === 'ArrowRight' || e.code === 'KeyD') this.moveRight();
+            else if (e.code === 'ArrowUp' || e.code === 'KeyW' || e.code === 'Space') {
+                e.preventDefault();
+                this.jump();
+            } else if (e.code === 'ArrowDown' || e.code === 'KeyS') {
+                e.preventDefault();
+                this.roll();
+            } else if (e.code === 'Escape' || e.code === 'KeyP') {
+                if (this.state === 'PLAYING') this.setState('PAUSED');
+                else if (this.state === 'PAUSED') this.setState('PLAYING');
+            }
+        });
+
+        // 觸控與滑鼠拖曳手勢支援 (上下左右滑動)
+        let startX = 0, startY = 0, isPointerDown = false;
+        const onStart = (x, y) => {
+            startX = x;
+            startY = y;
+            isPointerDown = true;
+        };
+        const onEnd = (x, y) => {
+            if (!isPointerDown) return;
+            isPointerDown = false;
+            const dx = x - startX;
+            const dy = y - startY;
+            if (Math.max(Math.abs(dx), Math.abs(dy)) < 25) return; // 忽略微誤觸
+
+            if (Math.abs(dx) > Math.abs(dy)) {
+                if (dx < 0) this.moveLeft();
+                else this.moveRight();
+            } else {
+                if (dy < 0) this.jump();
+                else this.roll();
+            }
+        };
+
+        this.container.addEventListener('touchstart', (e) => {
+            if (e.touches[0]) onStart(e.touches[0].clientX, e.touches[0].clientY);
+        }, { passive: true });
+        this.container.addEventListener('touchend', (e) => {
+            if (e.changedTouches[0]) onEnd(e.changedTouches[0].clientX, e.changedTouches[0].clientY);
+        }, { passive: true });
+
+        this.container.addEventListener('mousedown', (e) => onStart(e.clientX, e.clientY));
+        window.addEventListener('mouseup', (e) => onEnd(e.clientX, e.clientY));
+
+        // UI 按鈕事件
+        document.getElementById('btn-start').onclick = () => this.startGame();
+        document.getElementById('btn-retry').onclick = () => this.startGame();
+        document.getElementById('btn-restart-pause').onclick = () => this.startGame();
+        document.getElementById('btn-resume').onclick = () => this.setState('PLAYING');
+
+        document.getElementById('btn-pause').onclick = () => {
+            if (this.state === 'PLAYING') this.setState('PAUSED');
+            else if (this.state === 'PAUSED') this.setState('PLAYING');
+        };
+
+        document.getElementById('btn-sound').onclick = (e) => {
+            this.audio.init();
+            this.audio.muted = !this.audio.muted;
+            e.target.textContent = this.audio.muted ? '🔇' : '🔊';
+        };
+    }
+
+    // ------------------------------------------------------------------------
+    // 遊戲開始與狀態重置
+    // ------------------------------------------------------------------------
+    startGame() {
+        this.audio.init();
+        this.clearEntities();
+
+        this.currentLane = 1;
+        this.playerX = 0;
+        this.playerY = 0;
+        this.playerVy = 0;
+        this.isGrounded = true;
+        this.rollTimer = 0;
+        this.powerups = { MAGNET: 0, JETPACK: 0, SNEAKERS: 0 };
+
+        this.score = 0;
+        this.coins = 0;
+        this.speed = 25;
+        this.spawnZ = -35;
+        this.screenShake = 0;
+
+        // 預先生成前方幾波障礙與金幣
+        for (let i = 0; i < 5; i++) {
+            this.spawnWave();
+        }
+
+        this.setState('PLAYING');
+
+        // 顯示操作提示 3.5 秒
+        const hint = document.getElementById('controls-hint');
+        hint.classList.remove('opacity-0');
+        setTimeout(() => hint.classList.add('opacity-0'), 3500);
+    }
+
+    clearEntities() {
+        this.obstacles.forEach(o => this.scene.remove(o.mesh));
+        this.coinItems.forEach(c => this.scene.remove(c.mesh));
+        this.powerupItems.forEach(p => this.scene.remove(p.mesh));
+        this.particles.forEach(pt => this.scene.remove(pt.mesh));
+        this.obstacles = [];
+        this.coinItems = [];
+        this.powerupItems = [];
+        this.particles = [];
+    }
+
+    setState(newState) {
+        this.state = newState;
+        document.getElementById('menu-overlay').classList.toggle('hidden', newState !== 'MENU');
+        document.getElementById('pause-overlay').classList.toggle('hidden', newState !== 'PAUSED');
+        document.getElementById('pause-overlay').classList.toggle('flex', newState === 'PAUSED');
+        document.getElementById('gameover-overlay').classList.toggle('hidden', newState !== 'GAME_OVER');
+        document.getElementById('gameover-overlay').classList.toggle('flex', newState === 'GAME_OVER');
+        this.updateHUD();
+    }
+
+    // ------------------------------------------------------------------------
+    // 關卡障礙物、列車、金幣與道具生成器
+    // ------------------------------------------------------------------------
+    spawnWave() {
+        const z = this.spawnZ;
+        // 隨機選擇一條「安全通行軌道」確保永遠有路可走
+        const safeLane = Math.floor(Math.random() * 3);
+
+        for (let lane = 0; lane < 3; lane++) {
+            if (lane === safeLane) {
+                // 在安全軌道生成一排金幣或特殊道具
+                if (Math.random() < 0.75) {
+                    this.spawnCoinLine(lane, z, 5, 0.8);
+                }
+                if (Math.random() < 0.14) {
+                    this.spawnPowerup(lane, z - 8);
+                }
+                continue;
+            }
+
+            const rand = Math.random();
+            if (rand < 0.45) {
+                // 生成地鐵列車 (部分列車會迎面駛來！)
+                const isMoving = Math.random() < 0.45 && this.score > 300;
+                this.spawnTrain(lane, z, isMoving);
+                // 列車車頂偶爾放置金幣獎勵
+                if (Math.random() < 0.5) {
+                    this.spawnCoinLine(lane, z, 4, 3.6);
+                }
+            } else if (rand < 0.72) {
+                // 低柵欄 (可跳躍越過)
+                this.spawnBarrier(lane, z, 'LOW');
+                this.spawnCoin(lane, z, 2.5);
+            } else {
+                // 高架橫樑障礙 (必須滑鏟鑽過，或跳躍越過)
+                this.spawnBarrier(lane, z, 'HIGH');
+                this.spawnCoin(lane, z, 0.8);
+            }
+        }
+
+        // 隨速度增加調整波次間距
+        this.spawnZ -= Math.max(20, 24 + (this.speed - 25) * 0.35);
+    }
+
+    spawnTrain(lane, z, isMoving) {
+        const length = 12;
+        const height = 2.9;
+        const group = new THREE.Group();
+
+        // 車廂主體
+        const bodyColor = isMoving ? 0xe11d48 : 0x2563eb;
+        const bodyMat = new THREE.MeshStandardMaterial({ color: bodyColor, roughness: 0.3, metalness: 0.4 });
+        const body = new THREE.Mesh(new THREE.BoxGeometry(2.4, height, length), bodyMat);
+        body.position.y = height / 2;
+        body.castShadow = true;
+        body.receiveShadow = true;
+        group.add(body);
+
+        // 車頭擋風玻璃與車燈
+        const glassMat = new THREE.MeshBasicMaterial({ color: 0x0f172a });
+        const glass = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.9, 0.1), glassMat);
+        glass.position.set(0, 2.0, length / 2 + 0.02);
+        group.add(glass);
+
+        const lightMat = new THREE.MeshBasicMaterial({ color: isMoving ? 0xfef08a : 0x38bdf8 });
+        [-0.75, 0.75].forEach(lx => {
+            const hl = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.25, 0.12), lightMat);
+            hl.position.set(lx, 0.85, length / 2 + 0.03);
+            group.add(hl);
+        });
+
+        group.position.set(LANES[lane], 0, z);
+        this.scene.add(group);
+
+        this.obstacles.push({
+            mesh: group,
+            lane,
+            minY: 0,
+            maxY: height,
+            halfLength: length / 2,
+            speed: isMoving ? 14 : 0 // 動態列車額外向前速度
+        });
+    }
+
+    spawnBarrier(lane, z, type) {
+        const group = new THREE.Group();
+        const postMat = new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.6 });
+        const stripeMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, emissive: 0x78350f });
+
+        if (type === 'LOW') {
+            // 低柵欄：高度 1.15，跳躍即可通過
+            const bar = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.65, 0.35), stripeMat);
+            bar.position.y = 0.8;
+            group.add(bar);
+
+            [-1.0, 1.0].forEach(px => {
+                const leg = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.15, 0.25), postMat);
+                leg.position.set(px, 0.575, 0);
+                group.add(leg);
+            });
+
+            group.position.set(LANES[lane], 0, z);
+            this.scene.add(group);
+            this.obstacles.push({
+                mesh: group,
+                lane,
+                minY: 0,
+                maxY: 1.15,
+                halfLength: 0.35,
+                speed: 0
+            });
+        } else {
+            // 高架擋板：離地 1.35 ~ 2.7，玩家滑鏟(高度降至1.0)可從下方穿過
+            const board = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.25, 0.35), stripeMat);
+            board.position.y = 2.05;
+            group.add(board);
+
+            [-1.1, 1.1].forEach(px => {
+                const post = new THREE.Mesh(new THREE.BoxGeometry(0.18, 2.7, 0.25), postMat);
+                post.position.set(px, 1.35, 0);
+                group.add(post);
+            });
+
+            group.position.set(LANES[lane], 0, z);
+            this.scene.add(group);
+            this.obstacles.push({
+                mesh: group,
+                lane,
+                minY: 1.35,
+                maxY: 2.7,
+                halfLength: 0.35,
+                speed: 0
+            });
+        }
+    }
+
+    spawnCoin(lane, z, y) {
+        const geo = new THREE.CylinderGeometry(0.42, 0.42, 0.14, 16);
+        const mat = new THREE.MeshStandardMaterial({
+            color: 0xfacc15,
+            emissive: 0xca8a04,
+            emissiveIntensity: 0.45,
+            metalness: 0.8,
+            roughness: 0.2
+        });
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.rotation.x = Math.PI / 2;
+        mesh.position.set(LANES[lane], y, z);
+        this.scene.add(mesh);
+        this.coinItems.push({ mesh, baseY: y });
+    }
+
+    spawnCoinLine(lane, startZ, count, y) {
+        for (let i = 0; i < count; i++) {
+            this.spawnCoin(lane, startZ - i * 2.2, y);
+        }
+    }
+
+    spawnPowerup(lane, z) {
+        const types = ['MAGNET', 'JETPACK', 'SNEAKERS'];
+        const type = types[Math.floor(Math.random() * types.length)];
+        const colorMap = { MAGNET: 0xf43f5e, JETPACK: 0x38bdf8, SNEAKERS: 0x10b981 };
+
+        const geo = new THREE.OctahedronGeometry(0.58, 0);
+        const mat = new THREE.MeshStandardMaterial({
+            color: colorMap[type],
+            emissive: colorMap[type],
+            emissiveIntensity: 0.6
+        });
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.position.set(LANES[lane], 1.1, z);
+        this.scene.add(mesh);
+        this.powerupItems.push({ mesh, type });
+    }
+
+    spawnDustParticles(x, y, z, colorHex, count = 6) {
+        const geo = new THREE.BoxGeometry(0.18, 0.18, 0.18);
+        const mat = new THREE.MeshBasicMaterial({ color: colorHex });
+        for (let i = 0; i < count; i++) {
+            const mesh = new THREE.Mesh(geo, mat);
+            mesh.position.set(x, y, z);
+            this.scene.add(mesh);
+            this.particles.push({
+                mesh,
+                vx: (Math.random() - 0.5) * 6,
+                vy: Math.random() * 5 + 1,
+                vz: (Math.random() - 0.5) * 6,
+                life: 0.45
+            });
+        }
+    }
+
+    // ------------------------------------------------------------------------
+    // 主迴圈更新 (物理、道具、碰撞、動畫)
+    // ------------------------------------------------------------------------
+    update(dt) {
+        if (this.state !== 'PLAYING') return;
+
+        // 速度隨時間平滑提升
+        this.speed = Math.min(48, this.speed + dt * 0.45);
+        const mult = this.powerups.JETPACK > 0 ? 2 : 1;
+        this.score += this.speed * dt * 2.5 * mult;
+
+        // 更新道具倒數
+        for (const key of Object.keys(this.powerups)) {
+            if (this.powerups[key] > 0) {
+                this.powerups[key] = Math.max(0, this.powerups[key] - dt);
+            }
+        }
+
+        // 左右軌道平滑插值
+        const targetX = LANES[this.currentLane];
+        this.playerX += (targetX - this.playerX) * Math.min(1, dt * 16);
+
+        // 垂直跳躍與噴射背包飛行
+        if (this.powerups.JETPACK > 0) {
+            this.jetpackMesh.visible = true;
+            this.playerY += (7.5 - this.playerY) * Math.min(1, dt * 8);
+            this.playerVy = 0;
+            this.isGrounded = false;
+            // 高空噴射金幣雨
+            if (Math.random() < 0.28) {
+                this.spawnCoin(Math.floor(Math.random() * 3), -32, 7.5);
+            }
+            if (Math.random() < 0.5) {
+                this.spawnDustParticles(this.playerX, this.playerY + 1.0, 0.5, '#f97316', 1);
+            }
+        } else {
+            this.jetpackMesh.visible = false;
+            this.playerVy += GRAVITY * dt;
+            this.playerY += this.playerVy * dt;
+
+            // 檢查是否踩在列車車頂上
+            let floorY = 0;
+            for (const obs of this.obstacles) {
+                if (obs.maxY > 2.5 && Math.abs(obs.mesh.position.x - this.playerX) < 1.1) {
+                    const zDist = Math.abs(obs.mesh.position.z);
+                    if (zDist < obs.halfLength + 0.4 && this.playerY >= obs.maxY - 0.35 && this.playerVy <= 0) {
+                        floorY = obs.maxY;
+                        break;
+                    }
+                }
+            }
+
+            if (this.playerY <= floorY) {
+                this.playerY = floorY;
+                this.playerVy = 0;
+                this.isGrounded = true;
+            } else {
+                this.isGrounded = false;
+            }
+        }
+
+        // 滑鏟翻滾計時與角色高度變化
+        let playerHeight = 2.5;
+        if (this.rollTimer > 0) {
+            this.rollTimer -= dt;
+            playerHeight = 1.05;
+            this.playerGroup.scale.y = 0.48;
+        } else {
+            this.playerGroup.scale.y += (1 - this.playerGroup.scale.y) * Math.min(1, dt * 18);
+        }
+
+        // 更新主角位置與四肢奔跑擺動
+        this.playerGroup.position.set(this.playerX, this.playerY, 0);
+        this.playerGroup.rotation.z = (this.playerX - targetX) * 0.14; // 轉向側傾
+
+        const runCycle = performance.now() * 0.016 * (this.speed / 25);
+        if (this.powerups.JETPACK > 0) {
+            this.playerGroup.rotation.x = -0.45;
+        } else if (this.rollTimer > 0) {
+            this.playerGroup.rotation.x = -runCycle * 1.4;
+        } else {
+            this.playerGroup.rotation.x = 0;
+            this.leftLeg.rotation.x = Math.sin(runCycle) * 0.9;
+            this.rightLeg.rotation.x = -Math.sin(runCycle) * 0.9;
+            this.leftArm.rotation.x = -Math.sin(runCycle) * 0.8;
+            this.rightArm.rotation.x = Math.sin(runCycle) * 0.8;
+        }
+
+        // 移動兩側霓虹建築循環
+        for (const b of this.scenery) {
+            b.position.z += this.speed * dt;
+            if (b.position.z > 20) b.position.z -= 168;
+        }
+
+        // 推進生成線並補充新波次
+        this.spawnZ += this.speed * dt;
+        while (this.spawnZ > -110) {
+            this.spawnWave();
+        }
+
+        // 更新障礙物與碰撞檢測
+        for (let i = this.obstacles.length - 1; i >= 0; i--) {
+            const obs = this.obstacles[i];
+            obs.mesh.position.z += (this.speed + obs.speed) * dt;
+
+            // 碰撞箱判定 (噴射背包飛行時無敵)
+            if (this.powerups.JETPACK <= 0) {
+                const dx = Math.abs(obs.mesh.position.x - this.playerX);
+                const dz = Math.abs(obs.mesh.position.z);
+                if (dx < 1.05 && dz < obs.halfLength + 0.35) {
+                    const pBottom = this.playerY;
+                    const pTop = this.playerY + playerHeight;
+                    if (pBottom < obs.maxY - 0.15 && pTop > obs.minY + 0.15) {
+                        this.gameOver();
+                        return;
+                    }
+                }
+            }
+
+            if (obs.mesh.position.z > 22) {
+                this.scene.remove(obs.mesh);
+                this.obstacles.splice(i, 1);
+            }
+        }
+
+        // 更新金幣旋轉、磁鐵吸附與拾取
+        const rotAngle = dt * 3.5;
+        for (let i = this.coinItems.length - 1; i >= 0; i--) {
+            const c = this.coinItems[i];
+            c.mesh.position.z += this.speed * dt;
+            c.mesh.rotation.z += rotAngle;
+
+            // 超級磁鐵自動吸附
+            if (this.powerups.MAGNET > 0 && c.mesh.position.z > -22 && c.mesh.position.z < 4) {
+                c.mesh.position.x += (this.playerX - c.mesh.position.x) * Math.min(1, dt * 12);
+                c.mesh.position.y += ((this.playerY + 1.2) - c.mesh.position.y) * Math.min(1, dt * 12);
+            }
+
+            const dist = Math.hypot(
+                c.mesh.position.x - this.playerX,
+                c.mesh.position.y - (this.playerY + 1.1),
+                c.mesh.position.z
+            );
+            if (dist < 1.45) {
+                this.coins++;
+                this.score += 25;
+                this.audio.playCoin();
+                this.spawnDustParticles(c.mesh.position.x, c.mesh.position.y, c.mesh.position.z, '#facc15', 4);
+                this.scene.remove(c.mesh);
+                this.coinItems.splice(i, 1);
+                continue;
+            }
+
+            if (c.mesh.position.z > 15) {
+                this.scene.remove(c.mesh);
+                this.coinItems.splice(i, 1);
+            }
+        }
+
+        // 更新特殊道具旋轉與拾取
+        for (let i = this.powerupItems.length - 1; i >= 0; i--) {
+            const p = this.powerupItems[i];
+            p.mesh.position.z += this.speed * dt;
+            p.mesh.rotation.y += dt * 3;
+            p.mesh.position.y = 1.1 + Math.sin(performance.now() * 0.006) * 0.2;
+
+            const dist = Math.hypot(
+                p.mesh.position.x - this.playerX,
+                p.mesh.position.y - (this.playerY + 1.1),
+                p.mesh.position.z
+            );
+            if (dist < 1.55) {
+                this.powerups[p.type] = p.type === 'JETPACK' ? 7.5 : 10.0;
+                this.score += 100;
+                this.audio.playPowerup();
+                this.spawnDustParticles(p.mesh.position.x, p.mesh.position.y, p.mesh.position.z, '#38bdf8', 10);
+                this.scene.remove(p.mesh);
+                this.powerupItems.splice(i, 1);
+                continue;
+            }
+
+            if (p.mesh.position.z > 15) {
+                this.scene.remove(p.mesh);
+                this.powerupItems.splice(i, 1);
+            }
+        }
+
+        // 更新粒子效果
+        for (let i = this.particles.length - 1; i >= 0; i--) {
+            const pt = this.particles[i];
+            pt.life -= dt;
+            pt.mesh.position.x += pt.vx * dt;
+            pt.mesh.position.y += pt.vy * dt;
+            pt.mesh.position.z += pt.vz * dt;
+            pt.mesh.scale.setScalar(Math.max(0.01, pt.life * 2));
+            if (pt.life <= 0) {
+                this.scene.remove(pt.mesh);
+                this.particles.splice(i, 1);
+            }
+        }
+
+        // 相機平滑跟隨主角高度與左右微調
+        const targetCamY = 5.4 + this.playerY * 0.65;
+        const targetCamX = this.playerX * 0.45;
+        this.camera.position.x += (targetCamX - this.camera.position.x) * Math.min(1, dt * 8);
+        this.camera.position.y += (targetCamY - this.camera.position.y) * Math.min(1, dt * 8);
+        this.camera.lookAt(this.playerX * 0.3, 2.0 + this.playerY * 0.5, -10);
+
+        this.updateHUD();
+    }
+
+    gameOver() {
+        this.audio.playCrash();
+        this.spawnDustParticles(this.playerX, this.playerY + 1.2, 0, '#f43f5e', 18);
+
+        const finalScore = Math.floor(this.score);
+        let isNew = false;
+        if (finalScore > this.highScore) {
+            this.highScore = finalScore;
+            localStorage.setItem('subway_neon_best', this.highScore.toString());
+            isNew = true;
+        }
+
+        document.getElementById('final-score').textContent = finalScore;
+        document.getElementById('final-coins').textContent = this.coins;
+        document.getElementById('final-best').textContent = this.highScore;
+        document.getElementById('new-record-tag').classList.toggle('hidden', !isNew);
+
+        this.setState('GAME_OVER');
+    }
+
+    updateHUD() {
+        const s = Math.floor(this.score);
+        document.getElementById('hud-score').textContent = s.toString().padStart(6, '0');
+        document.getElementById('hud-coins').textContent = this.coins;
+        document.getElementById('menu-best-score').textContent = this.highScore;
+        document.getElementById('hud-mult').textContent = this.powerups.JETPACK > 0 ? 'x2' : 'x1';
+
+        // 更新左上角道具剩餘時間條
+        const barsContainer = document.getElementById('powerup-bars');
+        const activeList = [
+            { key: 'JETPACK', label: '🚀 噴射飛行', max: 7.5, color: 'bg-sky-400' },
+            { key: 'MAGNET', label: '🧲 超級磁鐵', max: 10.0, color: 'bg-rose-400' },
+            { key: 'SNEAKERS', label: '👟 彈簧跑鞋', max: 10.0, color: 'bg-emerald-400' }
+        ].filter(item => this.powerups[item.key] > 0);
+
+        barsContainer.innerHTML = activeList.map(item => {
+            const pct = Math.min(100, (this.powerups[item.key] / item.max) * 100);
+            return `
+                <div class="bg-slate-900/80 backdrop-blur-sm border border-slate-700 rounded-xl px-3 py-1.5 w-40 shadow">
+                    <div class="flex justify-between text-[11px] font-bold text-white mb-1">
+                        <span>${item.label}</span>
+                        <span>${this.powerups[item.key].toFixed(1)}s</span>
+                    </div>
+                    <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
+                        <div class="${item.color} h-full transition-all duration-75" style="width: ${pct}%"></div>
+                    </div>
+                </div>
+            `;
+        }).join('');
+    }
+
+    loop(timestamp) {
+        const dt = Math.min(0.05, (timestamp - this.lastTime) / 1000);
+        this.lastTime = timestamp;
+
+        this.update(dt);
+        this.renderer.render(this.scene, this.camera);
+
+        requestAnimationFrame((t) => this.loop(t));
+    }
+}
+
+window.onload = () => {
+    new SubwayRunnerGame();
+};
+</script>
+</body>
+</html>

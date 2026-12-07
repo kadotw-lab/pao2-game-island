@@ -1,0 +1,792 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>打地鼠大作戰 (Whack-a-Mole)</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Fredoka:wght@400;600;700&display=swap');
+
+        body {
+            font-family: 'Fredoka', 'PingFang TC', 'Microsoft JhengHei', sans-serif;
+            touch-action: manipulation;
+            user-select: none;
+            -webkit-user-select: none;
+            background: linear-gradient(135deg, #aed581 0%, #81c784 50%, #4caf50 100%);
+            min-height: 100vh;
+            overflow: hidden;
+        }
+
+        /* Custom Crosshair Area */
+        .game-area {
+            cursor: crosshair;
+        }
+
+        /* Wooden Hole 3D Styling */
+        .hole-container {
+            position: relative;
+            overflow: hidden;
+            border-radius: 50%;
+            background: #4e342e;
+            box-shadow: inset 0 10px 15px rgba(0,0,0,0.6), 0 4px 6px rgba(255,255,255,0.3);
+            border: 4px solid #3e2723;
+        }
+
+        .hole-rim {
+            position: absolute;
+            bottom: 0;
+            width: 100%;
+            height: 28%;
+            background: linear-gradient(to bottom, #795548, #5d4037);
+            border-radius: 0 0 50% 50%;
+            z-index: 15;
+            box-shadow: inset 0 2px 4px rgba(255,255,255,0.2);
+        }
+
+        /* Mole Character */
+        .mole {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            bottom: -100%;
+            left: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: transform 0.16s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            z-index: 10;
+            cursor: pointer;
+            font-size: 3.5rem;
+            filter: drop-shadow(0 5px 5px rgba(0,0,0,0.3));
+        }
+
+        @media (min-width: 640px) {
+            .mole { font-size: 4.5rem; }
+        }
+
+        .mole.up {
+            transform: translateY(-100%);
+        }
+
+        .mole.hit {
+            transform: translateY(-80%) scale(0.85) rotate(12deg);
+            filter: brightness(1.2) grayscale(0.2);
+            transition: transform 0.08s ease-out;
+        }
+
+        /* Floating score animation */
+        .float-score {
+            position: absolute;
+            pointer-events: none;
+            animation: float-up 0.8s ease-out forwards;
+            z-index: 30;
+            font-weight: 800;
+            text-shadow: 0 2px 4px rgba(0,0,0,0.5);
+        }
+
+        @keyframes float-up {
+            0% { opacity: 0; transform: translate(-50%, 0) scale(0.6); }
+            20% { opacity: 1; transform: translate(-50%, -15px) scale(1.2); }
+            80% { opacity: 1; transform: translate(-50%, -40px) scale(1); }
+            100% { opacity: 0; transform: translate(-50%, -55px) scale(0.8); }
+        }
+
+        /* Particle Canvas */
+        #particleCanvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 40;
+        }
+
+        .glass-panel {
+            background: rgba(255, 255, 255, 0.85);
+            backdrop-filter: blur(10px);
+            border: 2px solid rgba(255, 255, 255, 0.5);
+        }
+
+        /* Hammer Swing Visual */
+        .hammer-cursor {
+            position: fixed;
+            pointer-events: none;
+            z-index: 100;
+            font-size: 3rem;
+            transform: translate(-20%, -80%) rotate(-20deg);
+            transition: transform 0.05s ease;
+            display: none;
+        }
+
+        .hammer-cursor.swing {
+            transform: translate(-30%, -60%) rotate(-70deg);
+        }
+
+        /* Freeze Overlay */
+        .frozen-board {
+            box-shadow: 0 0 30px #29b6f6;
+            border-color: #81d4fa !important;
+        }
+    </style>
+</head>
+<body class="flex flex-col items-center justify-between min-h-screen p-2 sm:p-4 select-none">
+
+    <!-- Hammer Cursor -->
+    <div id="hammer" class="hammer-cursor">🔨</div>
+
+    <!-- Header / Nav Controls -->
+    <header class="w-full max-w-md flex justify-between items-center bg-white/70 backdrop-blur-md px-4 py-2 rounded-2xl shadow-md border border-white/60 mb-2">
+        <div class="flex items-center space-x-2">
+            <span class="text-2xl">🐹</span>
+            <h1 class="text-lg sm:text-xl font-bold text-amber-900 tracking-wide">打地鼠大作戰</h1>
+        </div>
+        <div class="flex items-center space-x-2">
+            <button id="soundBtn" class="p-2 rounded-full bg-amber-100 text-amber-800 hover:bg-amber-200 transition active:scale-95" title="音效開關">
+                🔊
+            </button>
+            <button id="pauseBtn" class="p-2 rounded-full bg-amber-100 text-amber-800 hover:bg-amber-200 transition active:scale-95" title="暫停遊戲">
+                ⏸️
+            </button>
+        </div>
+    </header>
+
+    <!-- Score & Timer Banner -->
+    <div class="w-full max-w-md grid grid-cols-3 gap-2 mb-2">
+        <div class="bg-white/80 backdrop-blur rounded-xl p-2 text-center border border-white/50 shadow-sm">
+            <div class="text-xs text-gray-500 font-semibold uppercase">目前得分</div>
+            <div id="scoreText" class="text-xl sm:text-2xl font-bold text-amber-600">0</div>
+        </div>
+        <div class="bg-white/80 backdrop-blur rounded-xl p-2 text-center border border-white/50 shadow-sm relative overflow-hidden">
+            <div class="text-xs text-gray-500 font-semibold uppercase">持續時間</div>
+            <div id="timerText" class="text-xl sm:text-2xl font-bold text-emerald-600">0s</div>
+            <div id="timerBar" class="absolute bottom-0 left-0 h-1 bg-emerald-500 transition-all duration-1000 w-full"></div>
+        </div>
+        <div class="bg-white/80 backdrop-blur rounded-xl p-2 text-center border border-white/50 shadow-sm">
+            <div class="text-xs text-gray-500 font-semibold uppercase">最高紀錄</div>
+            <div id="highScoreText" class="text-xl sm:text-2xl font-bold text-purple-600">0</div>
+        </div>
+    </div>
+
+    <!-- Main Game Board -->
+    <main class="game-area relative w-full max-w-md aspect-square my-auto flex items-center justify-center p-2">
+        <div id="board" class="glass-panel relative w-full h-full rounded-3xl p-3 grid grid-cols-3 grid-rows-3 gap-3 shadow-2xl border-4 border-amber-800/40">
+            <!-- 9 Holes Generated Dynamically -->
+        </div>
+
+        <canvas id="particleCanvas"></canvas>
+
+        <!-- Freeze Effect Banner -->
+        <div id="freezeBanner" class="absolute top-4 bg-sky-500/90 text-white font-bold px-4 py-1.5 rounded-full shadow-lg opacity-0 pointer-events-none transition-opacity duration-300 z-50 text-sm backdrop-blur flex items-center space-x-1">
+            <span>❄️ 時間冰凍中！</span>
+        </div>
+    </main>
+
+    <!-- Footer Info -->
+    <footer class="text-xs text-amber-900/70 font-semibold my-1 text-center">
+        快手打地鼠 ‧ 注意躲避炸彈地鼠 💣！
+    </footer>
+
+    <!-- OVERLAY: START SCREEN -->
+    <div id="startOverlay" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-amber-950/40 backdrop-blur-md">
+        <div class="glass-panel max-w-sm w-full rounded-3xl p-6 text-center shadow-2xl border border-white/60">
+            <div class="text-6xl mb-2 animate-bounce">🔨</div>
+            <h2 class="text-3xl font-extrabold text-amber-900 mb-2">無限打地鼠大作戰</h2>
+            
+            <div class="bg-white/60 rounded-2xl p-3 mb-5 text-left text-xs space-y-2 text-amber-950 border border-amber-200/50">
+                <div class="flex items-center justify-between">
+                    <span>🐹 <b>普通地鼠</b>：快速敲擊</span>
+                    <span class="text-emerald-600 font-bold">+100分</span>
+                </div>
+                <div class="flex items-center justify-between">
+                    <span>👑 <b>黃金地鼠</b>：閃爍極快</span>
+                    <span class="text-amber-600 font-bold">+300分</span>
+                </div>
+                <div class="flex items-center justify-between">
+                    <span>❄️ <b>冰霜地鼠</b>：定身地鼠</span>
+                    <span class="text-sky-600 font-bold">3秒停頓</span>
+                </div>
+                <div class="flex items-center justify-between">
+                    <span>💣 <b>炸彈地鼠</b>：千萬別打！</span>
+                    <span class="text-rose-600 font-bold">-200分</span>
+                </div>
+                <div class="text-center text-amber-800 font-bold pt-1 border-t border-amber-200/60">
+                    ♾️ 無限時間 ‧ 地鼠源源不絕持續出現！
+                </div>
+            </div>
+
+            <button id="startBtn" class="w-full py-3.5 bg-gradient-to-r from-amber-500 to-orange-600 text-white font-bold text-xl rounded-2xl shadow-lg hover:from-amber-600 hover:to-orange-700 active:scale-95 transition transform">
+                開始無限暢打 🚀
+            </button>
+        </div>
+    </div>
+
+    <!-- OVERLAY: PAUSE SCREEN -->
+    <div id="pauseOverlay" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-amber-950/40 backdrop-blur-md hidden">
+        <div class="glass-panel max-w-sm w-full rounded-3xl p-6 text-center shadow-2xl border border-white/60">
+            <div class="text-5xl mb-2">⏸️</div>
+            <h2 class="text-2xl font-bold text-gray-800 mb-6">遊戲暫停中</h2>
+            <div class="space-y-3">
+                <button id="resumeBtn" class="w-full py-3 bg-amber-500 text-white font-bold text-lg rounded-xl shadow hover:bg-amber-600 active:scale-95 transition">
+                    繼續遊戲
+                </button>
+                <button id="restartPauseBtn" class="w-full py-3 bg-orange-500 text-white font-bold text-lg rounded-xl shadow hover:bg-orange-600 active:scale-95 transition">
+                    歸零重新開始
+                </button>
+                <button id="finishGameBtn" class="w-full py-3 bg-rose-500 text-white font-bold text-lg rounded-xl shadow hover:bg-rose-600 active:scale-95 transition">
+                    結算本次戰績
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- OVERLAY: GAME OVER SCREEN -->
+    <div id="gameOverOverlay" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-amber-950/50 backdrop-blur-md hidden">
+        <div class="glass-panel max-w-sm w-full rounded-3xl p-6 text-center shadow-2xl border border-white/60">
+            <div id="starRating" class="text-4xl mb-2 tracking-widest">🌟🌟🌟</div>
+            <h2 class="text-3xl font-extrabold text-gray-800 mb-1">戰績結算！</h2>
+            <div id="newHighTag" class="inline-block bg-rose-500 text-white text-xs font-bold px-3 py-1 rounded-full mb-3 animate-pulse hidden">
+                🎉 刷新最高紀錄！
+            </div>
+
+            <div class="bg-white/60 rounded-2xl p-4 mb-5 space-y-2 border border-white/80">
+                <div class="flex justify-between items-center text-gray-600">
+                    <span>本次總得分</span>
+                    <span id="finalScore" class="text-2xl font-bold text-amber-600">0</span>
+                </div>
+                <div class="flex justify-between items-center text-gray-600 border-t border-gray-200/60 pt-2">
+                    <span>歷史最高紀錄</span>
+                    <span id="finalHighScore" class="text-xl font-bold text-purple-600">0</span>
+                </div>
+            </div>
+
+            <button id="restartGameOverBtn" class="w-full py-3.5 bg-gradient-to-r from-amber-500 to-orange-600 text-white font-bold text-xl rounded-2xl shadow-lg hover:from-amber-600 hover:to-orange-700 active:scale-95 transition transform">
+                繼續無限挑戰 🔄
+            </button>
+        </div>
+    </div>
+
+    <script>
+        /* Web Audio API Synthesizer */
+        class SoundSynthesizer {
+            constructor() {
+                this.ctx = null;
+                this.muted = false;
+            }
+
+            init() {
+                if (!this.ctx) {
+                    const AudioContext = window.AudioContext || window.webkitAudioContext;
+                    this.ctx = new AudioContext();
+                }
+                if (this.ctx.state === 'suspended') {
+                    this.ctx.resume();
+                }
+            }
+
+            playHitNormal() {
+                if (this.muted) return;
+                this.init();
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(350, this.ctx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(120, this.ctx.currentTime + 0.08);
+                gain.gain.setValueAtTime(0.3, this.ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + 0.08);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start();
+                osc.stop(this.ctx.currentTime + 0.08);
+            }
+
+            playHitGold() {
+                if (this.muted) return;
+                this.init();
+                const now = this.ctx.currentTime;
+                [523.25, 659.25, 783.99, 1046.50].forEach((freq, i) => {
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(freq, now + i * 0.04);
+                    gain.gain.setValueAtTime(0.25, now + i * 0.04);
+                    gain.gain.exponentialRampToValueAtTime(0.01, now + i * 0.04 + 0.12);
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(now + i * 0.04);
+                    osc.stop(now + i * 0.04 + 0.12);
+                });
+            }
+
+            playHitBomb() {
+                if (this.muted) return;
+                this.init();
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(150, this.ctx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(40, this.ctx.currentTime + 0.25);
+                gain.gain.setValueAtTime(0.4, this.ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + 0.25);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start();
+                osc.stop(this.ctx.currentTime + 0.25);
+            }
+
+            playFreeze() {
+                if (this.muted) return;
+                this.init();
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(800, this.ctx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(1200, this.ctx.currentTime + 0.2);
+                gain.gain.setValueAtTime(0.2, this.ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + 0.2);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start();
+                osc.stop(this.ctx.currentTime + 0.2);
+            }
+
+            playGameOver() {
+                if (this.muted) return;
+                this.init();
+                const now = this.ctx.currentTime;
+                [300, 250, 200, 150].forEach((freq, i) => {
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(freq, now + i * 0.1);
+                    gain.gain.setValueAtTime(0.2, now + i * 0.1);
+                    gain.gain.exponentialRampToValueAtTime(0.01, now + i * 0.1 + 0.15);
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(now + i * 0.1);
+                    osc.stop(now + i * 0.1 + 0.15);
+                });
+            }
+        }
+
+        /* Canvas Particle Effects */
+        class ParticleManager {
+            constructor(canvas) {
+                this.canvas = canvas;
+                this.ctx = canvas.getContext('2d');
+                this.particles = [];
+                this.resize();
+                window.addEventListener('resize', () => this.resize());
+            }
+
+            resize() {
+                if (!this.canvas || !this.canvas.parentElement) return;
+                const rect = this.canvas.parentElement.getBoundingClientRect();
+                this.canvas.width = rect.width;
+                this.canvas.height = rect.height;
+            }
+
+            spawn(x, y, color = '#f59e0b', count = 12) {
+                for (let i = 0; i < count; i++) {
+                    const angle = Math.random() * Math.PI * 2;
+                    const speed = 2 + Math.random() * 6;
+                    this.particles.push({
+                        x, y,
+                        vx: Math.cos(angle) * speed,
+                        vy: Math.sin(angle) * speed,
+                        radius: 3 + Math.random() * 4,
+                        color: color,
+                        alpha: 1,
+                        decay: 0.02 + Math.random() * 0.03
+                    });
+                }
+            }
+
+            updateAndRender() {
+                this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+                for (let i = this.particles.length - 1; i >= 0; i--) {
+                    const p = this.particles[i];
+                    p.x += p.vx;
+                    p.y += p.vy;
+                    p.vy += 0.15;
+                    p.alpha -= p.decay;
+
+                    if (p.alpha <= 0) {
+                        this.particles.splice(i, 1);
+                        continue;
+                    }
+
+                    this.ctx.save();
+                    this.ctx.globalAlpha = p.alpha;
+                    this.ctx.fillStyle = p.color;
+                    this.ctx.beginPath();
+                    this.ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+                    this.ctx.fill();
+                    this.ctx.restore();
+                }
+            }
+        }
+
+        /* Main Game Engine */
+        const MOLE_TYPES = [
+            { type: 'normal', emoji: '🐹', hitEmoji: '😵', points: 100, weight: 65, color: '#f59e0b' },
+            { type: 'gold', emoji: '👑', hitEmoji: '✨', points: 300, weight: 15, color: '#fbbf24' },
+            { type: 'ice', emoji: '❄️', hitEmoji: '🧊', points: 50, weight: 10, color: '#38bdf8' },
+            { type: 'bomb', emoji: '💣', hitEmoji: '💥', points: -200, weight: 10, color: '#ef4444' }
+        ];
+
+        class WhackAMoleGame {
+            constructor() {
+                this.boardEl = document.getElementById('board');
+                this.sound = new SoundSynthesizer();
+                this.particles = new ParticleManager(document.getElementById('particleCanvas'));
+
+                this.score = 0;
+                this.highScore = parseInt(localStorage.getItem('whack_mole_highscore') || '0', 10);
+                this.elapsedSeconds = 0;
+                this.gameState = 'START'; // START, PLAYING, PAUSE, GAMEOVER
+                this.sessionBrokenRecord = false;
+
+                this.holes = [];
+                this.moles = [];
+                this.spawnInterval = null;
+                this.timerInterval = null;
+
+                this.isFrozen = false;
+                this.freezeTimer = null;
+
+                this.initUI();
+                this.bindEvents();
+                this.gameLoop();
+            }
+
+            initUI() {
+                document.getElementById('highScoreText').textContent = this.highScore;
+                this.createHoles();
+            }
+
+            createHoles() {
+                this.boardEl.innerHTML = '';
+                this.holes = [];
+                this.moles = [];
+
+                for (let i = 0; i < 9; i++) {
+                    const holeContainer = document.createElement('div');
+                    holeContainer.className = 'hole-container w-full h-full relative';
+
+                    const mole = document.createElement('div');
+                    mole.className = 'mole';
+                    mole.dataset.index = i;
+                    mole.dataset.busy = 'false';
+
+                    const rim = document.createElement('div');
+                    rim.className = 'hole-rim';
+
+                    holeContainer.appendChild(mole);
+                    holeContainer.appendChild(rim);
+                    this.boardEl.appendChild(holeContainer);
+
+                    this.holes.push(holeContainer);
+                    this.moles.push(mole);
+
+                    mole.addEventListener('pointerdown', (e) => this.whack(e, i));
+                }
+            }
+
+            bindEvents() {
+                document.getElementById('startBtn').addEventListener('click', () => this.startGame());
+                document.getElementById('pauseBtn').addEventListener('click', () => this.togglePause());
+                document.getElementById('resumeBtn').addEventListener('click', () => this.togglePause());
+                document.getElementById('restartPauseBtn').addEventListener('click', () => {
+                    this.hideOverlays();
+                    this.startGame();
+                });
+                document.getElementById('finishGameBtn').addEventListener('click', () => {
+                    this.hideOverlays();
+                    this.endGame();
+                });
+                document.getElementById('restartGameOverBtn').addEventListener('click', () => {
+                    this.hideOverlays();
+                    this.startGame();
+                });
+
+                document.getElementById('soundBtn').addEventListener('click', () => {
+                    this.sound.muted = !this.sound.muted;
+                    document.getElementById('soundBtn').textContent = this.sound.muted ? '🔇' : '🔊';
+                });
+
+                window.addEventListener('keydown', (e) => {
+                    if (e.key === 'p' || e.key === 'P') this.togglePause();
+                });
+
+                const hammer = document.getElementById('hammer');
+                const gameArea = document.querySelector('.game-area');
+
+                gameArea.addEventListener('mouseenter', () => {
+                    hammer.style.display = 'block';
+                });
+                gameArea.addEventListener('mouseleave', () => {
+                    hammer.style.display = 'none';
+                });
+                gameArea.addEventListener('mousemove', (e) => {
+                    hammer.style.left = `${e.clientX}px`;
+                    hammer.style.top = `${e.clientY}px`;
+                });
+                gameArea.addEventListener('pointerdown', () => {
+                    hammer.classList.add('swing');
+                    setTimeout(() => hammer.classList.remove('swing'), 100);
+                });
+            }
+
+            startGame() {
+                this.score = 0;
+                this.elapsedSeconds = 0;
+                this.gameState = 'PLAYING';
+                this.sessionBrokenRecord = false;
+
+                // 清除冰凍狀態
+                this.isFrozen = false;
+                clearTimeout(this.freezeTimer);
+                this.boardEl.classList.remove('frozen-board');
+                document.getElementById('freezeBanner').classList.add('opacity-0');
+
+                document.getElementById('scoreText').textContent = '0';
+                document.getElementById('timerText').textContent = '0s';
+                document.getElementById('timerBar').style.width = '100%';
+
+                this.hideOverlays();
+                this.resetAllMoles();
+                this.startTimer();
+
+                // 立刻冒出 4 隻地鼠填滿畫面
+                for (let i = 0; i < 4; i++) {
+                    this.popupRandomMole();
+                }
+
+                // 永不間斷的巡檢生成引擎（每 180 毫秒確保場上至少維持 3~4 隻地鼠）
+                clearInterval(this.spawnInterval);
+                this.spawnInterval = setInterval(() => {
+                    if (this.gameState !== 'PLAYING' || this.isFrozen) return;
+                    const activeCount = this.moles.filter(m => m.dataset.busy === 'true').length;
+                    if (activeCount < 4) {
+                        this.popupRandomMole();
+                    }
+                }, 180);
+            }
+
+            getRandomMoleType() {
+                const rand = Math.random() * 100;
+                let cumulative = 0;
+                for (const moleType of MOLE_TYPES) {
+                    cumulative += moleType.weight;
+                    if (rand <= cumulative) return moleType;
+                }
+                return MOLE_TYPES[0];
+            }
+
+            popupRandomMole() {
+                if (this.gameState !== 'PLAYING' || this.isFrozen) return;
+
+                const availableIndices = [];
+                this.moles.forEach((mole, idx) => {
+                    if (mole.dataset.busy !== 'true') {
+                        availableIndices.push(idx);
+                    }
+                });
+
+                if (availableIndices.length === 0) return;
+
+                const holeIdx = availableIndices[Math.floor(Math.random() * availableIndices.length)];
+                const moleEl = this.moles[holeIdx];
+                const moleData = this.getRandomMoleType();
+
+                moleEl.dataset.busy = 'true';
+                moleEl.dataset.hit = 'false';
+                moleEl.dataset.type = moleData.type;
+                moleEl.dataset.points = moleData.points;
+                moleEl.dataset.color = moleData.color;
+                moleEl.textContent = moleData.emoji;
+
+                moleEl.classList.remove('hit');
+                moleEl.classList.add('up');
+
+                // 停留時間隨分數微幅加快，但絕不影響連續出鼠
+                const speedBonus = Math.min(350, Math.floor(this.score / 500) * 20);
+                const stayTime = Math.max(650, (moleData.type === 'gold' ? 850 : 1300) - speedBonus);
+
+                setTimeout(() => {
+                    // 若在停留期間未被敲中，則自然縮回並立刻喚醒下一隻地鼠
+                    if (moleEl.dataset.hit === 'false' && moleEl.dataset.busy === 'true') {
+                        moleEl.classList.remove('up');
+                        setTimeout(() => {
+                            moleEl.dataset.busy = 'false';
+                            this.popupRandomMole();
+                        }, 120);
+                    }
+                }, stayTime);
+            }
+
+            whack(e, idx) {
+                if (this.gameState !== 'PLAYING') return;
+                const moleEl = this.moles[idx];
+
+                if (moleEl.dataset.busy !== 'true' || moleEl.dataset.hit === 'true') return;
+
+                moleEl.dataset.hit = 'true';
+                const moleType = moleEl.dataset.type;
+                const points = parseInt(moleEl.dataset.points, 10);
+                const color = moleEl.dataset.color;
+
+                const typeObj = MOLE_TYPES.find(m => m.type === moleType);
+                moleEl.textContent = typeObj ? typeObj.hitEmoji : '😵';
+                moleEl.classList.add('hit');
+
+                const rect = moleEl.getBoundingClientRect();
+                const boardRect = this.boardEl.getBoundingClientRect();
+                const cx = rect.left + rect.width / 2 - boardRect.left;
+                const cy = rect.top + rect.height / 2 - boardRect.top;
+
+                this.particles.spawn(cx, cy, color, 14);
+                this.showFloatingScore(cx, cy, points);
+
+                if (moleType === 'gold') {
+                    this.sound.playHitGold();
+                } else if (moleType === 'bomb') {
+                    this.sound.playHitBomb();
+                    this.shakeBoard();
+                } else if (moleType === 'ice') {
+                    this.sound.playFreeze();
+                    this.triggerFreeze();
+                } else {
+                    this.sound.playHitNormal();
+                }
+
+                // 持續計算分數並即時更新最高分
+                this.score = Math.max(0, this.score + points);
+                document.getElementById('scoreText').textContent = this.score;
+
+                if (this.score > this.highScore) {
+                    this.highScore = this.score;
+                    this.sessionBrokenRecord = true;
+                    localStorage.setItem('whack_mole_highscore', this.highScore.toString());
+                    document.getElementById('highScoreText').textContent = this.highScore;
+                }
+
+                // 打完快速縮回並立即補出新地鼠
+                setTimeout(() => {
+                    moleEl.classList.remove('up', 'hit');
+                    moleEl.dataset.busy = 'false';
+                    moleEl.dataset.hit = 'false';
+                    this.popupRandomMole();
+                }, 130);
+            }
+
+            triggerFreeze() {
+                this.isFrozen = true;
+                const freezeBanner = document.getElementById('freezeBanner');
+                this.boardEl.classList.add('frozen-board');
+                freezeBanner.classList.remove('opacity-0');
+
+                clearTimeout(this.freezeTimer);
+                this.freezeTimer = setTimeout(() => {
+                    this.isFrozen = false;
+                    this.boardEl.classList.remove('frozen-board');
+                    freezeBanner.classList.add('opacity-0');
+                    // 解凍後立刻補滿地鼠
+                    for (let i = 0; i < 3; i++) {
+                        this.popupRandomMole();
+                    }
+                }, 3000);
+            }
+
+            showFloatingScore(x, y, points) {
+                const textEl = document.createElement('div');
+                textEl.className = `float-score text-2xl ${points >= 0 ? 'text-amber-300' : 'text-rose-400'}`;
+                textEl.style.left = `${x}px`;
+                textEl.style.top = `${y}px`;
+                textEl.textContent = points >= 0 ? `+${points}` : `${points}`;
+
+                this.boardEl.appendChild(textEl);
+                setTimeout(() => textEl.remove(), 800);
+            }
+
+            shakeBoard() {
+                this.boardEl.classList.add('animate-bounce');
+                setTimeout(() => this.boardEl.classList.remove('animate-bounce'), 300);
+            }
+
+            startTimer() {
+                clearInterval(this.timerInterval);
+                this.timerInterval = setInterval(() => {
+                    if (this.gameState !== 'PLAYING') return;
+
+                    this.elapsedSeconds++;
+                    const mins = Math.floor(this.elapsedSeconds / 60);
+                    const secs = this.elapsedSeconds % 60;
+                    document.getElementById('timerText').textContent = mins > 0 ? `${mins}m ${secs}s` : `${secs}s`;
+                }, 1000);
+            }
+
+            togglePause() {
+                if (this.gameState === 'PLAYING') {
+                    this.gameState = 'PAUSE';
+                    document.getElementById('pauseOverlay').classList.remove('hidden');
+                } else if (this.gameState === 'PAUSE') {
+                    this.gameState = 'PLAYING';
+                    document.getElementById('pauseOverlay').classList.add('hidden');
+                }
+            }
+
+            resetAllMoles() {
+                clearInterval(this.spawnInterval);
+                this.moles.forEach(m => {
+                    m.classList.remove('up', 'hit');
+                    m.dataset.busy = 'false';
+                    m.dataset.hit = 'false';
+                });
+            }
+
+            endGame() {
+                this.gameState = 'GAMEOVER';
+                clearInterval(this.timerInterval);
+                this.resetAllMoles();
+                this.sound.playGameOver();
+
+                let stars = '⭐';
+                if (this.score >= 3000) stars = '🌟🌟🌟';
+                else if (this.score >= 1500) stars = '🌟🌟';
+
+                document.getElementById('starRating').textContent = stars;
+                document.getElementById('finalScore').textContent = this.score;
+                document.getElementById('finalHighScore').textContent = this.highScore;
+
+                const newHighTag = document.getElementById('newHighTag');
+                if (this.sessionBrokenRecord && this.score > 0) {
+                    newHighTag.classList.remove('hidden');
+                } else {
+                    newHighTag.classList.add('hidden');
+                }
+
+                document.getElementById('gameOverOverlay').classList.remove('hidden');
+            }
+
+            hideOverlays() {
+                document.getElementById('startOverlay').classList.add('hidden');
+                document.getElementById('pauseOverlay').classList.add('hidden');
+                document.getElementById('gameOverOverlay').classList.add('hidden');
+            }
+
+            gameLoop() {
+                this.particles.updateAndRender();
+                requestAnimationFrame(() => this.gameLoop());
+            }
+        }
+
+        window.addEventListener('load', () => {
+            window.game = new WhackAMoleGame();
+        });
+    </script>
+</body>
+</html>

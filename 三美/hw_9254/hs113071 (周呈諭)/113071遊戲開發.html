@@ -1,0 +1,1830 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>2048 Tetris Fusion - 方塊數字合成</title>
+    <!-- 引入 Google Fonts 以提升數字與介面質感 -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800;900&family=JetBrains+Mono:wght@700;800&display=swap" rel="stylesheet">
+    <style>
+        /* ==========================================================================
+           1. 全域變數與暗黑霓虹主題配色
+           ========================================================================== */
+        :root {
+            --bg-primary: #0b0f19;
+            --bg-secondary: #131b2e;
+            --bg-panel: rgba(23, 32, 53, 0.85);
+            --border-glow: rgba(99, 102, 241, 0.35);
+            --text-main: #f8fafc;
+            --text-muted: #94a3b8;
+            --accent-cyan: #06b6d4;
+            --accent-purple: #8b5cf6;
+            --accent-pink: #ec4899;
+            --btn-bg: #1e293b;
+            --btn-active: #334155;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-touch-callout: none;
+        }
+
+        body {
+            background-color: var(--bg-primary);
+            background-image: 
+                radial-gradient(circle at 15% 50%, rgba(99, 102, 241, 0.08), transparent 25%),
+                radial-gradient(circle at 85% 30%, rgba(236, 72, 153, 0.08), transparent 25%);
+            color: var(--text-main);
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            height: 100dvh;
+            width: 100vw;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+        }
+
+        /* ==========================================================================
+           2. 頂部標題列與工具按鈕
+           ========================================================================== */
+        .top-bar {
+            width: 100%;
+            max-width: 820px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 8px 16px;
+            z-index: 10;
+        }
+
+        .game-title {
+            font-size: 1.25rem;
+            font-weight: 900;
+            letter-spacing: 0.5px;
+            background: linear-gradient(135deg, #38bdf8, #818cf8, #f472b6);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .top-controls {
+            display: flex;
+            gap: 8px;
+        }
+
+        .icon-btn {
+            background: var(--bg-panel);
+            border: 1px solid var(--border-glow);
+            color: var(--text-main);
+            border-radius: 10px;
+            padding: 6px 12px;
+            font-size: 0.85rem;
+            font-weight: 600;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            transition: all 0.15s ease;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+        }
+
+        .icon-btn:hover {
+            border-color: var(--accent-cyan);
+            transform: translateY(-1px);
+        }
+
+        .icon-btn:active {
+            transform: scale(0.95);
+        }
+
+        /* ==========================================================================
+           3. 主遊戲區三欄式響應式佈局 (Desktop & Mobile)
+           ========================================================================== */
+        .game-wrapper {
+            display: flex;
+            align-items: stretch;
+            justify-content: center;
+            gap: 16px;
+            padding: 4px 12px;
+            flex: 1;
+            max-height: calc(100dvh - 54px);
+            width: 100%;
+            max-width: 860px;
+        }
+
+        /* 側邊面板 (HOLD / NEXT / 分數) */
+        .side-panel {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            width: 155px;
+            flex-shrink: 0;
+        }
+
+        .card {
+            background: var(--bg-panel);
+            border: 1px solid var(--border-glow);
+            border-radius: 14px;
+            padding: 12px;
+            backdrop-filter: blur(8px);
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        .card-label {
+            font-size: 0.72rem;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 1.2px;
+            color: var(--text-muted);
+            margin-bottom: 6px;
+            width: 100%;
+            text-align: center;
+        }
+
+        .stat-value {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 1.35rem;
+            font-weight: 800;
+            color: #fff;
+            text-shadow: 0 0 12px rgba(56, 189, 248, 0.4);
+        }
+
+        .stat-value.highlight {
+            color: #fbbf24;
+            text-shadow: 0 0 12px rgba(251, 191, 36, 0.4);
+        }
+
+        .mini-canvas {
+            width: 96px;
+            height: 76px;
+            display: block;
+        }
+
+        /* 操作指南卡片 */
+        .controls-guide {
+            margin-top: auto;
+            font-size: 0.75rem;
+            color: var(--text-muted);
+            line-height: 1.6;
+        }
+
+        .controls-guide div {
+            display: flex;
+            justify-content: space-between;
+            width: 100%;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+            padding: 3px 0;
+        }
+
+        .key-badge {
+            background: rgba(255, 255, 255, 0.1);
+            color: #e2e8f0;
+            padding: 1px 6px;
+            border-radius: 4px;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.7rem;
+        }
+
+        /* 中央主畫布容器 */
+        .board-container {
+            position: relative;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            height: 100%;
+            aspect-ratio: 1 / 2;
+            max-height: 100%;
+            background: #0f1626;
+            border: 2px solid rgba(99, 102, 241, 0.45);
+            border-radius: 16px;
+            box-shadow: 
+                0 0 30px rgba(99, 102, 241, 0.15),
+                inset 0 0 20px rgba(0, 0, 0, 0.6);
+            overflow: hidden;
+        }
+
+        #gameCanvas {
+            width: 100%;
+            height: 100%;
+            display: block;
+            touch-action: none;
+        }
+
+        /* ==========================================================================
+           4. 遊戲覆蓋層 (開始 / 暫停 / 結束)
+           ========================================================================== */
+        .overlay {
+            position: absolute;
+            inset: 0;
+            background: rgba(11, 15, 25, 0.88);
+            backdrop-filter: blur(6px);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+            text-align: center;
+            z-index: 20;
+            transition: opacity 0.2s ease;
+        }
+
+        .overlay.hidden {
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        .overlay h2 {
+            font-size: 1.75rem;
+            font-weight: 900;
+            margin-bottom: 8px;
+            background: linear-gradient(135deg, #38bdf8, #f472b6);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .overlay p {
+            font-size: 0.85rem;
+            color: var(--text-muted);
+            line-height: 1.5;
+            margin-bottom: 18px;
+            max-width: 240px;
+        }
+
+        .difficulty-selector {
+            display: flex;
+            gap: 8px;
+            margin-bottom: 18px;
+            background: rgba(255, 255, 255, 0.05);
+            padding: 4px;
+            border-radius: 12px;
+        }
+
+        .diff-btn {
+            background: transparent;
+            border: none;
+            color: var(--text-muted);
+            padding: 6px 14px;
+            border-radius: 8px;
+            font-size: 0.8rem;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.15s;
+        }
+
+        .diff-btn.active {
+            background: var(--accent-purple);
+            color: #fff;
+            box-shadow: 0 2px 10px rgba(139, 92, 246, 0.4);
+        }
+
+        .primary-btn {
+            background: linear-gradient(135deg, #06b6d4, #6366f1);
+            border: none;
+            color: white;
+            font-size: 1rem;
+            font-weight: 800;
+            padding: 12px 28px;
+            border-radius: 12px;
+            cursor: pointer;
+            box-shadow: 0 6px 20px rgba(99, 102, 241, 0.45);
+            transition: transform 0.15s, box-shadow 0.15s;
+            margin-bottom: 10px;
+            width: 85%;
+            max-width: 210px;
+        }
+
+        .primary-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 25px rgba(99, 102, 241, 0.6);
+        }
+
+        .primary-btn:active {
+            transform: scale(0.96);
+        }
+
+        .secondary-btn {
+            background: rgba(255, 255, 255, 0.08);
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            color: #e2e8f0;
+            font-size: 0.9rem;
+            font-weight: 700;
+            padding: 10px 24px;
+            border-radius: 12px;
+            cursor: pointer;
+            width: 85%;
+            max-width: 210px;
+            transition: background 0.15s;
+        }
+
+        .secondary-btn:hover {
+            background: rgba(255, 255, 255, 0.15);
+        }
+
+        .result-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+            width: 100%;
+            margin-bottom: 18px;
+        }
+
+        .result-item {
+            background: rgba(255, 255, 255, 0.05);
+            padding: 8px;
+            border-radius: 10px;
+        }
+
+        .result-item span {
+            display: block;
+            font-size: 0.7rem;
+            color: var(--text-muted);
+        }
+
+        .result-item strong {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 1.1rem;
+            color: #38bdf8;
+        }
+
+        /* ==========================================================================
+           5. 行動端虛擬控制器 (RWD)
+           ========================================================================== */
+        .mobile-hud {
+            display: none;
+        }
+
+        .touch-controls {
+            display: none;
+            width: 100%;
+            max-width: 440px;
+            padding: 6px 12px 10px;
+            gap: 8px;
+            justify-content: space-between;
+            z-index: 15;
+        }
+
+        .touch-group {
+            display: flex;
+            gap: 8px;
+        }
+
+        .t-btn {
+            background: linear-gradient(180deg, #1e293b, #0f172a);
+            border: 1px solid rgba(99, 102, 241, 0.4);
+            color: #f8fafc;
+            border-radius: 14px;
+            height: 50px;
+            min-width: 52px;
+            padding: 0 12px;
+            font-size: 1.1rem;
+            font-weight: 800;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 4px 0 #090d16, 0 6px 12px rgba(0, 0, 0, 0.4);
+            cursor: pointer;
+            transition: transform 0.05s;
+        }
+
+        .t-btn span {
+            font-size: 0.6rem;
+            color: var(--text-muted);
+            margin-top: 1px;
+        }
+
+        .t-btn:active {
+            transform: translateY(3px);
+            box-shadow: 0 1px 0 #090d16;
+            background: #334155;
+        }
+
+        .t-btn.accent {
+            border-color: rgba(6, 182, 212, 0.6);
+            color: #38bdf8;
+        }
+
+        /* 響應式斷點：平板與手機版自動調整 */
+        @media (max-width: 720px) {
+            .top-bar {
+                padding: 6px 12px;
+            }
+            .game-title {
+                font-size: 1.05rem;
+            }
+            .side-panel {
+                display: none;
+            }
+            .mobile-hud {
+                display: flex;
+                width: 100%;
+                max-width: 420px;
+                justify-content: space-between;
+                align-items: center;
+                padding: 2px 12px 6px;
+                gap: 6px;
+            }
+            .m-stat {
+                background: var(--bg-panel);
+                border: 1px solid var(--border-glow);
+                border-radius: 10px;
+                padding: 4px 8px;
+                text-align: center;
+                flex: 1;
+            }
+            .m-stat-label {
+                font-size: 0.6rem;
+                color: var(--text-muted);
+                font-weight: 700;
+            }
+            .m-stat-val {
+                font-family: 'JetBrains Mono', monospace;
+                font-size: 0.95rem;
+                font-weight: 800;
+            }
+            .m-preview-box {
+                background: var(--bg-panel);
+                border: 1px solid var(--border-glow);
+                border-radius: 10px;
+                padding: 2px 6px;
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+            }
+            .m-mini-canvas {
+                width: 44px;
+                height: 34px;
+            }
+            .game-wrapper {
+                max-height: calc(100dvh - 155px);
+                padding: 2px 8px;
+            }
+            .touch-controls {
+                display: flex;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- 頂部導覽與工具列 -->
+    <header class="top-bar">
+        <div class="game-title">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="url(#grad1)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                <defs>
+                    <linearGradient id="grad1" x1="0%" y1="0%" x2="100%" y2="100%">
+                        <stop offset="0%" stop-color="#38bdf8" />
+                        <stop offset="100%" stop-color="#f472b6" />
+                    </linearGradient>
+                </defs>
+                <rect x="3" y="3" width="7" height="7" rx="1.5"></rect>
+                <rect x="14" y="3" width="7" height="7" rx="1.5"></rect>
+                <rect x="14" y="14" width="7" height="7" rx="1.5"></rect>
+                <rect x="3" y="14" width="7" height="7" rx="1.5"></rect>
+            </svg>
+            2048 TETRIS FUSION
+        </div>
+        <div class="top-controls">
+            <button id="btnSound" class="icon-btn" title="切換音效">
+                <span id="soundIcon">🔊</span> <span id="soundText">音效開</span>
+            </button>
+            <button id="btnPause" class="icon-btn" title="暫停遊戲 (P)">
+                <span>⏸</span> 暫停
+            </button>
+        </div>
+    </header>
+
+    <!-- 手機版精簡 HUD 列 -->
+    <div class="mobile-hud">
+        <div class="m-preview-box" id="mobileHoldTap" title="點擊暫存">
+            <span class="m-stat-label">HOLD</span>
+            <canvas id="mHoldCanvas" class="m-mini-canvas"></canvas>
+        </div>
+        <div class="m-stat">
+            <div class="m-stat-label">SCORE</div>
+            <div class="m-stat-val" id="mScore">0</div>
+        </div>
+        <div class="m-stat">
+            <div class="m-stat-label">BEST</div>
+            <div class="m-stat-val" style="color:#fbbf24" id="mBest">0</div>
+        </div>
+        <div class="m-stat">
+            <div class="m-stat-label">MAX TILE</div>
+            <div class="m-stat-val" style="color:#38bdf8" id="mMaxTile">2</div>
+        </div>
+        <div class="m-preview-box">
+            <span class="m-stat-label">NEXT</span>
+            <canvas id="mNextCanvas" class="m-mini-canvas"></canvas>
+        </div>
+    </div>
+
+    <!-- 主遊戲區 -->
+    <main class="game-wrapper">
+        <!-- 左側面板：HOLD 與 操作說明 -->
+        <aside class="side-panel">
+            <div class="card">
+                <div class="card-label">HOLD 暫存 (C)</div>
+                <canvas id="holdCanvas" class="mini-canvas"></canvas>
+            </div>
+            <div class="card">
+                <div class="card-label">最高合成方塊</div>
+                <div class="stat-value" style="color:#38bdf8" id="uiMaxTile">2</div>
+            </div>
+            <div class="card controls-guide">
+                <div class="card-label">操作指南</div>
+                <div><span>左右移動</span> <span class="key-badge">← → / A D</span></div>
+                <div><span>旋轉方塊</span> <span class="key-badge">↑ / W / X</span></div>
+                <div><span>加速軟降</span> <span class="key-badge">↓ / S</span></div>
+                <div><span>瞬間硬降</span> <span class="key-badge">Space</span></div>
+                <div><span>暫存方塊</span> <span class="key-badge">C / Shift</span></div>
+                <div><span>暫停遊戲</span> <span class="key-badge">P / Esc</span></div>
+            </div>
+        </aside>
+
+        <!-- 中央主畫布 -->
+        <div class="board-container" id="boardContainer">
+            <canvas id="gameCanvas"></canvas>
+
+            <!-- 開始畫面覆蓋層 -->
+            <div class="overlay" id="startOverlay">
+                <h2>2048 × TETRIS</h2>
+                <p>控制數字方塊下落，相鄰<strong>相同數字</strong>自動連鎖合併升級，填滿整列亦可消除！</p>
+                <div class="difficulty-selector">
+                    <button class="diff-btn active" data-diff="casual">休閒節奏</button>
+                    <button class="diff-btn" data-diff="standard">標準挑戰</button>
+                </div>
+                <button class="primary-btn" id="btnStart">開始遊戲</button>
+            </div>
+
+            <!-- 暫停畫面覆蓋層 -->
+            <div class="overlay hidden" id="pauseOverlay">
+                <h2>遊戲已暫停</h2>
+                <p>盤面已隱藏以維持公平競技</p>
+                <button class="primary-btn" id="btnResume">繼續遊戲</button>
+                <button class="secondary-btn" id="btnRestartFromPause">重新開始</button>
+            </div>
+
+            <!-- 遊戲結束覆蓋層 -->
+            <div class="overlay hidden" id="gameOverOverlay">
+                <h2>GAME OVER</h2>
+                <p id="gameOverSubtitle">方塊已堆疊至頂部！</p>
+                <div class="result-grid">
+                    <div class="result-item">
+                        <span>本局分數</span>
+                        <strong id="finalScore">0</strong>
+                    </div>
+                    <div class="result-item">
+                        <span>歷史最高分</span>
+                        <strong id="finalBest" style="color:#fbbf24">0</strong>
+                    </div>
+                    <div class="result-item">
+                        <span>最大合成數字</span>
+                        <strong id="finalMaxTile">2</strong>
+                    </div>
+                    <div class="result-item">
+                        <span>最高連鎖 Combo</span>
+                        <strong id="finalMaxCombo" style="color:#f472b6">1x</strong>
+                    </div>
+                </div>
+                <button class="primary-btn" id="btnRestart">再玩一局</button>
+            </div>
+        </div>
+
+        <!-- 右側面板：NEXT 與 分數統計 -->
+        <aside class="side-panel">
+            <div class="card">
+                <div class="card-label">NEXT 下一個</div>
+                <canvas id="nextCanvas" class="mini-canvas"></canvas>
+            </div>
+            <div class="card">
+                <div class="card-label">當前分數</div>
+                <div class="stat-value" id="uiScore">0</div>
+            </div>
+            <div class="card">
+                <div class="card-label">歷史最高分</div>
+                <div class="stat-value highlight" id="uiBest">0</div>
+            </div>
+            <div class="card">
+                <div class="card-label">速度等級</div>
+                <div class="stat-value" style="font-size:1.1rem; color:#a78bfa" id="uiLevel">LV.1</div>
+            </div>
+        </aside>
+    </main>
+
+    <!-- 行動端底部觸控按鍵 -->
+    <footer class="touch-controls">
+        <div class="touch-group">
+            <button class="t-btn" id="tLeft">◀<span>左移</span></button>
+            <button class="t-btn" id="tRight">▶<span>右移</span></button>
+            <button class="t-btn" id="tDown">▼<span>軟降</span></button>
+        </div>
+        <div class="touch-group">
+            <button class="t-btn" id="tHold">⇄<span>暫存</span></button>
+            <button class="t-btn accent" id="tRotate">↻<span>旋轉</span></button>
+            <button class="t-btn accent" id="tDrop">⤓<span>硬降</span></button>
+        </div>
+    </footer>
+
+    <script>
+        /**
+         * ==========================================================================
+         * 2048 Tetris Fusion - 核心遊戲引擎 (Single-File Vanilla JS)
+         * ==========================================================================
+         */
+        (function () {
+            'use strict';
+
+            /* ----------------------------------------------------------------------
+               1. 常數與調色盤定義
+               ---------------------------------------------------------------------- */
+            const COLS = 10;
+            const ROWS = 20;
+            const STORAGE_KEY_BEST = 'tetris2048_high_score_v1';
+            const STORAGE_KEY_MAX_TILE = 'tetris2048_max_tile_v1';
+
+            // 2048 數字專屬漸層色彩配置 (高對比、高辨識度)
+            const TILE_THEMES = {
+                2:    { bg1: '#334155', bg2: '#1e293b', text: '#f8fafc', border: '#64748b' },
+                4:    { bg1: '#0284c7', bg2: '#0369a1', text: '#ffffff', border: '#38bdf8' },
+                8:    { bg1: '#0d9488', bg2: '#0f766e', text: '#ffffff', border: '#2dd4bf' },
+                16:   { bg1: '#16a34a', bg2: '#15803d', text: '#ffffff', border: '#4ade80' },
+                32:   { bg1: '#ca8a04', bg2: '#a16207', text: '#ffffff', border: '#facc15' },
+                64:   { bg1: '#ea580c', bg2: '#c2410c', text: '#ffffff', border: '#fb923c' },
+                128:  { bg1: '#dc2626', bg2: '#b91c1c', text: '#ffffff', border: '#f87171' },
+                256:  { bg1: '#db2777', bg2: '#be185d', text: '#ffffff', border: '#f472b6' },
+                512:  { bg1: '#9333ea', bg2: '#7e22ce', text: '#ffffff', border: '#c084fc', glow: '#c084fc' },
+                1024: { bg1: '#4f46e5', bg2: '#3730a3', text: '#ffffff', border: '#818cf8', glow: '#818cf8' },
+                2048: { bg1: '#f59e0b', bg2: '#b45309', text: '#ffffff', border: '#fde047', glow: '#fde047' },
+                4096: { bg1: '#ec4899', bg2: '#8b5cf6', text: '#ffffff', border: '#f0abfc', glow: '#f0abfc' }
+            };
+
+            function getTileTheme(val) {
+                if (TILE_THEMES[val]) return TILE_THEMES[val];
+                return { bg1: '#e11d48', bg2: '#4c1d95', text: '#ffffff', border: '#fda4af', glow: '#fda4af' };
+            }
+
+            // 經典 7 種俄羅斯方塊形狀矩陣
+            const SHAPES = {
+                I: [
+                    [0, 0, 0, 0],
+                    [1, 1, 1, 1],
+                    [0, 0, 0, 0],
+                    [0, 0, 0, 0]
+                ],
+                J: [
+                    [1, 0, 0],
+                    [1, 1, 1],
+                    [0, 0, 0]
+                ],
+                L: [
+                    [0, 0, 1],
+                    [1, 1, 1],
+                    [0, 0, 0]
+                ],
+                O: [
+                    [1, 1],
+                    [1, 1]
+                ],
+                S: [
+                    [0, 1, 1],
+                    [1, 1, 0],
+                    [0, 0, 0]
+                ],
+                T: [
+                    [0, 1, 0],
+                    [1, 1, 1],
+                    [0, 0, 0]
+                ],
+                Z: [
+                    [1, 1, 0],
+                    [0, 1, 1],
+                    [0, 0, 0]
+                ]
+            };
+            const SHAPE_KEYS = Object.keys(SHAPES);
+
+            /* ----------------------------------------------------------------------
+               2. Web Audio API 程式合成音效引擎
+               ---------------------------------------------------------------------- */
+            class SoundEngine {
+                constructor() {
+                    this.ctx = null;
+                    this.muted = false;
+                }
+
+                init() {
+                    if (!this.ctx) {
+                        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                        if (AudioCtx) {
+                            this.ctx = new AudioCtx();
+                        }
+                    }
+                    if (this.ctx && this.ctx.state === 'suspended') {
+                        this.ctx.resume();
+                    }
+                }
+
+                toggleMute() {
+                    this.muted = !this.muted;
+                    return this.muted;
+                }
+
+                playTone(freq, type, duration, vol = 0.12, slideTo = null) {
+                    if (this.muted) return;
+                    this.init();
+                    if (!this.ctx) return;
+
+                    try {
+                        const now = this.ctx.currentTime;
+                        const osc = this.ctx.createOscillator();
+                        const gain = this.ctx.createGain();
+
+                        osc.type = type;
+                        osc.frequency.setValueAtTime(freq, now);
+                        if (slideTo) {
+                            osc.frequency.exponentialRampToValueAtTime(slideTo, now + duration);
+                        }
+
+                        gain.gain.setValueAtTime(vol, now);
+                        gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+                        osc.connect(gain);
+                        gain.connect(this.ctx.destination);
+
+                        osc.start(now);
+                        osc.stop(now + duration);
+                    } catch (e) {
+                        // 忽略音訊上下文限制錯誤
+                    }
+                }
+
+                move() {
+                    this.playTone(260, 'triangle', 0.045, 0.07);
+                }
+
+                rotate() {
+                    this.playTone(380, 'sine', 0.07, 0.09, 520);
+                }
+
+                drop() {
+                    this.playTone(140, 'triangle', 0.12, 0.16, 55);
+                }
+
+                hold() {
+                    this.playTone(320, 'sine', 0.08, 0.08, 240);
+                }
+
+                merge(combo) {
+                    // 隨連鎖次數音高逐步上升，創造爽快和弦感
+                    const baseFreq = 330 * Math.pow(1.12, Math.min(combo, 12));
+                    this.playTone(baseFreq, 'sine', 0.18, 0.14, baseFreq * 1.25);
+                    setTimeout(() => {
+                        this.playTone(baseFreq * 1.5, 'triangle', 0.22, 0.1);
+                    }, 45);
+                }
+
+                lineClear() {
+                    const notes = [523.25, 659.25, 783.99, 1046.50];
+                    notes.forEach((n, i) => {
+                        setTimeout(() => this.playTone(n, 'sine', 0.2, 0.13), i * 55);
+                    });
+                }
+
+                gameOver() {
+                    const notes = [392.00, 349.23, 311.13, 261.63];
+                    notes.forEach((n, i) => {
+                        setTimeout(() => this.playTone(n, 'sawtooth', 0.25, 0.1), i * 120);
+                    });
+                }
+            }
+
+            const sfx = new SoundEngine();
+
+            /* ----------------------------------------------------------------------
+               3. 遊戲核心狀態與 DOM 參照
+               ---------------------------------------------------------------------- */
+            const canvas = document.getElementById('gameCanvas');
+            const ctx = canvas.getContext('2d');
+            const boardContainer = document.getElementById('boardContainer');
+
+            const holdCanvas = document.getElementById('holdCanvas');
+            const holdCtx = holdCanvas.getContext('2d');
+            const nextCanvas = document.getElementById('nextCanvas');
+            const nextCtx = nextCanvas.getContext('2d');
+
+            const mHoldCanvas = document.getElementById('mHoldCanvas');
+            const mHoldCtx = mHoldCanvas.getContext('2d');
+            const mNextCanvas = document.getElementById('mNextCanvas');
+            const mNextCtx = mNextCanvas.getContext('2d');
+
+            // 遊戲狀態列舉
+            const STATE = {
+                START: 'START',
+                PLAYING: 'PLAYING',
+                RESOLVING: 'RESOLVING', // 正在執行連鎖合成動畫與重力坍塌
+                PAUSED: 'PAUSED',
+                GAME_OVER: 'GAME_OVER'
+            };
+
+            let gameState = STATE.START;
+            let difficulty = 'casual'; // 'casual' | 'standard'
+
+            // 網格資料：grid[r][c] = 0 或 2 的冪次方數字
+            let grid = createEmptyGrid();
+            // 每個格子的縮放彈跳動畫狀態：scaleGrid[r][c] = 1.0 (大於1代表剛合成放大)
+            let scaleGrid = createScaleGrid();
+
+            // 方塊狀態
+            let currentPiece = null;
+            let nextPiece = null;
+            let holdPiece = null;
+            let canHold = true;
+            let bag = [];
+
+            // 計分與統計
+            let score = 0;
+            let bestScore = parseInt(localStorage.getItem(STORAGE_KEY_BEST) || '0', 10);
+            let maxTile = parseInt(localStorage.getItem(STORAGE_KEY_MAX_TILE) || '2', 10);
+            let sessionMaxTile = 2;
+            let sessionMaxCombo = 1;
+            let level = 1;
+
+            // 時間控制
+            let lastTime = 0;
+            let dropCounter = 0;
+            let lockTimer = 0;
+            const LOCK_DELAY = 500; // 觸底鎖定寬限 0.5 秒
+            let softDropping = false;
+
+            // 視覺特效陣列
+            let particles = [];
+            let floatingTexts = [];
+            let screenShake = 0;
+
+            function createEmptyGrid() {
+                return Array.from({ length: ROWS }, () => Array(COLS).fill(0));
+            }
+
+            function createScaleGrid() {
+                return Array.from({ length: ROWS }, () => Array(COLS).fill(1));
+            }
+
+            /* ----------------------------------------------------------------------
+               4. 數字權重與 7-Bag 方塊生成器
+               ---------------------------------------------------------------------- */
+            function generateCellNumber() {
+                const rand = Math.random();
+                if (score < 1500) {
+                    if (rand < 0.72) return 2;
+                    if (rand < 0.96) return 4;
+                    return 8;
+                } else if (score < 6000) {
+                    if (rand < 0.55) return 2;
+                    if (rand < 0.85) return 4;
+                    if (rand < 0.97) return 8;
+                    return 16;
+                } else {
+                    if (rand < 0.45) return 2;
+                    if (rand < 0.75) return 4;
+                    if (rand < 0.92) return 8;
+                    return 16;
+                }
+            }
+
+            function refillBag() {
+                const newBag = [...SHAPE_KEYS];
+                for (let i = newBag.length - 1; i > 0; i--) {
+                    const j = Math.floor(Math.random() * (i + 1));
+                    [newBag[i], newBag[j]] = [newBag[j], newBag[i]];
+                }
+                bag.push(...newBag);
+            }
+
+            function createPiece(type) {
+                const template = SHAPES[type];
+                // 將模板中的 1 替換為獨立的 2 的冪次方數字
+                const matrix = template.map(row =>
+                    row.map(cell => (cell ? generateCellNumber() : 0))
+                );
+                return {
+                    type: type,
+                    matrix: matrix,
+                    x: Math.floor(COLS / 2) - Math.ceil(matrix[0].length / 2),
+                    y: 0
+                };
+            }
+
+            function getNextFromBag() {
+                if (bag.length < 3) refillBag();
+                return createPiece(bag.shift());
+            }
+
+            /* ----------------------------------------------------------------------
+               5. 碰撞檢測、旋轉 (含踢牆) 與移動邏輯
+               ---------------------------------------------------------------------- */
+            function collide(board, piece, offsetX = 0, offsetY = 0, testMatrix = piece.matrix) {
+                for (let r = 0; r < testMatrix.length; r++) {
+                    for (let c = 0; c < testMatrix[r].length; c++) {
+                        if (!testMatrix[r][c]) continue;
+                        const newX = piece.x + c + offsetX;
+                        const newY = piece.y + r + offsetY;
+
+                        if (newX < 0 || newX >= COLS || newY >= ROWS) {
+                            return true;
+                        }
+                        if (newY >= 0 && board[newY][newX] !== 0) {
+                            return true;
+                        }
+                    }
+                }
+                return false;
+            }
+
+            function rotateMatrix(matrix, dir = 1) {
+                const N = matrix.length;
+                const res = Array.from({ length: N }, () => Array(N).fill(0));
+                for (let r = 0; r < N; r++) {
+                    for (let c = 0; c < N; c++) {
+                        if (dir > 0) {
+                            res[c][N - 1 - r] = matrix[r][c];
+                        } else {
+                            res[N - 1 - c][r] = matrix[r][c];
+                        }
+                    }
+                }
+                return res;
+            }
+
+            function rotatePiece(dir = 1) {
+                if (gameState !== STATE.PLAYING || !currentPiece) return;
+                const rotated = rotateMatrix(currentPiece.matrix, dir);
+                // 踢牆位移測試序列 (原位、左1、右1、左2、右2、上1)
+                const kicks = [
+                    [0, 0], [-1, 0], [1, 0], [-2, 0], [2, 0], [0, -1]
+                ];
+
+                for (const [kx, ky] of kicks) {
+                    if (!collide(grid, currentPiece, kx, ky, rotated)) {
+                        currentPiece.matrix = rotated;
+                        currentPiece.x += kx;
+                        currentPiece.y += ky;
+                        lockTimer = 0;
+                        sfx.rotate();
+                        return;
+                    }
+                }
+            }
+
+            function movePiece(dx) {
+                if (gameState !== STATE.PLAYING || !currentPiece) return;
+                if (!collide(grid, currentPiece, dx, 0)) {
+                    currentPiece.x += dx;
+                    lockTimer = 0;
+                    sfx.move();
+                }
+            }
+
+            function getGhostY() {
+                if (!currentPiece) return 0;
+                let ghostY = currentPiece.y;
+                while (!collide(grid, currentPiece, 0, ghostY - currentPiece.y + 1)) {
+                    ghostY++;
+                }
+                return ghostY;
+            }
+
+            function hardDrop() {
+                if (gameState !== STATE.PLAYING || !currentPiece) return;
+                const targetY = getGhostY();
+                const droppedRows = targetY - currentPiece.y;
+                score += droppedRows * 2;
+                currentPiece.y = targetY;
+                sfx.drop();
+                screenShake = 4;
+                lockPieceAndResolve();
+            }
+
+            function holdCurrentPiece() {
+                if (gameState !== STATE.PLAYING || !currentPiece || !canHold) return;
+                sfx.hold();
+                canHold = false;
+
+                // 保留當前方塊的數字配置，重置座標
+                const savedPiece = {
+                    type: currentPiece.type,
+                    matrix: currentPiece.matrix.map(row => [...row]),
+                    x: 0,
+                    y: 0
+                };
+
+                if (!holdPiece) {
+                    holdPiece = savedPiece;
+                    spawnNextPiece();
+                } else {
+                    const temp = holdPiece;
+                    holdPiece = savedPiece;
+                    currentPiece = {
+                        type: temp.type,
+                        matrix: temp.matrix,
+                        x: Math.floor(COLS / 2) - Math.ceil(temp.matrix[0].length / 2),
+                        y: 0
+                    };
+                    if (collide(grid, currentPiece, 0, 0)) {
+                        triggerGameOver();
+                    }
+                }
+                drawMiniPreviews();
+            }
+
+            /* ----------------------------------------------------------------------
+               6. 核心融合演算法：2048 連鎖合成 + 重力坍塌 + Tetris 滿行消除
+               ---------------------------------------------------------------------- */
+            function lockPieceAndResolve() {
+                // 1. 將當前方塊寫入主網格，並記錄剛落下的格子座標作為合併優先錨點
+                const lockedCoords = new Set();
+                for (let r = 0; r < currentPiece.matrix.length; r++) {
+                    for (let c = 0; c < currentPiece.matrix[r].length; c++) {
+                        const val = currentPiece.matrix[r][c];
+                        if (val) {
+                            const boardY = currentPiece.y + r;
+                            const boardX = currentPiece.x + c;
+                            if (boardY >= 0 && boardY < ROWS && boardX >= 0 && boardX < COLS) {
+                                grid[boardY][boardX] = val;
+                                scaleGrid[boardY][boardX] = 1.25;
+                                lockedCoords.add(`${boardY},${boardX}`);
+                            }
+                        }
+                    }
+                }
+
+                currentPiece = null;
+                gameState = STATE.RESOLVING;
+                runFusionCascade(1, lockedCoords);
+            }
+
+            /**
+             * 執行多階段連鎖合成與消行
+             */
+            async function runFusionCascade(comboCount, priorityCoords = new Set()) {
+                let anythingChanged = false;
+
+                // --- 階段 A：掃描相鄰同數字方塊並合併 ---
+                // 由下往上、由左往右掃描，優先讓方塊往下方或剛落下的位置合併
+                let mergedInThisPass = false;
+                const visited = Array.from({ length: ROWS }, () => Array(COLS).fill(false));
+
+                // 先檢查剛落下的錨點，再掃描全場（由下而上）
+                const scanOrder = [];
+                for (let r = ROWS - 1; r >= 0; r--) {
+                    for (let c = 0; c < COLS; c++) {
+                        if (priorityCoords.has(`${r},${c}`)) {
+                            scanOrder.unshift([r, c]);
+                        } else {
+                            scanOrder.push([r, c]);
+                        }
+                    }
+                }
+
+                const dirs = [
+                    [1, 0],  // 下
+                    [0, -1], // 左
+                    [0, 1],  // 右
+                    [-1, 0]  // 上
+                ];
+
+                for (const [r, c] of scanOrder) {
+                    const val = grid[r][c];
+                    if (val === 0 || visited[r][c]) continue;
+
+                    // 尋找四個方向中數字相同的鄰居
+                    for (const [dr, dc] of dirs) {
+                        const nr = r + dr;
+                        const nc = c + dc;
+                        if (nr >= 0 && nr < ROWS && nc >= 0 && nc < COLS) {
+                            if (!visited[nr][nc] && grid[nr][nc] === val) {
+                                // 觸發合併！目標保留在 (r, c)，鄰居 (nr, nc) 歸零
+                                const newVal = val * 2;
+                                grid[r][c] = newVal;
+                                grid[nr][nc] = 0;
+                                visited[r][c] = true;
+                                visited[nr][nc] = true;
+                                scaleGrid[r][c] = 1.45; // 放大彈跳特效
+
+                                mergedInThisPass = true;
+                                anythingChanged = true;
+
+                                // 計分與紀錄更新
+                                const gained = newVal * comboCount;
+                                score += gained;
+                                updateMaxTile(newVal);
+                                if (comboCount > sessionMaxCombo) {
+                                    sessionMaxCombo = comboCount;
+                                }
+
+                                // 產生粒子與浮動得分文字
+                                spawnParticles(c, r, getTileTheme(newVal).border, 12);
+                                const comboLabel = comboCount > 1 ? ` (${comboCount}x!)` : '';
+                                spawnFloatingText(c, r, `+${gained}${comboLabel}`, '#fde047');
+                                break;
+                            }
+                        }
+                    }
+                }
+
+                if (mergedInThisPass) {
+                    sfx.merge(comboCount);
+                    screenShake = Math.min(2 + comboCount * 1.5, 8);
+                    updateHUD();
+                    await sleep(165); // 讓玩家看清楚合併瞬間的發光與彈跳
+
+                    // --- 階段 B：重力坍塌 (懸空單元格往下掉落填補空缺) ---
+                    const fell = applyGravity();
+                    if (fell) {
+                        await sleep(110);
+                    }
+
+                    // 遞迴進入下一輪連鎖檢測 (Combo + 1)
+                    return runFusionCascade(comboCount + 1);
+                }
+
+                // --- 階段 C：當所有連鎖合成結束後，檢查 Tetris 滿行消除 ---
+                let linesCleared = 0;
+                for (let r = ROWS - 1; r >= 0; r--) {
+                    if (grid[r].every(cell => cell !== 0)) {
+                        // 計算該行所有數字總和作為獎勵分數
+                        const rowSum = grid[r].reduce((acc, v) => acc + v, 0);
+                        const lineBonus = rowSum * 2;
+                        score += lineBonus;
+                        linesCleared++;
+
+                        // 整行粒子爆散
+                        for (let c = 0; c < COLS; c++) {
+                            spawnParticles(c, r, '#38bdf8', 6);
+                        }
+                        spawnFloatingText(COLS / 2 - 0.5, r, `LINE CLEAR! +${lineBonus}`, '#38bdf8');
+
+                        // 移除該行並在頂部補入空行
+                        grid.splice(r, 1);
+                        grid.unshift(Array(COLS).fill(0));
+                        scaleGrid.splice(r, 1);
+                        scaleGrid.unshift(Array(COLS).fill(1));
+                        r++; // 重新檢查同一索引列
+                    }
+                }
+
+                if (linesCleared > 0) {
+                    sfx.lineClear();
+                    screenShake = 7;
+                    updateHUD();
+                    await sleep(180);
+                    // 消行後上方方塊下移，可能再次促成相鄰同數字，再跑一次合成檢測！
+                    return runFusionCascade(comboCount);
+                }
+
+                // --- 階段 D：一切平息，生成下一個方塊 ---
+                updateHUD();
+                if (gameState !== STATE.PAUSED && gameState !== STATE.GAME_OVER) {
+                    gameState = STATE.PLAYING;
+                    spawnNextPiece();
+                }
+            }
+
+            /**
+             * 讓所有下方有空位的單元格受重力向下坍塌
+             */
+            function applyGravity() {
+                let moved = false;
+                for (let c = 0; c < COLS; c++) {
+                    let writeRow = ROWS - 1;
+                    for (let r = ROWS - 1; r >= 0; r--) {
+                        if (grid[r][c] !== 0) {
+                            if (r !== writeRow) {
+                                grid[writeRow][c] = grid[r][c];
+                                grid[r][c] = 0;
+                                scaleGrid[writeRow][c] = 1.1;
+                                moved = true;
+                            }
+                            writeRow--;
+                        }
+                    }
+                }
+                return moved;
+            }
+
+            function sleep(ms) {
+                return new Promise(resolve => setTimeout(resolve, ms));
+            }
+
+            function spawnNextPiece() {
+                if (!nextPiece) nextPiece = getNextFromBag();
+                currentPiece = nextPiece;
+                nextPiece = getNextFromBag();
+                canHold = true;
+                dropCounter = 0;
+                lockTimer = 0;
+
+                drawMiniPreviews();
+
+                // 檢查出生點是否被阻塞 -> Game Over
+                if (collide(grid, currentPiece, 0, 0)) {
+                    triggerGameOver();
+                }
+            }
+
+            /* ----------------------------------------------------------------------
+               7. 分數、等級與本機儲存更新
+               ---------------------------------------------------------------------- */
+            function updateMaxTile(val) {
+                if (val > sessionMaxTile) sessionMaxTile = val;
+                if (val > maxTile) {
+                    maxTile = val;
+                    localStorage.setItem(STORAGE_KEY_MAX_TILE, String(maxTile));
+                }
+            }
+
+            function updateHUD() {
+                if (score > bestScore) {
+                    bestScore = score;
+                    localStorage.setItem(STORAGE_KEY_BEST, String(bestScore));
+                }
+
+                // 根據分數動態調整速度等級
+                const step = difficulty === 'casual' ? 2500 : 1200;
+                level = Math.floor(score / step) + 1;
+
+                document.getElementById('uiScore').textContent = score.toLocaleString();
+                document.getElementById('uiBest').textContent = bestScore.toLocaleString();
+                document.getElementById('uiMaxTile').textContent = maxTile;
+                document.getElementById('uiLevel').textContent = `LV.${level}`;
+
+                document.getElementById('mScore').textContent = score.toLocaleString();
+                document.getElementById('mBest').textContent = bestScore.toLocaleString();
+                document.getElementById('mMaxTile').textContent = maxTile;
+            }
+
+            function getDropInterval() {
+                const base = difficulty === 'casual' ? 950 : 700;
+                return Math.max(110, base - (level - 1) * 55);
+            }
+
+            /* ----------------------------------------------------------------------
+               8. 粒子特效與浮動文字系統
+               ---------------------------------------------------------------------- */
+            function spawnParticles(col, row, color, count = 10) {
+                const cellSize = canvas.clientWidth / COLS;
+                const cx = (col + 0.5) * cellSize;
+                const cy = (row + 0.5) * cellSize;
+
+                for (let i = 0; i < count; i++) {
+                    const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.5;
+                    const speed = 1.5 + Math.random() * 3.5;
+                    particles.push({
+                        x: cx,
+                        y: cy,
+                        vx: Math.cos(angle) * speed,
+                        vy: Math.sin(angle) * speed,
+                        size: 2.5 + Math.random() * 3,
+                        color: color,
+                        alpha: 1,
+                        decay: 0.025 + Math.random() * 0.02
+                    });
+                }
+            }
+
+            function spawnFloatingText(col, row, text, color = '#fff') {
+                const cellSize = canvas.clientWidth / COLS;
+                floatingTexts.push({
+                    x: (col + 0.5) * cellSize,
+                    y: (row + 0.3) * cellSize,
+                    text: text,
+                    color: color,
+                    alpha: 1,
+                    vy: -1.1
+                });
+            }
+
+            /* ----------------------------------------------------------------------
+               9. 高解析度 Canvas 繪製引擎
+               ---------------------------------------------------------------------- */
+            function resizeCanvases() {
+                const dpr = window.devicePixelRatio || 1;
+                const rect = boardContainer.getBoundingClientRect();
+
+                canvas.width = Math.floor(rect.width * dpr);
+                canvas.height = Math.floor(rect.height * dpr);
+                ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+                // 迷你預覽畫布縮放
+                [
+                    [holdCanvas, holdCtx],
+                    [nextCanvas, nextCtx],
+                    [mHoldCanvas, mHoldCtx],
+                    [mNextCanvas, mNextCtx]
+                ].forEach(([c, context]) => {
+                    const r = c.getBoundingClientRect();
+                    if (r.width > 0 && r.height > 0) {
+                        c.width = Math.floor(r.width * dpr);
+                        c.height = Math.floor(r.height * dpr);
+                        context.setTransform(dpr, 0, 0, dpr, 0, 0);
+                    }
+                });
+
+                drawMiniPreviews();
+            }
+
+            function drawRoundedRect(context, x, y, w, h, r) {
+                context.beginPath();
+                context.moveTo(x + r, y);
+                context.arcTo(x + w, y, x + w, y + h, r);
+                context.arcTo(x + w, y + h, x, y + h, r);
+                context.arcTo(x, y + h, x, y, r);
+                context.arcTo(x, y, x + w, y, r);
+                context.closePath();
+            }
+
+            function drawNumberTile(context, x, y, size, value, scale = 1, alpha = 1) {
+                const theme = getTileTheme(value);
+                const pad = size * 0.065;
+                const innerSize = (size - pad * 2) * scale;
+                const offset = (size - innerSize) / 2;
+                const radius = Math.max(4, size * 0.18);
+
+                context.save();
+                context.globalAlpha = alpha;
+
+                const drawX = x + offset;
+                const drawY = y + offset;
+
+                // 高數值發光光暈
+                if (theme.glow && alpha === 1) {
+                    context.shadowColor = theme.glow;
+                    context.shadowBlur = 12;
+                }
+
+                // 漸層背景
+                const grad = context.createLinearGradient(drawX, drawY, drawX + innerSize, drawY + innerSize);
+                grad.addColorStop(0, theme.bg1);
+                grad.addColorStop(1, theme.bg2);
+
+                drawRoundedRect(context, drawX, drawY, innerSize, innerSize, radius);
+                context.fillStyle = grad;
+                context.fill();
+
+                // 邊框高光
+                context.shadowBlur = 0;
+                context.lineWidth = 1.5;
+                context.strokeStyle = theme.border;
+                context.stroke();
+
+                // 繪製數字
+                context.fillStyle = theme.text;
+                const digits = String(value).length;
+                const fontScale = digits <= 2 ? 0.44 : digits === 3 ? 0.36 : 0.29;
+                context.font = `800 ${Math.floor(innerSize * fontScale)}px "JetBrains Mono", sans-serif`;
+                context.textAlign = 'center';
+                context.textBaseline = 'middle';
+                context.fillText(String(value), drawX + innerSize / 2, drawY + innerSize / 2 + 1);
+
+                context.restore();
+            }
+
+            function drawMiniPiece(context, cnv, piece) {
+                const w = cnv.clientWidth;
+                const h = cnv.clientHeight;
+                context.clearRect(0, 0, w, h);
+                if (!piece) return;
+
+                const m = piece.matrix;
+                // 計算實際非空邊界以完美置中
+                let minR = m.length, maxR = -1, minC = m[0].length, maxC = -1;
+                for (let r = 0; r < m.length; r++) {
+                    for (let c = 0; c < m[r].length; c++) {
+                        if (m[r][c]) {
+                            if (r < minR) minR = r;
+                            if (r > maxR) maxR = r;
+                            if (c < minC) minC = c;
+                            if (c > maxC) maxC = c;
+                        }
+                    }
+                }
+                const pieceCols = maxC - minC + 1;
+                const pieceRows = maxR - minR + 1;
+                const cellSize = Math.min((w * 0.82) / 4, (h * 0.82) / 3);
+                const startX = (w - pieceCols * cellSize) / 2;
+                const startY = (h - pieceRows * cellSize) / 2;
+
+                for (let r = minR; r <= maxR; r++) {
+                    for (let c = minC; c <= maxC; c++) {
+                        if (m[r][c]) {
+                            drawNumberTile(
+                                context,
+                                startX + (c - minC) * cellSize,
+                                startY + (r - minR) * cellSize,
+                                cellSize,
+                                m[r][c],
+                                1,
+                                canHold || cnv !== holdCanvas ? 1 : 0.45
+                            );
+                        }
+                    }
+                }
+            }
+
+            function drawMiniPreviews() {
+                drawMiniPiece(holdCtx, holdCanvas, holdPiece);
+                drawMiniPiece(nextCtx, nextCanvas, nextPiece);
+                drawMiniPiece(mHoldCtx, mHoldCanvas, holdPiece);
+                drawMiniPiece(mNextCtx, mNextCanvas, nextPiece);
+            }
+
+            function render() {
+                const width = canvas.clientWidth;
+                const height = canvas.clientHeight;
+                const cellSize = width / COLS;
+
+                ctx.save();
+
+                // 畫面震動位移
+                if (screenShake > 0.1) {
+                    const sx = (Math.random() - 0.5) * screenShake;
+                    const sy = (Math.random() - 0.5) * screenShake;
+                    ctx.translate(sx, sy);
+                    screenShake *= 0.82;
+                } else {
+                    screenShake = 0;
+                }
+
+                // 清空背景
+                ctx.fillStyle = '#0f1626';
+                ctx.fillRect(0, 0, width, height);
+
+                // 繪製背景網格細線
+                ctx.strokeStyle = 'rgba(148, 163, 184, 0.06)';
+                ctx.lineWidth = 1;
+                for (let c = 1; c < COLS; c++) {
+                    ctx.beginPath();
+                    ctx.moveTo(c * cellSize, 0);
+                    ctx.lineTo(c * cellSize, height);
+                    ctx.stroke();
+                }
+                for (let r = 1; r < ROWS; r++) {
+                    ctx.beginPath();
+                    ctx.moveTo(0, r * cellSize);
+                    ctx.lineTo(width, r * cellSize);
+                    ctx.stroke();
+                }
+
+                // 繪製頂部警戒線 (第 2 列下方)
+                ctx.strokeStyle = 'rgba(244, 63, 94, 0.25)';
+                ctx.setLineDash([4, 4]);
+                ctx.beginPath();
+                ctx.moveTo(0, cellSize * 2);
+                ctx.lineTo(width, cellSize * 2);
+                ctx.stroke();
+                ctx.setLineDash([]);
+
+                // 繪製已固定的網格方塊
+                for (let r = 0; r < ROWS; r++) {
+                    for (let c = 0; c < COLS; c++) {
+                        const val = grid[r][c];
+                        if (val !== 0) {
+                            // 彈跳縮放平滑恢復至 1.0
+                            if (scaleGrid[r][c] > 1.005) {
+                                scaleGrid[r][c] += (1 - scaleGrid[r][c]) * 0.2;
+                            } else {
+                                scaleGrid[r][c] = 1;
+                            }
+                            drawNumberTile(ctx, c * cellSize, r * cellSize, cellSize, val, scaleGrid[r][c]);
+                        }
+                    }
+                }
+
+                // 繪製幽靈落點預覽 (Ghost Piece) 與當前方塊
+                if (currentPiece && (gameState === STATE.PLAYING || gameState === STATE.PAUSED)) {
+                    const ghostY = getGhostY();
+                    for (let r = 0; r < currentPiece.matrix.length; r++) {
+                        for (let c = 0; c < currentPiece.matrix[r].length; c++) {
+                            const val = currentPiece.matrix[r][c];
+                            if (val) {
+                                const gx = (currentPiece.x + c) * cellSize;
+                                const gy = (ghostY + r) * cellSize;
+                                // 繪製幽靈外框
+                                ctx.save();
+                                ctx.strokeStyle = getTileTheme(val).border;
+                                ctx.globalAlpha = 0.35;
+                                ctx.lineWidth = 1.5;
+                                ctx.setLineDash([3, 3]);
+                                drawRoundedRect(ctx, gx + 3, gy + 3, cellSize - 6, cellSize - 6, 6);
+                                ctx.stroke();
+                                ctx.restore();
+                            }
+                        }
+                    }
+
+                    // 繪製當前方塊本體
+                    for (let r = 0; r < currentPiece.matrix.length; r++) {
+                        for (let c = 0; c < currentPiece.matrix[r].length; c++) {
+                            const val = currentPiece.matrix[r][c];
+                            if (val) {
+                                drawNumberTile(
+                                    ctx,
+                                    (currentPiece.x + c) * cellSize,
+                                    (currentPiece.y + r) * cellSize,
+                                    cellSize,
+                                    val
+                                );
+                            }
+                        }
+                    }
+                }
+
+                // 繪製粒子爆散特效
+                for (let i = particles.length - 1; i >= 0; i--) {
+                    const p = particles[i];
+                    p.x += p.vx;
+                    p.y += p.vy;
+                    p.alpha -= p.decay;
+                    if (p.alpha <= 0) {
+                        particles.splice(i, 1);
+                        continue;
+                    }
+                    ctx.save();
+                    ctx.globalAlpha = p.alpha;
+                    ctx.fillStyle = p.color;
+                    ctx.beginPath();
+                    ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.restore();
+                }
+
+                // 繪製浮動得分提示文字
+                for (let i = floatingTexts.length - 1; i >= 0; i--) {
+                    const ft = floatingTexts[i];
+                    ft.y += ft.vy;
+                    ft.alpha -= 0.018;
+                    if (ft.alpha <= 0) {
+                        floatingTexts.splice(i, 1);
+                        continue;
+                    }
+                    ctx.save();
+                    ctx.globalAlpha = ft.alpha;
+                    ctx.font = '800 13px "JetBrains Mono", sans-serif';
+                    ctx.textAlign = 'center';
+                    ctx.fillStyle = '#000';
+                    ctx.fillText(ft.text, ft.x + 1, ft.y + 1);
+                    ctx.fillStyle = ft.color;
+                    ctx.fillText(ft.text, ft.x, ft.y);
+                    ctx.restore();
+                }
+
+                ctx.restore();
+            }
+
+            /* ----------------------------------------------------------------------
+               10. 遊戲主迴圈與狀態機控制
+               ---------------------------------------------------------------------- */
+            function update(time = 0) {
+                const deltaTime = time - lastTime;
+                lastTime = time;
+
+                if (gameState === STATE.PLAYING && currentPiece) {
+                    const interval = softDropping ? 55 : getDropInterval();
+                    dropCounter += deltaTime;
+
+                    if (dropCounter >= interval) {
+                        if (!collide(grid, currentPiece, 0, 1)) {
+                            currentPiece.y++;
+                            if (softDropping) score += 1;
+                            updateHUD();
+                        }
+                        dropCounter = 0;
+                    }
+
+                    // 觸底鎖定延遲計時
+                    if (collide(grid, currentPiece, 0, 1)) {
+                        lockTimer += deltaTime;
+                        if (lockTimer >= LOCK_DELAY) {
+                            sfx.drop();
+                            lockPieceAndResolve();
+                        }
+                    } else {
+                        lockTimer = 0;
+                    }
+                }
+
+                render();
+                requestAnimationFrame(update);
+            }
+
+            function startNewGame() {
+                sfx.init();
+                grid = createEmptyGrid();
+                scaleGrid = createScaleGrid();
+                bag = [];
+                score = 0;
+                sessionMaxTile = 2;
+                sessionMaxCombo = 1;
+                level = 1;
+                holdPiece = null;
+                nextPiece = null;
+                particles = [];
+                floatingTexts = [];
+                softDropping = false;
+
+                updateHUD();
+                spawnNextPiece();
+
+                document.getElementById('startOverlay').classList.add('hidden');
+                document.getElementById('pauseOverlay').classList.add('hidden');
+                document.getElementById('gameOverOverlay').classList.add('hidden');
+
+                gameState = STATE.PLAYING;
+                resizeCanvases();
+            }
+
+            function togglePause() {
+                if (gameState === STATE.PLAYING) {
+                    gameState = STATE.PAUSED;
+                    document.getElementById('pauseOverlay').classList.remove('hidden');
+                } else if (gameState === STATE.PAUSED) {
+                    gameState = STATE.PLAYING;
+                    lastTime = performance.now();
+                    document.getElementById('pauseOverlay').classList.add('hidden');
+                }
+            }
+
+            function triggerGameOver() {
+                gameState = STATE.GAME_OVER;
+                sfx.gameOver();
+                document.getElementById('finalScore').textContent = score.toLocaleString();
+                document.getElementById('finalBest').textContent = bestScore.toLocaleString();
+                document.getElementById('finalMaxTile').textContent = sessionMaxTile;
+                document.getElementById('finalMaxCombo').textContent = `${sessionMaxCombo}x`;
+                document.getElementById('gameOverOverlay').classList.remove('hidden');
+            }
+
+            /* ----------------------------------------------------------------------
+               11. 鍵盤、觸控按鈕與手勢事件綁定
+               ---------------------------------------------------------------------- */
+            document.addEventListener('keydown', (e) => {
+                if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) {
+                    e.preventDefault();
+                }
+
+                if (e.code === 'KeyP' || e.code === 'Escape') {
+                    if (gameState === STATE.PLAYING || gameState === STATE.PAUSED) {
+                        togglePause();
+                    }
+                    return;
+                }
+
+                if (gameState !== STATE.PLAYING) return;
+
+                switch (e.code) {
+                    case 'ArrowLeft':
+                    case 'KeyA':
+                        movePiece(-1);
+                        break;
+                    case 'ArrowRight':
+                    case 'KeyD':
+                        movePiece(1);
+                        break;
+                    case 'ArrowDown':
+                    case 'KeyS':
+                        softDropping = true;
+                        break;
+                    case 'ArrowUp':
+                    case 'KeyW':
+                    case 'KeyX':
+                        rotatePiece(1);
+                        break;
+                    case 'KeyZ':
+                        rotatePiece(-1);
+                        break;
+                    case 'Space':
+                        hardDrop();
+                        break;
+                    case 'KeyC':
+                    case 'ShiftLeft':
+                    case 'ShiftRight':
+                        holdCurrentPiece();
+                        break;
+                }
+            });
+
+            document.addEventListener('keyup', (e) => {
+                if (e.code === 'ArrowDown' || e.code === 'KeyS') {
+                    softDropping = false;
+                }
+            });
+
+            // 行動端觸控虛擬按鍵綁定
+            function bindTouchBtn(id, onPress, onRelease = null) {
+                const el = document.getElementById(id);
+                if (!el) return;
+                el.addEventListener('pointerdown', (e) => {
+                    e.preventDefault();
+                    onPress();
+                });
+                if (onRelease) {
+                    el.addEventListener('pointerup', (e) => {
+                        e.preventDefault();
+                        onRelease();
+                    });
+                    el.addEventListener('pointerleave', () => onRelease());
+                }
+            }
+
+            bindTouchBtn('tLeft', () => movePiece(-1));
+            bindTouchBtn('tRight', () => movePiece(1));
+            bindTouchBtn('tDown', () => { softDropping = true; }, () => { softDropping = false; });
+            bindTouchBtn('tRotate', () => rotatePiece(1));
+            bindTouchBtn('tDrop', () => hardDrop());
+            bindTouchBtn('tHold', () => holdCurrentPiece());
+            document.getElementById('mobileHoldTap').addEventListener('click', () => holdCurrentPiece());
+
+            // 畫布手勢滑動支援 (左右滑移動、下滑硬降、點擊旋轉)
+            let touchStartX = 0;
+            let touchStartY = 0;
+            let touchMoved = false;
+
+            canvas.addEventListener('touchstart', (e) => {
+                if (gameState !== STATE.PLAYING) return;
+                const t = e.touches[0];
+                touchStartX = t.clientX;
+                touchStartY = t.clientY;
+                touchMoved = false;
+            }, { passive: true });
+
+            canvas.addEventListener('touchmove', (e) => {
+                if (gameState !== STATE.PLAYING) return;
+                const t = e.touches[0];
+                const dx = t.clientX - touchStartX;
+                const dy = t.clientY - touchStartY;
+                const step = canvas.clientWidth / 9;
+
+                if (Math.abs(dx) > step) {
+                    movePiece(dx > 0 ? 1 : -1);
+                    touchStartX = t.clientX;
+                    touchMoved = true;
+                }
+                if (dy > step * 1.8) {
+                    hardDrop();
+                    touchStartY = t.clientY;
+                    touchMoved = true;
+                }
+            }, { passive: true });
+
+            canvas.addEventListener('touchend', () => {
+                if (gameState === STATE.PLAYING && !touchMoved) {
+                    rotatePiece(1);
+                }
+            });
+
+            // UI 按鈕事件
+            document.querySelectorAll('.diff-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    document.querySelectorAll('.diff-btn').forEach(b => b.classList.remove('active'));
+                    btn.classList.add('active');
+                    difficulty = btn.dataset.diff;
+                });
+            });
+
+            document.getElementById('btnStart').addEventListener('click', startNewGame);
+            document.getElementById('btnRestart').addEventListener('click', startNewGame);
+            document.getElementById('btnRestartFromPause').addEventListener('click', startNewGame);
+            document.getElementById('btnResume').addEventListener('click', togglePause);
+            document.getElementById('btnPause').addEventListener('click', () => {
+                if (gameState === STATE.PLAYING || gameState === STATE.PAUSED) togglePause();
+            });
+
+            document.getElementById('btnSound').addEventListener('click', () => {
+                const muted = sfx.toggleMute();
+                document.getElementById('soundIcon').textContent = muted ? '🔇' : '🔊';
+                document.getElementById('soundText').textContent = muted ? '已靜音' : '音效開';
+            });
+
+            window.addEventListener('resize', resizeCanvases);
+
+            // 啟動初始化
+            window.onload = function () {
+                updateHUD();
+                resizeCanvases();
+                requestAnimationFrame(update);
+            };
+        })();
+    </script>
+</body>
+</html>

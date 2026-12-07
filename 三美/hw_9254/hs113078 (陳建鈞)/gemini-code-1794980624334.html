@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>滅建國好爽 - 終極跳躍版</title>
+    <style>
+        body {
+            margin: 0;
+            background: linear-gradient(135deg, #1e1e2f, #2d2b42);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            font-family: 'Segoe UI', Arial, sans-serif;
+            color: #fff;
+            overflow: hidden;
+        }
+        h1 {
+            margin: 0 0 10px 0;
+            font-size: 28px;
+            letter-spacing: 2px;
+            text-shadow: 0 2px 10px rgba(255, 75, 75, 0.5);
+            color: #ff6b6b;
+        }
+        .game-container {
+            position: relative;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+            border-radius: 8px;
+            overflow: hidden;
+            border: 2px solid #444;
+        }
+        canvas {
+            background-color: #111;
+            display: block;
+        }
+        .instructions {
+            margin-top: 15px;
+            color: #aaa;
+            font-size: 14px;
+            text-align: center;
+        }
+        .sound-btn {
+            margin-top: 10px;
+            background-color: #ff6b6b;
+            color: white;
+            border: none;
+            padding: 6px 14px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 13px;
+            transition: background 0.2s;
+        }
+        .sound-btn:hover {
+            background-color: #ff5252;
+        }
+    </style>
+</head>
+<body>
+
+    <h1>🔥 滅建國好爽 🔥</h1>
+    <div class="game-container">
+        <canvas id="gameCanvas" width="800" height="300"></canvas>
+    </div>
+    <div class="instructions">操作方式：按 **空白鍵 (Space)** 或 **點擊畫面** 跳躍避開障礙物！</div>
+    <button class="sound-btn" id="soundToggle">🔊 音效開關：已啟用</button>
+
+    <script>
+        const canvas = document.getElementById("gameCanvas");
+        const ctx = canvas.getContext("2d");
+
+        // 遊戲變數
+        let score = 0;
+        let highScore = localStorage.getItem("dino_highScore") || 0;
+        let gameSpeed = 5;
+        let isGameOver = false;
+        let soundEnabled = true;
+
+        // Web Audio API 音效設定
+        let audioCtx = null;
+        function initAudio() {
+            if (!audioCtx) {
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            }
+        }
+
+        function playSound(type) {
+            if (!soundEnabled || !audioCtx) return;
+            try {
+                let osc = audioCtx.createOscillator();
+                let gain = audioCtx.createGain();
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+
+                let now = audioCtx.currentTime;
+
+                if (type === 'jump') {
+                    osc.type = 'square';
+                    osc.frequency.setValueAtTime(150, now);
+                    osc.frequency.exponentialRampToValueAtTime(400, now + 0.15);
+                    gain.gain.setValueAtTime(0.1, now);
+                    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.15);
+                    osc.start(now);
+                    osc.stop(now + 0.15);
+                } else if (type === 'score') {
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(600, now);
+                    osc.frequency.exponentialRampToValueAtTime(900, now + 0.1);
+                    gain.gain.setValueAtTime(0.05, now);
+                    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.1);
+                    osc.start(now);
+                    osc.stop(now + 0.1);
+                } else if (type === 'gameover') {
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(200, now);
+                    osc.frequency.linearRampToValueAtTime(50, now + 0.4);
+                    gain.gain.setValueAtTime(0.2, now);
+                    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.4);
+                    osc.start(now);
+                    osc.stop(now + 0.4);
+                }
+            } catch(e) {
+                // 忽略音效錯誤
+            }
+        }
+
+        // 音效開關按鈕
+        const soundBtn = document.getElementById("soundToggle");
+        soundBtn.addEventListener("click", () => {
+            soundEnabled = !soundEnabled;
+            soundBtn.innerText = soundEnabled ? "🔊 音效開關：已啟用" : "🔇 音效開關：已關閉";
+        });
+
+        // 主角物件（改造成酷炫霓虹風格）
+        const dino = {
+            x: 60,
+            y: 200,
+            width: 32,
+            height: 42,
+            vy: 0,
+            gravity: 0.65,
+            jumpPower: -11,
+            isJumping: false,
+            draw() {
+                // 霓虹風主體
+                ctx.fillStyle = "#00f3ff";
+                ctx.shadowColor = "#00f3ff";
+                ctx.shadowBlur = 10;
+                ctx.fillRect(this.x, this.y, this.width, this.height);
+                
+                // 眼睛
+                ctx.fillStyle = "#fff";
+                ctx.fillRect(this.x + 20, this.y + 8, 6, 6);
+                ctx.shadowBlur = 0; // 重置陰影
+            },
+            update() {
+                this.vy += this.gravity;
+                this.y += this.vy;
+
+                if (this.y > 200) {
+                    this.y = 200;
+                    this.vy = 0;
+                    this.isJumping = false;
+                }
+            },
+            jump() {
+                if (!this.isJumping) {
+                    initAudio();
+                    this.vy = this.jumpPower;
+                    this.isJumping = true;
+                    playSound('jump');
+                }
+            }
+        };
+
+        // 障礙物設定
+        let obstacles = [];
+        let spawnTimer = 0;
+        let nextSpawnTime = 90;
+
+        class Obstacle {
+            constructor() {
+                this.width = 22;
+                this.height = Math.floor(Math.random() * 30) + 25;
+                this.x = canvas.width;
+                this.y = 242 - this.height;
+            }
+            draw() {
+                ctx.fillStyle = "#ff4757";
+                ctx.shadowColor = "#ff4757";
+                ctx.shadowBlur = 10;
+                ctx.fillRect(this.x, this.y, this.width, this.height);
+                ctx.shadowBlur = 0;
+            }
+            update() {
+                this.x -= gameSpeed;
+            }
+        }
+
+        // 事件監聽
+        window.addEventListener("keydown", (e) => {
+            if (e.code === "Space") {
+                e.preventDefault();
+                initAudio();
+                if (isGameOver) {
+                    resetGame();
+                } else {
+                    dino.jump();
+                }
+            }
+        });
+
+        canvas.addEventListener("click", () => {
+            initAudio();
+            if (isGameOver) {
+                resetGame();
+            } else {
+                dino.jump();
+            }
+        });
+
+        function resetGame() {
+            score = 0;
+            gameSpeed = 5;
+            obstacles = [];
+            isGameOver = false;
+            loop();
+        }
+
+        function checkCollision(rect1, rect2) {
+            return (
+                rect1.x < rect2.x + rect2.width &&
+                rect1.x + rect1.width > rect2.x &&
+                rect1.y < rect2.y + rect2.height &&
+                rect1.y + rect1.height > rect2.y
+            );
+        }
+
+        // 遊戲主迴圈
+        function loop() {
+            if (isGameOver) return;
+
+            // 清除畫面（深色科技感背景）
+            ctx.fillStyle = "#161622";
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // 畫動態地板線
+            ctx.strokeStyle = "#ff6b6b";
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(0, 242);
+            ctx.lineTo(canvas.width, 242);
+            ctx.stroke();
+
+            // 更新與繪製角色
+            dino.update();
+            dino.draw();
+
+            // 生成障礙物
+            spawnTimer++;
+            if (spawnTimer >= nextSpawnTime) {
+                obstacles.push(new Obstacle());
+                spawnTimer = 0;
+                nextSpawnTime = Math.floor(Math.random() * 55) + 55;
+            }
+
+            // 更新障礙物
+            for (let i = obstacles.length - 1; i >= 0; i--) {
+                obstacles[i].update();
+                obstacles[i].draw();
+
+                // 碰撞檢測
+                if (checkCollision(dino, obstacles[i])) {
+                    isGameOver = true;
+                    playSound('gameover');
+                }
+
+                // 通過障礙物加分
+                if (obstacles[i].x + obstacles[i].width < 0) {
+                    obstacles.splice(i, 1);
+                    score += 10;
+                    playSound('score');
+                    if (score % 50 === 0) {
+                        gameSpeed += 0.6; // 隨分數加快
+                    }
+                }
+            }
+
+            // 介面分數顯示
+            ctx.fillStyle = "#fff";
+            ctx.font = "bold 16px Arial";
+            ctx.fillText(`爽度分數: ${score}`, 20, 30);
+            ctx.fillText(`歷史最高: ${highScore}`, 20, 55);
+
+            // 遊戲結束畫面
+            if (isGameOver) {
+                if (score > highScore) {
+                    highScore = score;
+                    localStorage.setItem("dino_highScore", highScore); // 存入瀏覽器
+                }
+
+                ctx.fillStyle = "rgba(0, 0, 0, 0.75)";
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+                ctx.fillStyle = "#ff6b6b";
+                ctx.font = "bold 32px Arial";
+                ctx.textAlign = "center";
+                ctx.fillText("💥 滅建國失敗... 爽度歸零 💥", canvas.width / 2, canvas.height / 2 - 20);
+                
+                ctx.fillStyle = "#fff";
+                ctx.font = "18px Arial";
+                ctx.fillText(`最終得分：${score} | 最高紀錄：${highScore}`, canvas.width / 2, canvas.height / 2 + 20);
+                
+                ctx.font = "14px Arial";
+                ctx.fillStyle = "#00f3ff";
+                ctx.fillText("按【空白鍵】或【點擊畫面】再次出征", canvas.width / 2, canvas.height / 2 + 55);
+                ctx.textAlign = "left";
+                return;
+            }
+
+            requestAnimationFrame(loop);
+        }
+
+        // 啟動遊戲
+        loop();
+    </script>
+</body>
+</html>

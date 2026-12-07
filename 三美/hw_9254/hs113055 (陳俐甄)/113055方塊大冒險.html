@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>方塊大冒險 - Pixel Adventure</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            background-color: #1a1a2e;
+            color: #ffffff;
+            margin: 0;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+        canvas {
+            border: 4px solid #4e4e6a;
+            border-radius: 8px;
+            box-shadow: 0 0 20px rgba(0, 0, 0, 0.5);
+            background: #16213e;
+            max-width: 100%;
+            height: auto;
+        }
+        .overlay-screen {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(15, 23, 42, 0.95);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 100;
+        }
+        .stats {
+            font-size: 18px;
+            font-weight: bold;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.5);
+        }
+        .ui-overlay {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            pointer-events: none;
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+        }
+        #leaderboard-table {
+            width: 100%;
+            max-width: 400px;
+            margin-top: 10px;
+            border-collapse: collapse;
+        }
+        #leaderboard-table th, #leaderboard-table td {
+            padding: 8px;
+            text-align: left;
+            border-bottom: 1px solid #334155;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- 啟動畫面 -->
+    <div id="start-screen" class="overlay-screen">
+        <h1 class="text-5xl font-bold mb-8 text-blue-400">方塊大冒險</h1>
+        <div class="bg-slate-800 p-8 rounded-xl border-2 border-blue-500 w-80">
+            <label class="block mb-2 text-sm">請輸入冒險者名稱：</label>
+            <input type="text" id="player-name-input" class="w-full p-2 mb-4 rounded bg-slate-700 text-white border border-slate-600 focus:outline-none focus:border-blue-400" maxlength="10" placeholder="你的名字">
+            <button id="start-btn" onclick="startGame()" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded transition">
+                進入冒險
+            </button>
+            <p id="loading-msg" class="text-xs text-slate-500 mt-2 text-center">準備連線...</p>
+        </div>
+    </div>
+
+    <!-- 結算/排行榜畫面 -->
+    <div id="end-screen" class="overlay-screen" style="display: none;">
+        <h2 id="msg-title" class="text-3xl font-bold mb-2">冒險完成！</h2>
+        <p id="msg-body" class="mb-2 text-slate-400 text-center"></p>
+        <p id="save-status" class="text-sm font-bold mb-4"></p>
+        
+        <div class="bg-slate-800 p-6 rounded-xl border-2 border-green-500 w-96 max-h-80 overflow-y-auto mb-6">
+            <h3 class="text-xl font-bold mb-2 text-yellow-400 border-b border-slate-700 pb-2">榮譽排行榜</h3>
+            <table id="leaderboard-table">
+                <thead>
+                    <tr class="text-sm text-slate-400">
+                        <th>玩家</th>
+                        <th>死亡</th>
+                        <th>時間</th>
+                    </tr>
+                </thead>
+                <tbody id="leaderboard-body">
+                    <tr><td colspan="3" class="text-center py-4 text-slate-500">讀取中...</td></tr>
+                </tbody>
+            </table>
+        </div>
+
+        <button onclick="location.reload()" class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-8 rounded-full transition">
+            重新挑戰
+        </button>
+    </div>
+
+    <div class="ui-overlay">
+        <div class="stats text-blue-300">玩家: <span id="display-name">---</span></div>
+        <div class="stats">關卡: <span id="level-display">1</span> / 3</div>
+        <div class="stats text-red-400">死亡: <span id="death-display">0</span></div>
+        <div class="stats text-green-400">時間: <span id="timer-display">0s</span></div>
+    </div>
+
+    <canvas id="gameCanvas"></canvas>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, onAuthStateChanged, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, collection, addDoc, getDocs, limit, query } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        let db = null, auth = null;
+        let user = null;
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'pixel-adventure-game';
+
+        // 強化版連線函式
+        async function initFirebaseWithRetry(retries = 3) {
+            const msgElement = document.getElementById('loading-msg');
+            
+            for (let i = 0; i < retries; i++) {
+                try {
+                    if (typeof __firebase_config === 'undefined') {
+                        msgElement.innerText = `連線嘗試 ${i+1}/${retries}...`;
+                        await new Promise(r => setTimeout(r, 1000));
+                        continue;
+                    }
+
+                    const firebaseConfig = JSON.parse(__firebase_config);
+                    const app = initializeApp(firebaseConfig);
+                    auth = getAuth(app);
+                    db = getFirestore(app);
+
+                    // 執行匿名登入
+                    if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                        await signInWithCustomToken(auth, __initial_auth_token);
+                    } else {
+                        await signInAnonymously(auth);
+                    }
+
+                    onAuthStateChanged(auth, u => {
+                        user = u;
+                        if (u) {
+                            msgElement.innerText = "✓ 伺服器已連線";
+                            msgElement.style.color = "#4ade80";
+                            loadLeaderboard();
+                        }
+                    });
+                    return; // 成功則跳出循環
+                } catch (e) {
+                    console.error("嘗試失敗:", e);
+                    if (i === retries - 1) {
+                        msgElement.innerText = "⚠ 離線模式 (網路參數讀取失敗)";
+                        msgElement.style.color = "#fbbf24";
+                    }
+                }
+            }
+        }
+
+        initFirebaseWithRetry();
+
+        // --- 遊戲邏輯 ---
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        canvas.width = 800;
+        canvas.height = 600;
+
+        let playerName = "無名英雄";
+        let startTime = 0;
+        let gameActive = false;
+        let currentLevel = 0;
+        let deaths = 0;
+
+        const player = {
+            x: 50, y: 500, width: 30, height: 30, color: '#3b82f6',
+            dx: 0, dy: 0, speed: 5, jumpForce: 12, gravity: 0.6, grounded: false
+        };
+
+        const keys = {};
+
+        const levels = [
+            { 
+                start: { x: 50, y: 500 }, exit: { x: 750, y: 110 }, 
+                platforms: [
+                    { x: 0, y: 550, w: 800, h: 50 }, { x: 200, y: 450, w: 150, h: 20 }, 
+                    { x: 400, y: 350, w: 150, h: 20 }, { x: 600, y: 250, w: 150, h: 20 }, { x: 700, y: 150, w: 100, h: 20 }
+                ], hazards: [] 
+            },
+            { 
+                start: { x: 50, y: 500 }, exit: { x: 720, y: 360 }, 
+                platforms: [
+                    { x: 0, y: 550, w: 300, h: 50 }, { x: 500, y: 550, w: 300, h: 50 }, 
+                    { x: 200, y: 460, w: 400, h: 20 }, { x: 620, y: 400, w: 150, h: 20 }
+                ], hazards: [ { x: 300, y: 585, w: 200, h: 15 } ] 
+            },
+            { 
+                start: { x: 50, y: 500 }, exit: { x: 400, y: 110 }, 
+                platforms: [
+                    { x: 0, y: 550, w: 150, h: 50 }, { x: 180, y: 450, w: 100, h: 20 }, 
+                    { x: 320, y: 350, w: 100, h: 20 }, { x: 460, y: 250, w: 100, h: 20 }, { x: 350, y: 150, w: 150, h: 20 }
+                ], hazards: [ { x: 150, y: 580, w: 650, h: 20 } ] 
+            }
+        ];
+
+        window.startGame = function() {
+            const input = document.getElementById('player-name-input').value.trim();
+            playerName = input || "匿名玩家";
+            document.getElementById('display-name').innerText = playerName;
+            document.getElementById('start-screen').style.display = 'none';
+            gameActive = true;
+            startTime = Date.now();
+            deaths = 0;
+            initLevel(0);
+            requestAnimationFrame(gameLoop);
+        };
+
+        function initLevel(index) {
+            currentLevel = index;
+            if (index >= levels.length) {
+                finishGame();
+                return;
+            }
+            const lvl = levels[index];
+            player.x = lvl.start.x; player.y = lvl.start.y;
+            player.dx = 0; player.dy = 0;
+            document.getElementById('level-display').innerText = index + 1;
+        }
+
+        async function finishGame() {
+            gameActive = false;
+            const finalTime = Math.floor((Date.now() - startTime) / 1000);
+            document.getElementById('msg-body').innerText = `最終成績：${finalTime}秒 | 死亡：${deaths}次`;
+            document.getElementById('end-screen').style.display = 'flex';
+            
+            const status = document.getElementById('save-status');
+            
+            if (db && user) {
+                status.innerText = "正在儲存到雲端...";
+                try {
+                    const leaderRef = collection(db, 'artifacts', appId, 'public', 'data', 'leaderboard');
+                    await addDoc(leaderRef, {
+                        name: playerName,
+                        deaths: deaths,
+                        time: finalTime,
+                        timestamp: Date.now()
+                    });
+                    status.innerText = "✓ 紀錄已成功存入排行榜！";
+                    status.style.color = "#4ade80";
+                    setTimeout(loadLeaderboard, 1000); // 延遲一下確保寫入完成後再讀取
+                } catch (err) {
+                    status.innerText = "⚠ 儲存失敗 (權限或連線問題)";
+                    status.style.color = "#f87171";
+                }
+            } else {
+                status.innerText = "⚠ 離線狀態下無法儲存紀錄。";
+                status.style.color = "#94a3b8";
+                const tbody = document.getElementById('leaderboard-body');
+                tbody.innerHTML = `<tr><td colspan="3" class="text-center py-4 text-slate-500">由於離線，無法獲取排行榜</td></tr>`;
+            }
+        }
+
+        async function loadLeaderboard() {
+            if (!db || !user) return;
+            try {
+                const leaderRef = collection(db, 'artifacts', appId, 'public', 'data', 'leaderboard');
+                const q = query(leaderRef); // 不使用 orderBy 以免觸發索引錯誤
+                const snap = await getDocs(q);
+                let data = snap.docs.map(doc => doc.data());
+                
+                // JS 記憶體中排序
+                data.sort((a, b) => (a.deaths - b.deaths) || (a.time - b.time));
+
+                const tbody = document.getElementById('leaderboard-body');
+                if (data.length > 0) {
+                    tbody.innerHTML = data.slice(0, 10).map(entry => `
+                        <tr class="hover:bg-slate-700/50 transition">
+                            <td class="py-2">${entry.name}</td>
+                            <td>${entry.deaths}</td>
+                            <td>${entry.time}s</td>
+                        </tr>
+                    `).join('');
+                } else {
+                    tbody.innerHTML = `<tr><td colspan="3" class="text-center py-4 text-slate-500">尚無冒險者留下足跡</td></tr>`;
+                }
+            } catch (e) {
+                console.error("讀取失敗:", e);
+            }
+        }
+
+        window.addEventListener('keydown', e => keys[e.code] = true);
+        window.addEventListener('keyup', e => keys[e.code] = false);
+
+        function gameLoop() {
+            if (!gameActive) return;
+            
+            if (keys['ArrowLeft'] || keys['KeyA']) player.dx = -player.speed;
+            else if (keys['ArrowRight'] || keys['KeyD']) player.dx = player.speed;
+            else player.dx *= 0.8;
+
+            if ((keys['ArrowUp'] || keys['Space'] || keys['KeyW']) && player.grounded) {
+                player.dy = -player.jumpForce;
+                player.grounded = false;
+            }
+
+            player.dy += player.gravity;
+            player.x += player.dx;
+            player.y += player.dy;
+
+            if (player.x < 0) player.x = 0;
+            if (player.x > canvas.width - player.width) player.x = canvas.width - player.width;
+            if (player.y > canvas.height) die();
+
+            const lvl = levels[currentLevel];
+            player.grounded = false;
+
+            lvl.platforms.forEach(p => {
+                if (player.x < p.x + p.w && player.x + player.width > p.x && player.y < p.y + p.h && player.y + player.height > p.y) {
+                    if (player.dy > 0 && player.y + player.height - player.dy <= p.y) {
+                        player.y = p.y - player.height;
+                        player.dy = 0; player.grounded = true;
+                    } else if (player.dy < 0 && player.y - player.dy >= p.y + p.h) {
+                        player.y = p.y + p.h; player.dy = 0;
+                    }
+                }
+            });
+
+            lvl.hazards.forEach(h => {
+                if (player.x < h.x + h.w && player.x + player.width > h.x && player.y < h.y + h.h && player.y + player.height > h.y) die();
+            });
+
+            const dist = Math.sqrt(Math.pow((player.x + 15) - lvl.exit.x, 2) + Math.pow((player.y + 15) - lvl.exit.y, 2));
+            if (dist < 30) initLevel(currentLevel + 1);
+
+            document.getElementById('timer-display').innerText = Math.floor((Date.now() - startTime) / 1000) + 's';
+            draw();
+            requestAnimationFrame(gameLoop);
+        }
+
+        function die() {
+            deaths++;
+            document.getElementById('death-display').innerText = deaths;
+            initLevel(currentLevel);
+        }
+
+        function draw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            const lvl = levels[currentLevel];
+            if(!lvl) return;
+
+            ctx.fillStyle = "rgba(255, 255, 255, 0.4)";
+            ctx.font = "14px Arial";
+            ctx.textAlign = "right";
+            ctx.fillText("二美9陳俐甄", canvas.width - 20, 30);
+            ctx.textAlign = "left";
+
+            ctx.fillStyle = '#10b981';
+            ctx.shadowBlur = 15; ctx.shadowColor = '#10b981';
+            ctx.beginPath(); ctx.arc(lvl.exit.x, lvl.exit.y, 20, 0, Math.PI * 2); ctx.fill();
+            ctx.shadowBlur = 0;
+
+            lvl.platforms.forEach(p => {
+                ctx.fillStyle = '#4e4e6a';
+                ctx.fillRect(p.x, p.y, p.w, p.h);
+                ctx.fillStyle = '#6366f1';
+                ctx.fillRect(p.x, p.y, p.w, 4);
+            });
+
+            ctx.fillStyle = '#ef4444';
+            lvl.hazards.forEach(h => {
+                const sw = 20;
+                for(let i=0; i < Math.floor(h.w/sw); i++) {
+                    ctx.beginPath();
+                    ctx.moveTo(h.x + i*sw, h.y+h.h);
+                    ctx.lineTo(h.x + i*sw + sw/2, h.y);
+                    ctx.lineTo(h.x + (i+1)*sw, h.y+h.h);
+                    ctx.fill();
+                }
+            });
+
+            ctx.fillStyle = player.color;
+            ctx.fillRect(player.x, player.y, player.width, player.height);
+            ctx.fillStyle = 'white';
+            ctx.fillRect(player.x + 18, player.y + 6, 6, 6);
+        }
+    </script>
+</body>
+</html>

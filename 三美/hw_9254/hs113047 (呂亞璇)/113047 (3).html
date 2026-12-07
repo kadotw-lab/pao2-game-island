@@ -1,0 +1,1168 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>接水果大作戰 | Fruit Catcher</title>
+    <!-- 引入 Google Fonts 與 Tailwind CSS -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Noto+Sans+TC:wght@500;700;900&display=swap" rel="stylesheet">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* 遊戲專屬樣式與防誤觸設定 */
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-touch-callout: none;
+        }
+
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            touch-action: none; /* 防止手機瀏覽器下拉刷新或滑動捲動 */
+            font-family: 'Fredoka', 'Noto Sans TC', sans-serif;
+            background: linear-gradient(135deg, #a8edea 0%, #fed6e3 100%);
+        }
+
+        /* 遊戲主容器：桌面端置中卡片，手機端滿版 */
+        #game-wrapper {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            max-width: 520px;
+            margin: 0 auto;
+            background: linear-gradient(180deg, #7dd3fc 0%, #bae6fd 65%, #e0f2fe 100%);
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.15);
+            overflow: hidden;
+        }
+
+        @media (min-width: 640px) {
+            body {
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                padding: 16px;
+            }
+            #game-wrapper {
+                height: 92vh;
+                max-height: 850px;
+                border-radius: 28px;
+                border: 6px solid #ffffff;
+            }
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* 玻璃擬態 UI 面板 */
+        .glass-panel {
+            background: rgba(255, 255, 255, 0.88);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 3px solid #ffffff;
+            box-shadow: 0 12px 32px rgba(14, 116, 144, 0.18);
+        }
+
+        /* 立體果凍按鈕 */
+        .btn-jelly {
+            transition: all 0.15s cubic-bezier(0.34, 1.56, 0.64, 1);
+            box-shadow: 0 6px 0 #d97706, 0 10px 20px rgba(217, 119, 6, 0.3);
+        }
+        .btn-jelly:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 0 #d97706, 0 12px 24px rgba(217, 119, 6, 0.35);
+        }
+        .btn-jelly:active {
+            transform: translateY(4px);
+            box-shadow: 0 2px 0 #d97706, 0 4px 10px rgba(217, 119, 6, 0.25);
+        }
+
+        .btn-secondary {
+            transition: all 0.15s ease;
+            box-shadow: 0 5px 0 #0284c7, 0 8px 15px rgba(2, 132, 199, 0.25);
+        }
+        .btn-secondary:active {
+            transform: translateY(3px);
+            box-shadow: 0 2px 0 #0284c7;
+        }
+
+        /* 彈跳動畫 */
+        @keyframes floatSlow {
+            0%, 100% { transform: translateY(0px); }
+            50% { transform: translateY(-8px); }
+        }
+        .animate-float {
+            animation: floatSlow 2.5s ease-in-out infinite;
+        }
+
+        /* 紅光閃爍警告特效 */
+        @keyframes damageFlash {
+            0% { opacity: 0.65; }
+            100% { opacity: 0; }
+        }
+        .damage-overlay {
+            pointer-events: none;
+            background: radial-gradient(circle, transparent 40%, rgba(239, 68, 68, 0.75) 100%);
+            animation: damageFlash 0.4s ease-out forwards;
+        }
+    </style>
+</head>
+<body>
+
+<div id="game-wrapper">
+    <!-- 遊戲畫布 -->
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- 受傷紅光閃爍層 -->
+    <div id="damage-flash" class="absolute inset-0 hidden"></div>
+
+    <!-- 頂部 HUD 資訊列 -->
+    <div id="hud" class="absolute top-0 left-0 right-0 p-3 sm:p-4 flex justify-between items-start pointer-events-none z-10">
+        <!-- 左側：分數與最高分 -->
+        <div class="flex flex-col gap-1.5">
+            <div class="glass-panel px-3.5 py-1.5 rounded-2xl flex items-center gap-2">
+                <span class="text-xs font-bold text-sky-700 uppercase tracking-wider">SCORE</span>
+                <span id="score-display" class="text-xl sm:text-2xl font-black text-amber-500 leading-none">0</span>
+            </div>
+            <div class="flex items-center gap-2 px-2">
+                <span class="text-xs font-bold text-sky-900/75 bg-white/60 px-2.5 py-0.5 rounded-full">
+                    🏆 最高: <span id="highscore-hud">0</span>
+                </span>
+                <span class="text-xs font-bold text-emerald-800 bg-emerald-200/80 px-2.5 py-0.5 rounded-full">
+                    Lv.<span id="level-display">1</span>
+                </span>
+            </div>
+        </div>
+
+        <!-- 右側：生命值與控制按鈕 -->
+        <div class="flex flex-col items-end gap-2">
+            <div class="flex items-center gap-1.5 pointer-events-auto">
+                <!-- 音效開關按鈕 -->
+                <button id="btn-sound" aria-label="切換音效" class="glass-panel w-10 h-10 rounded-full flex items-center justify-center text-lg active:scale-90 transition cursor-pointer">
+                    🔊
+                </button>
+                <!-- 暫停按鈕 -->
+                <button id="btn-pause" aria-label="暫停遊戲" class="glass-panel w-10 h-10 rounded-full flex items-center justify-center text-base font-bold text-sky-800 active:scale-90 transition cursor-pointer hidden">
+                    ⏸️
+                </button>
+            </div>
+            <!-- 生命值愛心 -->
+            <div id="lives-display" class="glass-panel px-3 py-1 rounded-full text-base sm:text-lg tracking-widest leading-none">
+                ❤️❤️❤️
+            </div>
+        </div>
+    </div>
+
+    <!-- 磁鐵狀態提示條 -->
+    <div id="magnet-indicator" class="absolute top-24 left-1/2 -translate-x-1/2 glass-panel px-4 py-1 rounded-full text-xs font-bold text-purple-700 hidden items-center gap-1.5 z-10 pointer-events-none">
+        <span>🧲 磁鐵吸力啟動中！</span>
+        <span id="magnet-timer" class="text-purple-900 font-black">3.0s</span>
+    </div>
+
+    <!-- 1. 開始畫面 (START OVERLAY) -->
+    <div id="start-screen" class="absolute inset-0 bg-sky-900/30 backdrop-blur-xs flex items-center justify-center p-5 z-20">
+        <div class="glass-panel w-full max-w-sm rounded-3xl p-6 text-center flex flex-col items-center">
+            <div class="text-5xl mb-2 animate-float">🧺🍎🍌</div>
+            <h1 class="text-3xl font-black text-sky-900 tracking-tight mb-1">接水果大作戰</h1>
+            <p class="text-sm text-sky-700 font-medium mb-4">滑動木籃接住新鮮水果，小心別接到炸彈！</p>
+
+            <!-- 道具圖鑑說明 -->
+            <div class="w-full bg-sky-50/90 rounded-2xl p-3.5 mb-5 text-left border border-sky-100">
+                <div class="text-xs font-bold text-sky-800 mb-2 text-center">✨ 掉落物分數與效果圖鑑 ✨</div>
+                <div class="grid grid-cols-2 gap-2 text-xs font-bold text-slate-700">
+                    <div class="flex items-center gap-1.5 bg-white p-1.5 rounded-xl shadow-2xs">
+                        <span class="text-base">🍎🍌🍊</span>
+                        <span>普通 +10~20</span>
+                    </div>
+                    <div class="flex items-center gap-1.5 bg-white p-1.5 rounded-xl shadow-2xs">
+                        <span class="text-base">🍍🌟</span>
+                        <span class="text-amber-600">稀有 +50分</span>
+                    </div>
+                    <div class="flex items-center gap-1.5 bg-white p-1.5 rounded-xl shadow-2xs">
+                        <span class="text-base">💖</span>
+                        <span class="text-pink-600">恢復 1 條命</span>
+                    </div>
+                    <div class="flex items-center gap-1.5 bg-white p-1.5 rounded-xl shadow-2xs">
+                        <span class="text-base">🧲</span>
+                        <span class="text-purple-600">自動吸水果</span>
+                    </div>
+                </div>
+                <div class="mt-2 flex items-center justify-center gap-1.5 bg-red-50 text-red-600 p-1.5 rounded-xl text-xs font-bold border border-red-100">
+                    <span class="text-base">💣</span>
+                    <span>炸彈：扣除 1 條命 (連續接住可累積 Combo 加成！)</span>
+                </div>
+            </div>
+
+            <!-- 操作提示 -->
+            <div class="text-xs text-slate-500 mb-5 font-medium">
+                💻 電腦：移動滑鼠 或 方向鍵 ← → &nbsp;|&nbsp; 📱 手機：手指左右滑動
+            </div>
+
+            <button id="btn-start" class="btn-jelly w-full py-3.5 rounded-2xl bg-amber-400 hover:bg-amber-300 text-amber-950 font-black text-xl tracking-wide cursor-pointer">
+                開始遊戲 🚀
+            </button>
+        </div>
+    </div>
+
+    <!-- 2. 暫停畫面 (PAUSE OVERLAY) -->
+    <div id="pause-screen" class="absolute inset-0 bg-slate-900/45 backdrop-blur-xs hidden items-center justify-center p-5 z-20">
+        <div class="glass-panel w-full max-w-xs rounded-3xl p-6 text-center flex flex-col items-center gap-3">
+            <div class="text-4xl mb-1">⏸️</div>
+            <h2 class="text-2xl font-black text-sky-950">遊戲已暫停</h2>
+            <p class="text-xs text-slate-600 mb-2">喝口水休息一下，隨時準備繼續接水果！</p>
+            <button id="btn-resume" class="btn-jelly w-full py-3 rounded-2xl bg-amber-400 text-amber-950 font-black text-lg cursor-pointer">
+                繼續遊戲 ▶️
+            </button>
+            <button id="btn-restart-pause" class="btn-secondary w-full py-3 rounded-2xl bg-sky-500 text-white font-bold text-base cursor-pointer">
+                重新開始 🔄
+            </button>
+        </div>
+    </div>
+
+    <!-- 3. 結束畫面 (GAME OVER OVERLAY) -->
+    <div id="gameover-screen" class="absolute inset-0 bg-slate-900/55 backdrop-blur-xs hidden items-center justify-center p-5 z-20">
+        <div class="glass-panel w-full max-w-xs rounded-3xl p-6 text-center flex flex-col items-center">
+            <div class="text-5xl mb-2">💥🧺</div>
+            <h2 class="text-3xl font-black text-slate-800 mb-1">遊戲結束</h2>
+            
+            <!-- 新紀錄徽章 -->
+            <div id="new-record-badge" class="hidden bg-gradient-to-r from-amber-400 to-orange-500 text-white text-xs font-black px-3 py-1 rounded-full shadow-md mb-3 animate-bounce">
+                🎉 恭喜打破最高紀錄！ 🎉
+            </div>
+
+            <div class="w-full bg-slate-100/90 rounded-2xl p-4 my-3 flex flex-col gap-2">
+                <div class="flex justify-between items-center">
+                    <span class="text-sm font-bold text-slate-500">本局得分</span>
+                    <span id="final-score" class="text-2xl font-black text-amber-500">0</span>
+                </div>
+                <div class="h-px bg-slate-200 w-full"></div>
+                <div class="flex justify-between items-center">
+                    <span class="text-sm font-bold text-slate-500">最高連擊</span>
+                    <span id="final-combo" class="text-base font-black text-sky-600">0 Combo</span>
+                </div>
+                <div class="flex justify-between items-center">
+                    <span class="text-sm font-bold text-slate-500">歷史最高</span>
+                    <span id="final-highscore" class="text-base font-black text-emerald-600">0</span>
+                </div>
+            </div>
+
+            <button id="btn-restart-over" class="btn-jelly w-full py-3.5 mt-2 rounded-2xl bg-amber-400 text-amber-950 font-black text-xl cursor-pointer">
+                再玩一次 🔄
+            </button>
+        </div>
+    </div>
+</div>
+
+<script>
+/**
+ * ============================================================================
+ * 音效管理器 (SoundManager) - 使用原生 Web Audio API 合成無外部依賴音效
+ * ============================================================================
+ */
+class SoundManager {
+    constructor() {
+        this.ctx = null;
+        this.enabled = true;
+    }
+
+    // 延遲初始化 AudioContext（需由使用者互動觸發）
+    init() {
+        if (!this.ctx) {
+            const AudioContext = window.AudioContext || window.webkitAudioContext;
+            this.ctx = new AudioContext();
+        }
+        if (this.ctx.state === 'suspended') {
+            this.ctx.resume();
+        }
+    }
+
+    toggle() {
+        this.enabled = !this.enabled;
+        return this.enabled;
+    }
+
+    // 接到普通水果：清脆上升音（隨 Combo 提高音調）
+    playCatch(combo = 1) {
+        if (!this.enabled) return;
+        this.init();
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+
+        // 限制最高音調避免刺耳
+        const pitchMultiplier = Math.min(1 + (combo - 1) * 0.04, 1.8);
+        const baseFreq = 440 * pitchMultiplier;
+
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(baseFreq, now);
+        osc.frequency.exponentialRampToValueAtTime(baseFreq * 1.45, now + 0.12);
+
+        gain.gain.setValueAtTime(0.25, now);
+        gain.gain.exponentialRampToValueAtTime(0.01, now + 0.14);
+
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+
+        osc.start(now);
+        osc.stop(now + 0.15);
+    }
+
+    // 接到稀有水果或特殊道具：閃亮和弦音效
+    playBonus() {
+        if (!this.enabled) return;
+        this.init();
+        const notes = [523.25, 659.25, 783.99, 1046.50]; // C5, E5, G5, C6
+        notes.forEach((freq, idx) => {
+            const now = this.ctx.currentTime + idx * 0.05;
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(freq, now);
+
+            gain.gain.setValueAtTime(0.2, now);
+            gain.gain.exponentialRampToValueAtTime(0.01, now + 0.25);
+
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+
+            osc.start(now);
+            osc.stop(now + 0.26);
+        });
+    }
+
+    // 接到炸彈：低頻爆炸震動音
+    playExplosion() {
+        if (!this.enabled) return;
+        this.init();
+        const now = this.ctx.currentTime;
+
+        // 低頻振盪器
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(140, now);
+        osc.frequency.exponentialRampToValueAtTime(28, now + 0.4);
+
+        gain.gain.setValueAtTime(0.4, now);
+        gain.gain.exponentialRampToValueAtTime(0.01, now + 0.42);
+
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+
+        osc.start(now);
+        osc.stop(now + 0.45);
+    }
+
+    // 遊戲結束音效
+    playGameOver() {
+        if (!this.enabled) return;
+        this.init();
+        const notes = [392.00, 349.23, 329.63, 261.63]; // G4, F4, E4, C4
+        notes.forEach((freq, idx) => {
+            const now = this.ctx.currentTime + idx * 0.14;
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(freq, now);
+
+            gain.gain.setValueAtTime(0.25, now);
+            gain.gain.exponentialRampToValueAtTime(0.01, now + 0.3);
+
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+
+            osc.start(now);
+            osc.stop(now + 0.32);
+        });
+    }
+}
+
+/**
+ * ============================================================================
+ * 粒子特效與飄字類別 (Particle & FloatingText)
+ * ============================================================================
+ */
+class Particle {
+    constructor(x, y, color) {
+        this.x = x;
+        this.y = y;
+        this.color = color;
+        const angle = Math.random() * Math.PI * 2;
+        const speed = 80 + Math.random() * 180;
+        this.vx = Math.cos(angle) * speed;
+        this.vy = Math.sin(angle) * speed - 80;
+        this.radius = 3 + Math.random() * 4;
+        this.life = 1.0;
+        this.decay = 1.8 + Math.random() * 1.0;
+    }
+
+    update(dt) {
+        this.x += this.vx * dt;
+        this.y += this.vy * dt;
+        this.vy += 450 * dt; // 重力
+        this.life -= this.decay * dt;
+    }
+
+    draw(ctx) {
+        if (this.life <= 0) return;
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, this.life);
+        ctx.fillStyle = this.color;
+        ctx.beginPath();
+        ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+    }
+}
+
+class FloatingText {
+    constructor(x, y, text, color = '#ffffff', size = 20) {
+        this.x = x;
+        this.y = y;
+        this.text = text;
+        this.color = color;
+        this.size = size;
+        this.life = 1.0;
+        this.vy = -75;
+    }
+
+    update(dt) {
+        this.y += this.vy * dt;
+        this.life -= 1.25 * dt;
+    }
+
+    draw(ctx) {
+        if (this.life <= 0) return;
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, this.life);
+        ctx.font = `900 ${this.size}px 'Fredoka', 'Noto Sans TC', sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.lineWidth = 4;
+        ctx.strokeStyle = 'rgba(0, 0, 0, 0.45)';
+        ctx.strokeText(this.text, this.x, this.y);
+        ctx.fillStyle = this.color;
+        ctx.fillText(this.text, this.x, this.y);
+        ctx.restore();
+    }
+}
+
+/**
+ * ============================================================================
+ * 掉落物類別 (FallingItem)
+ * ============================================================================
+ */
+const ITEM_TYPES = [
+    { id: 'apple',  emoji: '🍎', score: 10, color: '#ef4444', type: 'fruit', weight: 32, speedMult: 1.0 },
+    { id: 'banana', emoji: '🍌', score: 15, color: '#eab308', type: 'fruit', weight: 26, speedMult: 1.08 },
+    { id: 'orange', emoji: '🍊', score: 20, color: '#f97316', type: 'fruit', weight: 20, speedMult: 1.15 },
+    { id: 'golden', emoji: '🍍', score: 50, color: '#fbbf24', type: 'rare',  weight: 7,  speedMult: 1.35 },
+    { id: 'heart',  emoji: '💖', score: 0,  color: '#ec4899', type: 'heart', weight: 4,  speedMult: 1.2 },
+    { id: 'magnet', emoji: '🧲', score: 0,  color: '#a855f7', type: 'magnet',weight: 4,  speedMult: 1.2 },
+    { id: 'bomb',   emoji: '💣', score: 0,  color: '#1e293b', type: 'bomb',  weight: 18, speedMult: 1.12 }
+];
+
+class FallingItem {
+    constructor(canvasWidth, baseSpeed, level) {
+        this.config = this.pickRandomConfig(level);
+        this.radius = this.config.type === 'rare' ? 24 : 21;
+        this.x = this.radius + 16 + Math.random() * (canvasWidth - (this.radius + 16) * 2);
+        this.y = -40;
+        this.vy = baseSpeed * this.config.speedMult * (0.9 + Math.random() * 0.25);
+        this.rotation = (Math.random() - 0.5) * 0.5;
+        this.rotSpeed = (Math.random() - 0.5) * 3;
+        this.pulsePhase = Math.random() * Math.PI * 2;
+    }
+
+    pickRandomConfig(level) {
+        // 隨著等級提高，炸彈權重略微增加（上限 35）
+        const adjustedTypes = ITEM_TYPES.map(item => {
+            if (item.type === 'bomb') {
+                return { ...item, weight: Math.min(18 + (level - 1) * 2.5, 36) };
+            }
+            return item;
+        });
+
+        const totalWeight = adjustedTypes.reduce((sum, item) => sum + item.weight, 0);
+        let rand = Math.random() * totalWeight;
+        for (const item of adjustedTypes) {
+            if (rand < item.weight) return item;
+            rand -= item.weight;
+        }
+        return adjustedTypes[0];
+    }
+
+    update(dt, player, magnetActive) {
+        this.y += this.vy * dt;
+        this.rotation += this.rotSpeed * dt;
+        this.pulsePhase += 6 * dt;
+
+        // 磁鐵吸力效果（只吸引水果與愛心，不吸引炸彈！）
+        if (magnetActive && this.config.type !== 'bomb') {
+            const dx = player.x - this.x;
+            const dy = player.y - this.y;
+            const dist = Math.hypot(dx, dy);
+            if (dist < 260 && dist > 1) {
+                this.x += (dx / dist) * 420 * dt;
+                this.y += (dy / dist) * 220 * dt;
+            }
+        }
+    }
+
+    draw(ctx) {
+        ctx.save();
+        ctx.translate(this.x, this.y);
+
+        // 稀有物品與道具發光光暈
+        if (this.config.type === 'rare' || this.config.type === 'heart' || this.config.type === 'magnet') {
+            const glowRadius = this.radius + 8 + Math.sin(this.pulsePhase) * 4;
+            const grad = ctx.createRadialGradient(0, 0, 4, 0, 0, glowRadius);
+            grad.addColorStop(0, this.config.color + '88');
+            grad.addColorStop(1, this.config.color + '00');
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.arc(0, 0, glowRadius, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        // 炸彈危險紅圈提示
+        if (this.config.type === 'bomb') {
+            ctx.strokeStyle = 'rgba(239, 68, 68, 0.35)';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(0, 0, this.radius + 3, 0, Math.PI * 2);
+            ctx.stroke();
+        }
+
+        ctx.rotate(this.rotation);
+        ctx.font = `${this.radius * 2}px sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(this.config.emoji, 0, 2);
+        ctx.restore();
+    }
+}
+
+/**
+ * ============================================================================
+ * 玩家木籃類別 (Player)
+ * ============================================================================
+ */
+class Player {
+    constructor(canvasWidth, canvasHeight) {
+        this.width = 92;
+        this.height = 46;
+        this.x = canvasWidth / 2;
+        this.y = canvasHeight - 68;
+        this.targetX = this.x;
+        this.speed = 620;
+        this.bounceScale = 1;
+    }
+
+    resize(canvasWidth, canvasHeight) {
+        this.y = canvasHeight - 68;
+        this.x = Math.max(this.width / 2, Math.min(canvasWidth - this.width / 2, this.x));
+        this.targetX = this.x;
+    }
+
+    triggerCatchBounce() {
+        this.bounceScale = 1.18;
+    }
+
+    update(dt, canvasWidth, keys) {
+        // 鍵盤左右控制
+        if (keys.left) this.targetX -= this.speed * dt;
+        if (keys.right) this.targetX += this.speed * dt;
+
+        // 限制邊界
+        const halfW = this.width / 2;
+        this.targetX = Math.max(halfW + 6, Math.min(canvasWidth - halfW - 6, this.targetX));
+
+        // 平滑插值移動（兼具靈敏與手感）
+        this.x += (this.targetX - this.x) * Math.min(1, 24 * dt);
+
+        // 彈跳恢復
+        this.bounceScale += (1 - this.bounceScale) * Math.min(1, 14 * dt);
+    }
+
+    draw(ctx, magnetActive) {
+        ctx.save();
+        ctx.translate(this.x, this.y);
+        ctx.scale(this.bounceScale, 2 - this.bounceScale);
+
+        // 磁鐵啟動時的紫色力場環
+        if (magnetActive) {
+            ctx.strokeStyle = 'rgba(168, 85, 247, 0.5)';
+            ctx.lineWidth = 3;
+            ctx.setLineDash([8, 6]);
+            ctx.beginPath();
+            ctx.ellipse(0, -6, this.width * 0.72, 26, 0, Math.PI, Math.PI * 2);
+            ctx.stroke();
+            ctx.setLineDash([]);
+        }
+
+        const w = this.width;
+        const h = this.height;
+
+        // 籃子陰影
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.15)';
+        ctx.beginPath();
+        ctx.ellipse(0, h / 2 + 4, w * 0.45, 7, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 籃子內部深色背景
+        ctx.fillStyle = '#78350f';
+        ctx.beginPath();
+        ctx.ellipse(0, -h / 2 + 4, w * 0.48, 9, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 籃身梯形主體（漸層木頭質感）
+        const basketGrad = ctx.createLinearGradient(0, -h / 2, 0, h / 2);
+        basketGrad.addColorStop(0, '#d97706');
+        basketGrad.addColorStop(1, '#92400e');
+        ctx.fillStyle = basketGrad;
+
+        ctx.beginPath();
+        ctx.moveTo(-w * 0.48, -h / 2 + 4);
+        ctx.lineTo(w * 0.48, -h / 2 + 4);
+        ctx.lineTo(w * 0.36, h / 2);
+        ctx.quadraticCurveTo(0, h / 2 + 6, -w * 0.36, h / 2);
+        ctx.closePath();
+        ctx.fill();
+
+        // 編織紋理線條
+        ctx.strokeStyle = 'rgba(120, 53, 15, 0.45)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(-w * 0.43, -2);
+        ctx.lineTo(w * 0.43, -2);
+        ctx.moveTo(-w * 0.39, 10);
+        ctx.lineTo(w * 0.39, 10);
+        ctx.stroke();
+
+        // 籃口邊緣厚實木框
+        ctx.fillStyle = '#f59e0b';
+        ctx.strokeStyle = '#78350f';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.roundRect(-w * 0.51, -h / 2 - 2, w * 1.02, 11, 6);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.restore();
+    }
+}
+
+/**
+ * ============================================================================
+ * 遊戲主控制器 (Game)
+ * ============================================================================
+ */
+class Game {
+    constructor() {
+        this.canvas = document.getElementById('gameCanvas');
+        this.ctx = this.canvas.getContext('2d');
+        this.wrapper = document.getElementById('game-wrapper');
+        this.sound = new SoundManager();
+
+        // 遊戲狀態: 'START' | 'PLAYING' | 'PAUSED' | 'GAME_OVER'
+        this.state = 'START';
+
+        // 遊戲數值
+        this.score = 0;
+        this.highScore = this.loadHighScore();
+        this.lives = 3;
+        this.maxLives = 3;
+        this.combo = 0;
+        this.maxCombo = 0;
+        this.level = 1;
+
+        // 特殊狀態
+        this.magnetTime = 0;
+        this.shakeTime = 0;
+        this.shakeIntensity = 0;
+
+        // 物件管理
+        this.items = [];
+        this.particles = [];
+        this.floatingTexts = [];
+        this.clouds = [
+            { x: 60, y: 90, scale: 0.9, speed: 12 },
+            { x: 260, y: 150, scale: 1.2, speed: 8 },
+            { x: 400, y: 70, scale: 0.75, speed: 15 }
+        ];
+
+        // 計時與控制
+        this.spawnTimer = 0;
+        this.lastTime = 0;
+        this.keys = { left: false, right: false };
+
+        this.player = new Player(360, 640);
+        this.initUI();
+        this.bindEvents();
+        this.resizeCanvas();
+
+        // 啟動主迴圈
+        requestAnimationFrame((t) => this.loop(t));
+    }
+
+    loadHighScore() {
+        try {
+            return parseInt(localStorage.getItem('fruit_catcher_highscore') || '0', 10);
+        } catch (e) {
+            return 0;
+        }
+    }
+
+    saveHighScore(val) {
+        try {
+            localStorage.setItem('fruit_catcher_highscore', val.toString());
+        } catch (e) {
+            // 忽略無痕模式儲存限制
+        }
+    }
+
+    initUI() {
+        this.ui = {
+            score: document.getElementById('score-display'),
+            highScoreHud: document.getElementById('highscore-hud'),
+            level: document.getElementById('level-display'),
+            lives: document.getElementById('lives-display'),
+            magnetInd: document.getElementById('magnet-indicator'),
+            magnetTimer: document.getElementById('magnet-timer'),
+            damageFlash: document.getElementById('damage-flash'),
+            startScreen: document.getElementById('start-screen'),
+            pauseScreen: document.getElementById('pause-screen'),
+            gameOverScreen: document.getElementById('gameover-screen'),
+            btnPause: document.getElementById('btn-pause'),
+            btnSound: document.getElementById('btn-sound'),
+            finalScore: document.getElementById('final-score'),
+            finalCombo: document.getElementById('final-combo'),
+            finalHighScore: document.getElementById('final-highscore'),
+            newRecordBadge: document.getElementById('new-record-badge')
+        };
+        this.updateHUD();
+    }
+
+    resizeCanvas() {
+        const rect = this.wrapper.getBoundingClientRect();
+        this.canvas.width = rect.width;
+        this.canvas.height = rect.height;
+        this.player.resize(this.canvas.width, this.canvas.height);
+    }
+
+    bindEvents() {
+        window.addEventListener('resize', () => this.resizeCanvas());
+
+        // 按鈕事件
+        document.getElementById('btn-start').addEventListener('click', () => this.startGame());
+        document.getElementById('btn-resume').addEventListener('click', () => this.togglePause());
+        document.getElementById('btn-restart-pause').addEventListener('click', () => this.startGame());
+        document.getElementById('btn-restart-over').addEventListener('click', () => this.startGame());
+        this.ui.btnPause.addEventListener('click', () => this.togglePause());
+
+        this.ui.btnSound.addEventListener('click', () => {
+            const isOn = this.sound.toggle();
+            this.ui.btnSound.textContent = isOn ? '🔊' : '🔇';
+        });
+
+        // 鍵盤控制
+        window.addEventListener('keydown', (e) => {
+            if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') this.keys.left = true;
+            if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') this.keys.right = true;
+            if ((e.key === 'Escape' || e.key === 'p' || e.key === 'P') && (this.state === 'PLAYING' || this.state === 'PAUSED')) {
+                this.togglePause();
+            }
+        });
+
+        window.addEventListener('keyup', (e) => {
+            if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') this.keys.left = false;
+            if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') this.keys.right = false;
+        });
+
+        // 滑鼠移動控制
+        this.canvas.addEventListener('mousemove', (e) => {
+            if (this.state !== 'PLAYING') return;
+            const rect = this.canvas.getBoundingClientRect();
+            this.player.targetX = e.clientX - rect.left;
+        });
+
+        // 觸控拖曳控制
+        const handleTouch = (e) => {
+            if (this.state !== 'PLAYING') return;
+            if (e.touches.length > 0) {
+                const rect = this.canvas.getBoundingClientRect();
+                this.player.targetX = e.touches[0].clientX - rect.left;
+            }
+        };
+        this.canvas.addEventListener('touchstart', handleTouch, { passive: true });
+        this.canvas.addEventListener('touchmove', handleTouch, { passive: true });
+    }
+
+    startGame() {
+        this.sound.init();
+        this.score = 0;
+        this.lives = 3;
+        this.combo = 0;
+        this.maxCombo = 0;
+        this.level = 1;
+        this.magnetTime = 0;
+        this.shakeTime = 0;
+
+        this.items = [];
+        this.particles = [];
+        this.floatingTexts = [];
+        this.spawnTimer = 0.2;
+
+        this.player.x = this.canvas.width / 2;
+        this.player.targetX = this.player.x;
+
+        this.state = 'PLAYING';
+        this.ui.startScreen.classList.add('hidden');
+        this.ui.pauseScreen.classList.add('hidden');
+        this.ui.pauseScreen.classList.remove('flex');
+        this.ui.gameOverScreen.classList.add('hidden');
+        this.ui.gameOverScreen.classList.remove('flex');
+        this.ui.btnPause.classList.remove('hidden');
+
+        this.updateHUD();
+    }
+
+    togglePause() {
+        if (this.state === 'PLAYING') {
+            this.state = 'PAUSED';
+            this.ui.pauseScreen.classList.remove('hidden');
+            this.ui.pauseScreen.classList.add('flex');
+        } else if (this.state === 'PAUSED') {
+            this.state = 'PLAYING';
+            this.lastTime = performance.now();
+            this.ui.pauseScreen.classList.add('hidden');
+            this.ui.pauseScreen.classList.remove('flex');
+        }
+    }
+
+    gameOver() {
+        this.state = 'GAME_OVER';
+        this.sound.playGameOver();
+        this.ui.btnPause.classList.add('hidden');
+        this.ui.magnetInd.classList.add('hidden');
+
+        let isNewRecord = false;
+        if (this.score > this.highScore) {
+            this.highScore = this.score;
+            this.saveHighScore(this.highScore);
+            isNewRecord = true;
+        }
+
+        this.ui.finalScore.textContent = this.score;
+        this.ui.finalCombo.textContent = `${this.maxCombo} Combo`;
+        this.ui.finalHighScore.textContent = this.highScore;
+
+        if (isNewRecord && this.score > 0) {
+            this.ui.newRecordBadge.classList.remove('hidden');
+        } else {
+            this.ui.newRecordBadge.classList.add('hidden');
+        }
+
+        this.ui.gameOverScreen.classList.remove('hidden');
+        this.ui.gameOverScreen.classList.add('flex');
+        this.updateHUD();
+    }
+
+    updateHUD() {
+        this.ui.score.textContent = this.score;
+        this.ui.highScoreHud.textContent = this.highScore;
+        this.ui.level.textContent = this.level;
+        this.ui.lives.textContent = '❤️'.repeat(Math.max(0, this.lives)) + '🖤'.repeat(Math.max(0, this.maxLives - this.lives));
+
+        if (this.magnetTime > 0 && this.state === 'PLAYING') {
+            this.ui.magnetInd.classList.remove('hidden');
+            this.ui.magnetInd.classList.add('flex');
+            this.ui.magnetTimer.textContent = `${this.magnetTime.toFixed(1)}s`;
+        } else {
+            this.ui.magnetInd.classList.add('hidden');
+            this.ui.magnetInd.classList.remove('flex');
+        }
+    }
+
+    triggerDamageEffect() {
+        this.shakeTime = 0.35;
+        this.shakeIntensity = 10;
+        this.ui.damageFlash.classList.remove('hidden');
+        this.ui.damageFlash.classList.remove('damage-overlay');
+        void this.ui.damageFlash.offsetWidth; // 強制重繪以重新觸發動畫
+        this.ui.damageFlash.classList.add('damage-overlay');
+    }
+
+    spawnParticles(x, y, color, count = 14) {
+        for (let i = 0; i < count; i++) {
+            this.particles.push(new Particle(x, y, color));
+        }
+    }
+
+    checkCollision(item) {
+        // 木籃接取區域 (AABB 碰撞盒，微調使手感更自然)
+        const basketLeft = this.player.x - this.player.width * 0.48;
+        const basketRight = this.player.x + this.player.width * 0.48;
+        const basketTop = this.player.y - this.player.height * 0.45;
+        const basketBottom = this.player.y + this.player.height * 0.35;
+
+        const closestX = Math.max(basketLeft, Math.min(item.x, basketRight));
+        const closestY = Math.max(basketTop, Math.min(item.y, basketBottom));
+
+        const dx = item.x - closestX;
+        const dy = item.y - closestY;
+        return (dx * dx + dy * dy) <= (item.radius * 0.85) ** 2;
+    }
+
+    handleItemCaught(item) {
+        const cfg = item.config;
+        this.player.triggerCatchBounce();
+
+        if (cfg.type === 'bomb') {
+            // 接到炸彈
+            this.lives -= 1;
+            this.combo = 0;
+            this.sound.playExplosion();
+            this.triggerDamageEffect();
+            this.spawnParticles(item.x, item.y, '#ef4444', 22);
+            this.floatingTexts.push(new FloatingText(item.x, item.y - 15, 'BOOM! -1❤️', '#ef4444', 22));
+            this.updateHUD();
+
+            if (this.lives <= 0) {
+                this.gameOver();
+            }
+            return;
+        }
+
+        // 成功接到正向物件
+        this.combo += 1;
+        if (this.combo > this.maxCombo) this.maxCombo = this.combo;
+
+        if (cfg.type === 'heart') {
+            this.sound.playBonus();
+            this.spawnParticles(item.x, item.y, '#ec4899', 18);
+            if (this.lives < this.maxLives) {
+                this.lives += 1;
+                this.floatingTexts.push(new FloatingText(item.x, item.y - 15, '生命 +1 ❤️', '#ec4899', 20));
+            } else {
+                this.score += 30;
+                this.floatingTexts.push(new FloatingText(item.x, item.y - 15, '滿血獎勵 +30!', '#ec4899', 20));
+            }
+        } else if (cfg.type === 'magnet') {
+            this.sound.playBonus();
+            this.magnetTime = 4.5; // 啟動 4.5 秒磁鐵
+            this.spawnParticles(item.x, item.y, '#a855f7', 18);
+            this.floatingTexts.push(new FloatingText(item.x, item.y - 15, '磁鐵啟動 🧲', '#a855f7', 20));
+        } else {
+            // 水果計分（含 Combo 加成）
+            const multiplier = 1 + Math.floor(this.combo / 5) * 0.2;
+            const earned = Math.round(cfg.score * multiplier);
+            this.score += earned;
+
+            if (cfg.type === 'rare') {
+                this.sound.playBonus();
+                this.spawnParticles(item.x, item.y, '#fbbf24', 20);
+                this.floatingTexts.push(new FloatingText(item.x, item.y - 18, `稀有 +${earned}!`, '#f59e0b', 23));
+            } else {
+                this.sound.playCatch(this.combo);
+                this.spawnParticles(item.x, item.y, cfg.color, 12);
+                const comboTag = this.combo >= 5 && this.combo % 5 === 0 ? ` (${this.combo}連擊!)` : '';
+                this.floatingTexts.push(new FloatingText(item.x, item.y - 15, `+${earned}${comboTag}`, '#ffffff', 19));
+            }
+        }
+
+        // 更新等級（每 200 分升一級）
+        const newLevel = Math.floor(this.score / 200) + 1;
+        if (newLevel > this.level) {
+            this.level = newLevel;
+            this.floatingTexts.push(new FloatingText(this.canvas.width / 2, this.canvas.height * 0.35, `LEVEL UP! Lv.${this.level}`, '#10b981', 26));
+        }
+
+        this.updateHUD();
+    }
+
+    update(dt) {
+        // 背景白雲持續飄動
+        this.clouds.forEach(c => {
+            c.x += c.speed * dt;
+            if (c.x > this.canvas.width + 80) c.x = -80;
+        });
+
+        if (this.state !== 'PLAYING') return;
+
+        // 震動計時
+        if (this.shakeTime > 0) {
+            this.shakeTime = Math.max(0, this.shakeTime - dt);
+        }
+
+        // 磁鐵倒數計時
+        if (this.magnetTime > 0) {
+            this.magnetTime = Math.max(0, this.magnetTime - dt);
+            this.updateHUD();
+        }
+
+        // 更新玩家位置
+        this.player.update(dt, this.canvas.width, this.keys);
+
+        // 掉落物生成控制（隨等級加快）
+        this.spawnTimer -= dt;
+        if (this.spawnTimer <= 0) {
+            const baseSpeed = 230 + (this.level - 1) * 24;
+            this.items.push(new FallingItem(this.canvas.width, baseSpeed, this.level));
+            // 生成間隔從 0.85 秒逐步縮短至最低 0.32 秒
+            this.spawnTimer = Math.max(0.32, 0.85 - (this.level - 1) * 0.055);
+        }
+
+        // 更新所有掉落物
+        const magnetActive = this.magnetTime > 0;
+        for (let i = this.items.length - 1; i >= 0; i--) {
+            const item = this.items[i];
+            item.update(dt, this.player, magnetActive);
+
+            // 檢查是否接到
+            if (this.checkCollision(item)) {
+                this.handleItemCaught(item);
+                this.items.splice(i, 1);
+                continue;
+            }
+
+            // 檢查是否掉出畫面底部
+            if (item.y - item.radius > this.canvas.height) {
+                // 漏接一般或稀有水果會中斷連擊 Combo
+                if (item.config.type === 'fruit' || item.config.type === 'rare') {
+                    if (this.combo >= 3) {
+                        this.floatingTexts.push(new FloatingText(item.x, this.canvas.height - 35, 'Combo 中斷', '#64748b', 14));
+                    }
+                    this.combo = 0;
+                }
+                this.items.splice(i, 1);
+            }
+        }
+
+        // 更新粒子與飄字
+        for (let i = this.particles.length - 1; i >= 0; i--) {
+            this.particles[i].update(dt);
+            if (this.particles[i].life <= 0) this.particles.splice(i, 1);
+        }
+
+        for (let i = this.floatingTexts.length - 1; i >= 0; i--) {
+            this.floatingTexts[i].update(dt);
+            if (this.floatingTexts[i].life <= 0) this.floatingTexts.splice(i, 1);
+        }
+    }
+
+    drawBackground() {
+        const w = this.canvas.width;
+        const h = this.canvas.height;
+
+        // 繪製柔和雲朵
+        this.ctx.fillStyle = 'rgba(255, 255, 255, 0.65)';
+        this.clouds.forEach(c => {
+            this.ctx.save();
+            this.ctx.translate(c.x, c.y);
+            this.ctx.scale(c.scale, c.scale);
+            this.ctx.beginPath();
+            this.ctx.arc(0, 0, 24, 0, Math.PI * 2);
+            this.ctx.arc(22, -6, 28, 0, Math.PI * 2);
+            this.ctx.arc(46, 0, 22, 0, Math.PI * 2);
+            this.ctx.fill();
+            this.ctx.restore();
+        });
+
+        // 遠景山丘
+        this.ctx.fillStyle = '#86efac';
+        this.ctx.beginPath();
+        this.ctx.moveTo(0, h);
+        this.ctx.lineTo(0, h - 65);
+        this.ctx.quadraticCurveTo(w * 0.3, h - 105, w * 0.65, h - 60);
+        this.ctx.quadraticCurveTo(w * 0.85, h - 40, w, h - 75);
+        this.ctx.lineTo(w, h);
+        this.ctx.closePath();
+        this.ctx.fill();
+
+        // 近景草地
+        const grassGrad = this.ctx.createLinearGradient(0, h - 55, 0, h);
+        grassGrad.addColorStop(0, '#4ade80');
+        grassGrad.addColorStop(1, '#16a34a');
+        this.ctx.fillStyle = grassGrad;
+        this.ctx.beginPath();
+        this.ctx.moveTo(0, h);
+        this.ctx.lineTo(0, h - 42);
+        this.ctx.quadraticCurveTo(w * 0.5, h - 62, w, h - 42);
+        this.ctx.lineTo(w, h);
+        this.ctx.closePath();
+        this.ctx.fill();
+    }
+
+    draw() {
+        this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+
+        this.ctx.save();
+        // 爆炸螢幕震動偏移
+        if (this.shakeTime > 0) {
+            const dx = (Math.random() - 0.5) * this.shakeIntensity * 2;
+            const dy = (Math.random() - 0.5) * this.shakeIntensity * 2;
+            this.ctx.translate(dx, dy);
+        }
+
+        // 1. 背景風景
+        this.drawBackground();
+
+        // 2. 玩家木籃
+        this.player.draw(this.ctx, this.magnetTime > 0);
+
+        // 3. 掉落物
+        this.items.forEach(item => item.draw(this.ctx));
+
+        // 4. 果汁粒子特效
+        this.particles.forEach(p => p.draw(this.ctx));
+
+        // 5. 飄字分數反饋
+        this.floatingTexts.forEach(ft => ft.draw(this.ctx));
+
+        // 6. 右下角即時 Combo 提示（連擊 >= 3 時顯示）
+        if (this.state === 'PLAYING' && this.combo >= 3) {
+            this.ctx.save();
+            this.ctx.font = "900 18px 'Fredoka', sans-serif";
+            this.ctx.textAlign = 'right';
+            this.ctx.fillStyle = '#f59e0b';
+            this.ctx.strokeStyle = '#ffffff';
+            this.ctx.lineWidth = 4;
+            const comboText = `🔥 ${this.combo} COMBO`;
+            this.ctx.strokeText(comboText, this.canvas.width - 16, this.canvas.height - 16);
+            this.ctx.fillText(comboText, this.canvas.width - 16, this.canvas.height - 16);
+            this.ctx.restore();
+        }
+
+        this.ctx.restore();
+    }
+
+    loop(timestamp) {
+        if (!this.lastTime) this.lastTime = timestamp;
+        const dt = Math.min((timestamp - this.lastTime) / 1000, 0.1); // 限制最大 dt 防止切換分頁暴衝
+        this.lastTime = timestamp;
+
+        this.update(dt);
+        this.draw();
+
+        requestAnimationFrame((t) => this.loop(t));
+    }
+}
+
+// 確保頁面載入完成後啟動遊戲
+window.onload = function () {
+    new Game();
+};
+</script>
+</body>
+</html>

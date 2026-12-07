@@ -1,0 +1,450 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>太空射擊遊戲 - 作者陳亮妍版</title>
+    <style>
+        :root {
+            --primary-color: #00d2ff;
+            --secondary-color: #3a7bd5;
+            --bg-dark: #0f0c29;
+            --accent-color: #f7ff00;
+        }
+
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background: var(--bg-dark);
+            font-family: 'Segoe UI', 'Microsoft JhengHei', Tahoma, Geneva, Verdana, sans-serif;
+            color: white;
+            user-select: none;
+            touch-action: none;
+        }
+
+        #game-container {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        canvas {
+            display: block;
+            box-shadow: 0 0 20px rgba(0, 210, 255, 0.3);
+        }
+
+        /* UI Overlay */
+        #ui-layer {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            pointer-events: none;
+        }
+
+        .stat-box {
+            font-size: 24px;
+            font-weight: bold;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.5);
+            margin-bottom: 5px;
+        }
+
+        /* Author Info at bottom right */
+        .author-tag {
+            position: absolute;
+            bottom: 15px;
+            right: 20px;
+            font-size: 14px;
+            color: rgba(255, 255, 255, 0.5);
+            pointer-events: none;
+            letter-spacing: 1px;
+        }
+
+        /* Screens */
+        .overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.85);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 10;
+            backdrop-filter: blur(5px);
+        }
+
+        .overlay h1 {
+            font-size: 48px;
+            margin-bottom: 5px;
+            background: linear-gradient(to right, #00d2ff, #3a7bd5);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .author-main {
+            font-size: 18px;
+            color: var(--primary-color);
+            margin-bottom: 25px;
+            opacity: 0.9;
+        }
+
+        .btn {
+            padding: 12px 35px;
+            font-size: 18px;
+            background: transparent;
+            color: var(--primary-color);
+            border: 2px solid var(--primary-color);
+            border-radius: 30px;
+            cursor: pointer;
+            transition: all 0.3s;
+            pointer-events: auto;
+            margin-bottom: 20px;
+        }
+
+        .btn:hover {
+            background: var(--primary-color);
+            color: white;
+            box-shadow: 0 0 15px var(--primary-color);
+        }
+
+        /* Leaderboard Styles */
+        .leaderboard {
+            width: 280px;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 15px;
+            padding: 15px;
+            border: 1px solid rgba(255, 255, 255, 0.2);
+        }
+
+        .leaderboard h2 {
+            font-size: 20px;
+            margin: 0 0 10px 0;
+            text-align: center;
+            color: var(--accent-color);
+        }
+
+        .leaderboard-list {
+            list-style: none;
+            padding: 0;
+            margin: 0;
+        }
+
+        .leaderboard-item {
+            display: flex;
+            justify-content: space-between;
+            padding: 5px 10px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+            font-size: 16px;
+        }
+
+        .leaderboard-item:last-child { border-bottom: none; }
+        .leaderboard-item.highlight {
+            color: var(--accent-color);
+            font-weight: bold;
+            background: rgba(247, 255, 0, 0.1);
+        }
+
+        .rank { opacity: 0.6; width: 30px; }
+        .l-score { text-align: right; font-family: monospace; }
+
+        .hidden { display: none !important; }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <canvas id="gameCanvas"></canvas>
+
+    <div id="ui-layer">
+        <div class="stat-box">分數: <span id="score">0</span></div>
+        <div class="stat-box">生命: <span id="health">3</span></div>
+    </div>
+
+    <div class="author-tag">作者：陳亮妍</div>
+
+    <!-- 開始畫面 -->
+    <div id="start-screen" class="overlay">
+        <h1>星際射擊遊戲</h1>
+        <div class="author-main">遊戲作者：陳亮妍</div>
+        <button class="btn" onclick="startGame()">開始遊戲</button>
+        
+        <div class="leaderboard">
+            <h2>🏆 歷史高分</h2>
+            <ul id="start-leaderboard" class="leaderboard-list">
+                <!-- 由 JS 動態生成 -->
+            </ul>
+        </div>
+    </div>
+
+    <!-- 結束畫面 -->
+    <div id="game-over-screen" class="overlay hidden">
+        <h1>遊戲結束</h1>
+        <div class="stat-box" style="margin-bottom: 10px;">本次得分: <span id="final-score">0</span></div>
+        <button class="btn" onclick="startGame()">再次挑戰</button>
+
+        <div class="leaderboard">
+            <h2>🏆 排行榜更新</h2>
+            <ul id="end-leaderboard" class="leaderboard-list">
+                <!-- 由 JS 動態生成 -->
+            </ul>
+        </div>
+        <div style="margin-top: 20px; font-size: 14px; opacity: 0.6;">製作人：陳亮妍</div>
+    </div>
+</div>
+
+<script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const scoreEl = document.getElementById('score');
+    const healthEl = document.getElementById('health');
+    const finalScoreEl = document.getElementById('final-score');
+    const startScreen = document.getElementById('start-screen');
+    const gameOverScreen = document.getElementById('game-over-screen');
+    const startLeaderboardEl = document.getElementById('start-leaderboard');
+    const endLeaderboardEl = document.getElementById('end-leaderboard');
+
+    let animationId;
+    let score = 0;
+    let health = 3;
+    let gameActive = false;
+
+    let player;
+    let bullets = [];
+    let enemies = [];
+    let particles = [];
+    let stars = [];
+
+    // --- 排行榜邏輯 ---
+    const STORAGE_KEY = 'space_shooter_scores_v2';
+
+    function getScores() {
+        const data = localStorage.getItem(STORAGE_KEY);
+        return data ? JSON.parse(data) : [0, 0, 0, 0, 0];
+    }
+
+    function saveScore(newScore) {
+        let scores = getScores();
+        scores.push(newScore);
+        scores.sort((a, b) => b - a);
+        scores = scores.slice(0, 5); 
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(scores));
+        return scores;
+    }
+
+    function updateLeaderboardUI(elementId, currentScore = -1) {
+        const scores = getScores();
+        const listEl = document.getElementById(elementId);
+        listEl.innerHTML = '';
+        
+        scores.forEach((s, index) => {
+            const item = document.createElement('li');
+            item.className = 'leaderboard-item';
+            if (s === currentScore && currentScore !== 0) item.classList.add('highlight');
+            
+            item.innerHTML = `
+                <span class="rank">#${index + 1}</span>
+                <span class="l-score">${s.toLocaleString()}</span>
+            `;
+            listEl.appendChild(item);
+        });
+    }
+
+    function resize() {
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+    }
+    window.addEventListener('resize', resize);
+    resize();
+
+    class Player {
+        constructor() {
+            this.x = canvas.width / 2;
+            this.y = canvas.height - 100;
+            this.radius = 20;
+            this.color = '#00d2ff';
+            this.targetX = this.x;
+            this.targetY = this.y;
+        }
+
+        draw() {
+            ctx.shadowBlur = 15;
+            ctx.shadowColor = this.color;
+            ctx.beginPath();
+            ctx.moveTo(this.x, this.y - 25);
+            ctx.lineTo(this.x - 20, this.y + 15);
+            ctx.lineTo(this.x + 20, this.y + 15);
+            ctx.closePath();
+            ctx.fillStyle = this.color;
+            ctx.fill();
+            ctx.shadowBlur = 0;
+        }
+
+        update() {
+            this.x += (this.targetX - this.x) * 0.15;
+            this.y += (this.targetY - this.y) * 0.15;
+            this.draw();
+        }
+    }
+
+    class Bullet {
+        constructor(x, y) {
+            this.x = x;
+            this.y = y;
+            this.speed = 12;
+            this.radius = 3;
+        }
+
+        draw() {
+            ctx.beginPath();
+            ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+            ctx.fillStyle = '#fff';
+            ctx.fill();
+        }
+
+        update() {
+            this.y -= this.speed;
+            this.draw();
+        }
+    }
+
+    class Enemy {
+        constructor() {
+            this.radius = Math.random() * 15 + 15;
+            this.x = Math.random() * (canvas.width - this.radius * 2) + this.radius;
+            this.y = -this.radius;
+            this.speed = Math.random() * 2 + 2 + (score / 2000);
+            this.color = `hsl(${Math.random() * 360}, 70%, 60%)`;
+        }
+
+        draw() {
+            ctx.beginPath();
+            ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+            ctx.fillStyle = this.color;
+            ctx.fill();
+        }
+
+        update() {
+            this.y += this.speed;
+            this.draw();
+        }
+    }
+
+    class Particle {
+        constructor(x, y, color) {
+            this.x = x;
+            this.y = y;
+            this.color = color;
+            this.radius = Math.random() * 2;
+            this.velocity = { x: (Math.random()-0.5)*6, y: (Math.random()-0.5)*6 };
+            this.alpha = 1;
+        }
+        draw() {
+            ctx.save();
+            ctx.globalAlpha = this.alpha;
+            ctx.beginPath(); ctx.arc(this.x, this.y, this.radius, 0, Math.PI*2);
+            ctx.fillStyle = this.color; ctx.fill();
+            ctx.restore();
+        }
+        update() { this.x += this.velocity.x; this.y += this.velocity.y; this.alpha -= 0.02; this.draw(); }
+    }
+
+    function initStars() {
+        stars = [];
+        for (let i = 0; i < 80; i++) {
+            stars.push({ x: Math.random()*canvas.width, y: Math.random()*canvas.height, size: Math.random()*2, speed: Math.random()*2+1 });
+        }
+    }
+
+    function drawStars() {
+        ctx.fillStyle = 'white';
+        stars.forEach(star => {
+            ctx.beginPath(); ctx.arc(star.x, star.y, star.size, 0, Math.PI*2); ctx.fill();
+            star.y += star.speed;
+            if (star.y > canvas.height) star.y = 0;
+        });
+    }
+
+    window.addEventListener('mousemove', (e) => { if (gameActive) { player.targetX = e.clientX; player.targetY = e.clientY; } });
+    window.addEventListener('touchmove', (e) => {
+        if (gameActive) { player.targetX = e.touches[0].clientX; player.targetY = e.touches[0].clientY; }
+        e.preventDefault();
+    }, {passive: false});
+
+    let lastShotTime = 0;
+    function autoShoot(ts) {
+        if (ts - lastShotTime > 150) { bullets.push(new Bullet(player.x, player.y - 20)); lastShotTime = ts; }
+    }
+
+    function spawnEnemy() {
+        if (Math.random() < 0.03 + (score / 100000)) enemies.push(new Enemy());
+    }
+
+    function checkCollisions() {
+        bullets.forEach((b, bi) => {
+            enemies.forEach((e, ei) => {
+                if (Math.hypot(b.x - e.x, b.y - e.y) < b.radius + e.radius) {
+                    for(let k=0; k<8; k++) particles.push(new Particle(e.x, e.y, e.color));
+                    enemies.splice(ei, 1); bullets.splice(bi, 1);
+                    score += 100; scoreEl.innerText = score;
+                }
+            });
+        });
+
+        enemies.forEach((e, ei) => {
+            if (Math.hypot(player.x - e.x, player.y - e.y) < player.radius + e.radius) {
+                health--; healthEl.innerText = health;
+                enemies.splice(ei, 1);
+                if (health <= 0) endGame();
+            }
+        });
+    }
+
+    function animate(ts) {
+        if (!gameActive) return;
+        animationId = requestAnimationFrame(animate);
+        ctx.fillStyle = 'rgba(15, 12, 41, 0.4)';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        drawStars();
+        player.update();
+        autoShoot(ts);
+        spawnEnemy();
+        bullets.forEach((b, i) => { b.update(); if (b.y < 0) bullets.splice(i, 1); });
+        enemies.forEach((e, i) => { e.update(); if (e.y > canvas.height) enemies.splice(i, 1); });
+        particles.forEach((p, i) => { if (p.alpha <= 0) particles.splice(i, 1); else p.update(); });
+        checkCollisions();
+    }
+
+    function startGame() {
+        score = 0; health = 3; bullets = []; enemies = []; particles = [];
+        scoreEl.innerText = score; healthEl.innerText = health;
+        player = new Player();
+        initStars();
+        startScreen.classList.add('hidden');
+        gameOverScreen.classList.add('hidden');
+        gameActive = true;
+        animate(0);
+    }
+
+    function endGame() {
+        gameActive = false;
+        cancelAnimationFrame(animationId);
+        finalScoreEl.innerText = score;
+        saveScore(score);
+        updateLeaderboardUI('end-leaderboard', score);
+        gameOverScreen.classList.remove('hidden');
+    }
+
+    updateLeaderboardUI('start-leaderboard');
+    initStars();
+    ctx.fillStyle = '#0f0c29'; ctx.fillRect(0,0,canvas.width,canvas.height); drawStars();
+</script>
+</body>
+</html>

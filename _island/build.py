@@ -21,6 +21,7 @@ os.makedirs(f'{OUT}/games', exist_ok=True)
 CLASSES = [
     {'key': 'pao2', 'name': '跑二', 'course': '國二跑班資訊科技', 'games': '遊戲程式',          'covers': '遊戲封面',          'color': '#3b3550'},
     {'key': 'pao6', 'name': '跑六', 'course': '國一跑班資訊科技', 'games': '跑六/跑六遊戲程式', 'covers': '跑六/跑六遊戲封面', 'color': '#ef6f53'},
+    {'key': 'sm3',  'name': '三美', 'course': '國三資訊科技',     'games': '三美/hw_9254',      'covers': '三美/hw_9253',      'color': '#2a9d8f'},
 ]
 
 # ---- 手動修正（可自行增補）----
@@ -29,7 +30,24 @@ COVER_ORDER = {'114170': [2, 1]}
 # 遊戲顯示名稱（Gemini 連結作品，或網頁標題不適合直接顯示的）
 TITLE_OVERRIDES = {'114218': '達達特攻', '114244': '姜精改史：姜精戰黃帝',
                    '114289': '無名射擊遊戲', '114318': '奇特遊戲：霓虹奇幻騎士',
-                   '115159': '記憶翻牌'}
+                   '115159': '記憶翻牌',
+                   '113050': '無盡跑酷', '113074': 'Block Buster 打磚塊', '113088': '銀河霸主：六僚機煉獄版'}
+
+def md_page(src, dst, title):
+    # 交的是 AI 提示詞（.md）而不是遊戲檔：轉成一頁可閱讀的「遊戲企劃書」
+    import markdown
+    body = markdown.markdown(read(src), extensions=['extra', 'sane_lists'])
+    html = ('<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8">'
+            '<meta name="viewport" content="width=device-width,initial-scale=1">'
+            f'<title>{title}（遊戲企劃書）</title><style>'
+            'body{margin:0;background:#fbf6ec;color:#3b3550;font:16px/1.75 "Noto Sans TC",system-ui,sans-serif}'
+            'main{max-width:820px;margin:0 auto;padding:32px 22px 60px}'
+            '.tag{display:inline-block;background:#2a9d8f;color:#fff;border-radius:99px;padding:3px 12px;font-size:13px}'
+            'h1,h2,h3{line-height:1.35}h1{font-size:26px}h2{font-size:21px;border-bottom:2px solid #eadfc8;padding-bottom:4px;margin-top:2em}'
+            'code{background:#efe6d3;border-radius:4px;padding:1px 5px}pre{background:#efe6d3;padding:12px;border-radius:8px;overflow:auto}'
+            'hr{border:0;border-top:1px dashed #d8ccb2;margin:2em 0}'
+            f'</style></head><body><main><span class="tag">AI 遊戲企劃書（提示詞）</span>{body}</main></body></html>')
+    open(dst, 'w', encoding='utf-8').write(html)
 
 def read(p):
     return open(p, encoding='utf-8', errors='ignore').read()
@@ -100,6 +118,12 @@ for cl in CLASSES:
                 src = os.path.join(GAME_DIR, folder, a)
                 if not os.path.exists(src): continue
                 low = a.lower()
+                if low.endswith('.md'):
+                    dst = f'{OUT}/games/{num}_{i+1}.html'
+                    t = TITLE_OVERRIDES.get(num, os.path.splitext(os.path.basename(a))[0])
+                    md_page(src, dst, t)
+                    games.append({'title': t, 'sub': 'AI 遊戲企劃書（提示詞）', 'href': dst})
+                    continue
                 if not (low.endswith('.html') or low.endswith('.htm')):
                     if '.' in os.path.basename(a)[-6:]:
                         continue  # 非網頁附件

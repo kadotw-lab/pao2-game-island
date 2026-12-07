@@ -1,0 +1,2160 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>放學後的時光</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=Noto+Serif+TC:wght@600;900&display=swap" rel="stylesheet">
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+            font-family: 'Noto Sans TC', sans-serif;
+        }
+
+        body, html {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #1a101f;
+            color: #fff;
+        }
+
+        #game-canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            position: fixed;
+            top: 0;
+            left: 0;
+            z-index: 1;
+            cursor: grab;
+        }
+
+        #game-canvas:active {
+            cursor: grabbing;
+        }
+
+        /* 毛玻璃共用樣式 */
+        .glass-panel {
+            background: rgba(32, 20, 38, 0.72);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 195, 160, 0.35);
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.38);
+            border-radius: 16px;
+        }
+
+        /* HUD 介面層 */
+        #hud-layer {
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            z-index: 10;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            padding: 16px;
+        }
+
+        .hud-top {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            gap: 12px;
+            flex-wrap: wrap;
+        }
+
+        .location-card {
+            padding: 12px 18px;
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            pointer-events: auto;
+        }
+
+        .location-title {
+            font-size: 1.05rem;
+            font-weight: 700;
+            color: #FFD1A9;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .memory-progress {
+            font-size: 0.85rem;
+            color: #F3E5F5;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .progress-bar-bg {
+            width: 110px;
+            height: 6px;
+            background: rgba(255,255,255,0.2);
+            border-radius: 3px;
+            overflow: hidden;
+        }
+
+        .progress-bar-fill {
+            height: 100%;
+            width: 0%;
+            background: linear-gradient(90deg, #FF9A76, #FF6363);
+            transition: width 0.4s ease;
+        }
+
+        .hud-buttons {
+            display: flex;
+            gap: 8px;
+            pointer-events: auto;
+            flex-wrap: wrap;
+        }
+
+        .hud-btn {
+            background: rgba(45, 28, 52, 0.82);
+            color: #FFE0C8;
+            border: 1px solid rgba(255, 195, 160, 0.45);
+            padding: 10px 14px;
+            border-radius: 12px;
+            font-size: 0.9rem;
+            font-weight: 700;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            backdrop-filter: blur(8px);
+            transition: all 0.2s;
+        }
+
+        .hud-btn:hover {
+            background: rgba(255, 140, 105, 0.38);
+            transform: translateY(-2px);
+        }
+
+        .hud-btn:active {
+            transform: translateY(0);
+        }
+
+        /* 中央準星與互動提示 */
+        #crosshair-container {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 10px;
+            pointer-events: none;
+            z-index: 12;
+        }
+
+        #crosshair-dot {
+            width: 8px;
+            height: 8px;
+            background: rgba(255, 255, 255, 0.8);
+            border-radius: 50%;
+            box-shadow: 0 0 8px rgba(255, 180, 130, 0.95);
+            transition: all 0.2s;
+        }
+
+        #crosshair-dot.active {
+            width: 18px;
+            height: 18px;
+            background: transparent;
+            border: 2.5px solid #FFB380;
+            transform: scale(1.2);
+        }
+
+        #interact-prompt {
+            background: rgba(25, 15, 30, 0.88);
+            border: 1px solid #FFB380;
+            color: #FFE8D6;
+            padding: 6px 14px;
+            border-radius: 20px;
+            font-size: 0.9rem;
+            font-weight: 700;
+            white-space: nowrap;
+            opacity: 0;
+            transform: translateY(6px);
+            transition: all 0.2s;
+            pointer-events: auto;
+            cursor: pointer;
+        }
+
+        #interact-prompt.visible {
+            opacity: 1;
+            transform: translateY(0);
+        }
+
+        /* 操作提示小字 */
+        .controls-hint {
+            align-self: flex-start;
+            font-size: 0.8rem;
+            color: rgba(255, 235, 215, 0.88);
+            background: rgba(25, 15, 30, 0.62);
+            padding: 7px 14px;
+            border-radius: 10px;
+        }
+
+        @media (max-width: 768px) {
+            .controls-hint { display: none; }
+        }
+
+        /* 觸控虛擬搖桿與按鈕 (RWD) */
+        #touch-controls {
+            display: none;
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            z-index: 15;
+        }
+
+        @media (pointer: coarse), (max-width: 820px) {
+            #touch-controls { display: block; }
+        }
+
+        #joystick-zone {
+            position: absolute;
+            bottom: 24px;
+            left: 24px;
+            width: 120px;
+            height: 120px;
+            background: rgba(255, 255, 255, 0.14);
+            border: 2px solid rgba(255, 200, 160, 0.4);
+            border-radius: 50%;
+            pointer-events: auto;
+            touch-action: none;
+        }
+
+        #joystick-knob {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            width: 48px;
+            height: 48px;
+            background: rgba(255, 180, 130, 0.82);
+            border-radius: 50%;
+            transform: translate(-50%, -50%);
+            box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+        }
+
+        .touch-action-btns {
+            position: absolute;
+            bottom: 28px;
+            right: 24px;
+            display: flex;
+            gap: 12px;
+            pointer-events: auto;
+        }
+
+        .touch-btn {
+            width: 60px;
+            height: 60px;
+            border-radius: 50%;
+            background: rgba(45, 28, 52, 0.8);
+            border: 2px solid rgba(255, 195, 160, 0.55);
+            color: #FFE0C8;
+            font-weight: 900;
+            font-size: 0.9rem;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+        }
+
+        /* 底部日系小說對話框 */
+        #dialogue-box {
+            position: fixed;
+            bottom: 28px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 92%;
+            max-width: 720px;
+            padding: 20px 24px;
+            z-index: 30;
+            display: none;
+            flex-direction: column;
+            gap: 10px;
+            border: 1.5px solid rgba(255, 190, 140, 0.65);
+        }
+
+        #dialogue-box.active {
+            display: flex;
+            animation: slideUp 0.25s ease-out;
+        }
+
+        .dialogue-speaker {
+            font-size: 1rem;
+            font-weight: 900;
+            color: #FFB380;
+            letter-spacing: 1px;
+        }
+
+        .dialogue-text {
+            font-size: 1rem;
+            line-height: 1.65;
+            color: #FFF5EB;
+            min-height: 48px;
+        }
+
+        .dialogue-footer {
+            display: flex;
+            justify-content: flex-end;
+        }
+
+        /* 彈窗遮罩 (標題、地圖傳送、回憶錄、鋼琴彈奏) */
+        .overlay-screen {
+            position: fixed;
+            inset: 0;
+            background: rgba(20, 12, 26, 0.72);
+            backdrop-filter: blur(8px);
+            z-index: 40;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+
+        .overlay-screen.hidden {
+            display: none;
+        }
+
+        #title-screen {
+            background: linear-gradient(180deg, rgba(25, 14, 34, 0.35) 0%, rgba(25, 14, 34, 0.78) 100%);
+            backdrop-filter: blur(2px);
+            flex-direction: column;
+            text-align: center;
+        }
+
+        .game-title {
+            font-family: 'Noto Serif TC', serif;
+            font-size: clamp(2rem, 5vw, 3.6rem);
+            font-weight: 900;
+            color: #FFF2E6;
+            text-shadow: 0 4px 24px rgba(255, 120, 70, 0.75);
+            letter-spacing: 3px;
+            margin-bottom: 10px;
+        }
+
+        .game-subtitle {
+            font-size: clamp(0.95rem, 2vw, 1.2rem);
+            color: #FFD1B3;
+            margin-bottom: 32px;
+            letter-spacing: 1.5px;
+        }
+
+        .start-btn {
+            background: linear-gradient(135deg, #FF9966, #FF5E62);
+            color: white;
+            border: none;
+            padding: 16px 42px;
+            font-size: 1.2rem;
+            font-weight: 900;
+            border-radius: 30px;
+            cursor: pointer;
+            box-shadow: 0 8px 25px rgba(255, 94, 98, 0.5);
+            transition: transform 0.2s, box-shadow 0.2s;
+            letter-spacing: 2px;
+        }
+
+        .start-btn:hover {
+            transform: translateY(-3px) scale(1.03);
+            box-shadow: 0 12px 30px rgba(255, 94, 98, 0.7);
+        }
+
+        /* 彈窗卡片 */
+        .modal-card {
+            width: 100%;
+            max-width: 600px;
+            max-height: 85vh;
+            overflow-y: auto;
+            padding: 24px;
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+        }
+
+        .modal-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid rgba(255, 195, 160, 0.25);
+            padding-bottom: 12px;
+        }
+
+        .modal-header h2 {
+            font-size: 1.35rem;
+            color: #FFD1A9;
+        }
+
+        .close-btn {
+            background: rgba(255, 255, 255, 0.15);
+            border: none;
+            color: #fff;
+            width: 34px;
+            height: 34px;
+            border-radius: 50%;
+            font-size: 1.1rem;
+            cursor: pointer;
+        }
+
+        /* 快速傳送網格 */
+        .teleport-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+            gap: 12px;
+        }
+
+        .teleport-item {
+            background: rgba(255, 255, 255, 0.08);
+            border: 1px solid rgba(255, 195, 160, 0.3);
+            border-radius: 14px;
+            padding: 14px;
+            text-align: left;
+            color: #FFF5EB;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .teleport-item:hover {
+            background: rgba(255, 153, 102, 0.25);
+            border-color: #FFB380;
+            transform: translateY(-2px);
+        }
+
+        .teleport-item h4 {
+            font-size: 1rem;
+            color: #FFB380;
+            margin-bottom: 4px;
+        }
+
+        .teleport-item p {
+            font-size: 0.8rem;
+            color: #D7CCC8;
+        }
+
+        /* 回憶錄列表 */
+        .memory-list {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .memory-entry {
+            background: rgba(255, 255, 255, 0.06);
+            border-left: 4px solid #666;
+            padding: 12px 14px;
+            border-radius: 8px;
+        }
+
+        .memory-entry.unlocked {
+            background: rgba(255, 179, 128, 0.14);
+            border-left-color: #FF9966;
+        }
+
+        .memory-entry h4 {
+            font-size: 0.95rem;
+            color: #FFD1A9;
+            margin-bottom: 4px;
+        }
+
+        .memory-entry p {
+            font-size: 0.85rem;
+            color: #E0D6E5;
+            line-height: 1.4;
+        }
+
+        /* 鋼琴互動彈奏介面 */
+        .piano-keys {
+            display: flex;
+            justify-content: center;
+            gap: 6px;
+            padding: 16px 0;
+        }
+
+        .piano-key {
+            width: 48px;
+            height: 150px;
+            background: linear-gradient(180deg, #FFFFFF 0%, #F0ECE6 100%);
+            color: #333;
+            border: 2px solid #8D7B68;
+            border-radius: 0 0 10px 10px;
+            display: flex;
+            flex-direction: column;
+            justify-content: flex-end;
+            align-items: center;
+            padding-bottom: 12px;
+            font-weight: 900;
+            cursor: pointer;
+            box-shadow: 0 6px 0 #8D7B68;
+            transition: transform 0.06s, background 0.1s;
+        }
+
+        .piano-key:active, .piano-key.pressed {
+            transform: translateY(5px);
+            box-shadow: 0 1px 0 #8D7B68;
+            background: #FFE0C8;
+        }
+
+        .piano-key span.note-name {
+            font-size: 0.8rem;
+            color: #8D7B68;
+            margin-top: 4px;
+        }
+
+        /* 全收集達成橫幅 */
+        #celebration-banner {
+            position: fixed;
+            top: 85px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: linear-gradient(135deg, rgba(255, 140, 90, 0.92), rgba(220, 70, 110, 0.92));
+            padding: 12px 24px;
+            border-radius: 24px;
+            font-weight: 900;
+            font-size: 1rem;
+            box-shadow: 0 8px 25px rgba(255, 94, 98, 0.5);
+            z-index: 25;
+            display: none;
+            animation: slideDown 0.4s ease-out;
+        }
+
+        @keyframes slideUp {
+            from { opacity: 0; transform: translate(-50%, 16px); }
+            to { opacity: 1; transform: translate(-50%, 0); }
+        }
+
+        @keyframes slideDown {
+            from { opacity: 0; transform: translate(-50%, -16px); }
+            to { opacity: 1; transform: translate(-50%, 0); }
+        }
+    </style>
+</head>
+<body>
+
+<canvas id="game-canvas"></canvas>
+
+<!-- HUD 介面 -->
+<div id="hud-layer">
+    <div class="hud-top">
+        <div class="glass-panel location-card">
+            <div class="location-title" id="current-zone-label">🏫 教學樓 1F · 三年二班教室</div>
+            <div class="memory-progress">
+                <span>✨ 放學後回憶碎片：<strong id="memory-count">0 / 10</strong></span>
+                <div class="progress-bar-bg">
+                    <div class="progress-bar-fill" id="memory-bar"></div>
+                </div>
+            </div>
+        </div>
+
+        <div class="hud-buttons">
+            <button class="hud-btn" id="btn-open-map">🗺️ 校園傳送</button>
+            <button class="hud-btn" id="btn-open-memories">🎒 回憶錄</button>
+            <button class="hud-btn" id="btn-toggle-audio">🔊 音效開</button>
+        </div>
+    </div>
+
+    <div class="controls-hint">
+        🖱️ 按住滑鼠拖曳或點擊畫面轉動視角 ｜ ⌨️ WASD / 方向鍵移動 ｜ Space 跳躍 ｜ E 互動
+    </div>
+</div>
+
+<!-- 全收集慶祝橫幅 -->
+<div id="celebration-banner">🎆 已收集全部 10 個放學後回憶！抬頭看看黃昏夜空中的煙火吧！</div>
+
+<!-- 準星與互動提示 -->
+<div id="crosshair-container">
+    <div id="crosshair-dot"></div>
+    <div id="interact-prompt">🔍 按 [E] 或點擊互動</div>
+</div>
+
+<!-- 手機/平板觸控介面 -->
+<div id="touch-controls">
+    <div id="joystick-zone">
+        <div id="joystick-knob"></div>
+    </div>
+    <div class="touch-action-btns">
+        <button class="touch-btn" id="touch-jump-btn">跳躍</button>
+        <button class="touch-btn" id="touch-interact-btn" style="background: rgba(255, 130, 85, 0.85);">互動</button>
+    </div>
+</div>
+
+<!-- 底部對話框 -->
+<div class="glass-panel" id="dialogue-box">
+    <div class="dialogue-speaker" id="dialogue-speaker">黑板上的塗鴉</div>
+    <div class="dialogue-text" id="dialogue-content"></div>
+    <div class="dialogue-footer">
+        <button class="hud-btn" id="dialogue-close-btn">關閉 [E / Space]</button>
+    </div>
+</div>
+
+<!-- 1. 標題畫面 -->
+<div class="overlay-screen" id="title-screen">
+    <h1 class="game-title">放學後的時光</h1>
+    <p class="game-subtitle">— 私立櫻丘學園 3D 校園漫遊錄 · 聽見風吹過櫻花與琴鍵的聲音 —</p>
+    <button class="start-btn" id="btn-start-game">推開教室的門</button>
+</div>
+
+<!-- 2. 校園快速傳送選單 -->
+<div class="overlay-screen hidden" id="map-modal">
+    <div class="glass-panel modal-card">
+        <div class="modal-header">
+            <h2>🗺️ 校園導覽與快速傳送</h2>
+            <button class="close-btn" id="close-map-btn">✕</button>
+        </div>
+        <p style="font-size: 0.88rem; color: #E0D6E5;">點擊任一校園區域即可瞬間移動前往探索：</p>
+        <div class="teleport-grid" id="teleport-list"></div>
+    </div>
+</div>
+
+<!-- 3. 回憶錄收集冊 -->
+<div class="overlay-screen hidden" id="memories-modal">
+    <div class="glass-panel modal-card">
+        <div class="modal-header">
+            <h2>🎒 放學後的回憶錄 (<span id="modal-mem-count">0</span>/10)</h2>
+            <button class="close-btn" id="close-memories-btn">✕</button>
+        </div>
+        <div class="memory-list" id="memory-list-container"></div>
+    </div>
+</div>
+
+<!-- 4. 音樂教室三角鋼琴彈奏介面 -->
+<div class="overlay-screen hidden" id="piano-modal">
+    <div class="glass-panel modal-card" style="text-align: center;">
+        <div class="modal-header">
+            <h2>🎹 音樂教室 · 三角鋼琴</h2>
+            <button class="close-btn" id="close-piano-btn">✕</button>
+        </div>
+        <p style="font-size: 0.9rem; color: #FFD1A9;">使用鍵盤 <strong>A S D F G H J</strong> 或直接點擊琴鍵彈奏，也可以聆聽自動演奏！</p>
+        <div class="piano-keys" id="piano-keys-container">
+            <div class="piano-key" data-note="C4" data-key="a">A<span class="note-name">Do</span></div>
+            <div class="piano-key" data-note="D4" data-key="s">S<span class="note-name">Re</span></div>
+            <div class="piano-key" data-note="E4" data-key="d">D<span class="note-name">Mi</span></div>
+            <div class="piano-key" data-note="F4" data-key="f">F<span class="note-name">Fa</span></div>
+            <div class="piano-key" data-note="G4" data-key="g">G<span class="note-name">Sol</span></div>
+            <div class="piano-key" data-note="A4" data-key="h">H<span class="note-name">La</span></div>
+            <div class="piano-key" data-note="B4" data-key="j">J<span class="note-name">Si</span></div>
+        </div>
+        <div style="display: flex; gap: 10px; justify-content: center; flex-wrap: wrap;">
+            <button class="hud-btn" id="btn-auto-twinkle">🎵 自動演奏《小星星》</button>
+            <button class="hud-btn" id="btn-auto-canon">🎶 自動演奏《卡農變奏》</button>
+        </div>
+    </div>
+</div>
+
+<script>
+/**
+ * ============================================================================
+ * 1. Web Audio API 音效與鋼琴合成引擎 (無外部音檔依賴)
+ * ============================================================================
+ */
+class CampusAudioEngine {
+    constructor() {
+        this.ctx = null;
+        this.muted = false;
+        this.ambienceGain = null;
+        this.isAmbienceStarted = false;
+    }
+
+    init() {
+        try {
+            if (!this.ctx) {
+                const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                if (AudioCtx) this.ctx = new AudioCtx();
+            }
+            if (this.ctx && this.ctx.state === 'suspended') {
+                this.ctx.resume();
+            }
+            if (this.ctx && !this.isAmbienceStarted) {
+                this.startAmbience();
+                this.isAmbienceStarted = true;
+            }
+        } catch (e) {
+            console.warn('Audio init skipped:', e);
+        }
+    }
+
+    toggleMute() {
+        this.muted = !this.muted;
+        if (this.ambienceGain && this.ctx) {
+            this.ambienceGain.gain.setTargetAtTime(this.muted ? 0 : 0.035, this.ctx.currentTime, 0.2);
+        }
+        return this.muted;
+    }
+
+    startAmbience() {
+        if (!this.ctx) return;
+        const bufferSize = this.ctx.sampleRate * 3;
+        const noiseBuffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+        const output = noiseBuffer.getChannelData(0);
+        let lastOut = 0.0;
+        for (let i = 0; i < bufferSize; i++) {
+            const white = Math.random() * 2 - 1;
+            output[i] = (lastOut + (0.02 * white)) / 1.02;
+            lastOut = output[i];
+            output[i] *= 1.8;
+        }
+
+        const whiteNoise = this.ctx.createBufferSource();
+        whiteNoise.buffer = noiseBuffer;
+        whiteNoise.loop = true;
+
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.value = 320;
+
+        this.ambienceGain = this.ctx.createGain();
+        this.ambienceGain.gain.value = this.muted ? 0 : 0.035;
+
+        whiteNoise.connect(filter);
+        filter.connect(this.ambienceGain);
+        this.ambienceGain.connect(this.ctx.destination);
+        whiteNoise.start(0);
+    }
+
+    playPianoNote(noteName) {
+        if (this.muted || !this.ctx) return;
+        const freqs = {
+            'C4': 261.63, 'D4': 293.66, 'E4': 329.63,
+            'F4': 349.23, 'G4': 392.00, 'A4': 440.00, 'B4': 493.88,
+            'C5': 523.25
+        };
+        const freq = freqs[noteName] || 440;
+        const now = this.ctx.currentTime;
+
+        const masterGain = this.ctx.createGain();
+        masterGain.gain.setValueAtTime(0.001, now);
+        masterGain.gain.linearRampToValueAtTime(0.28, now + 0.02);
+        masterGain.gain.exponentialRampToValueAtTime(0.0008, now + 1.8);
+        masterGain.connect(this.ctx.destination);
+
+        [1, 2, 3].forEach((harmonic, idx) => {
+            const osc = this.ctx.createOscillator();
+            const hGain = this.ctx.createGain();
+            osc.type = idx === 0 ? 'triangle' : 'sine';
+            osc.frequency.setValueAtTime(freq * harmonic, now);
+            hGain.gain.value = idx === 0 ? 0.7 : (idx === 1 ? 0.25 : 0.08);
+            osc.connect(hGain);
+            hGain.connect(masterGain);
+            osc.start(now);
+            osc.stop(now + 1.85);
+        });
+    }
+
+    playFootstep(isIndoor) {
+        if (this.muted || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(isIndoor ? 140 : 95, now);
+        osc.frequency.exponentialRampToValueAtTime(40, now + 0.07);
+
+        gain.gain.setValueAtTime(0.05, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.09);
+    }
+
+    playMemoryChime() {
+        if (this.muted || !this.ctx) return;
+        const notes = [523.25, 659.25, 783.99, 1046.50];
+        notes.forEach((f, i) => {
+            const now = this.ctx.currentTime + i * 0.11;
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(f, now);
+            gain.gain.setValueAtTime(0.001, now);
+            gain.gain.linearRampToValueAtTime(0.16, now + 0.02);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.9);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now);
+            osc.stop(now + 0.95);
+        });
+    }
+
+    playMeow() {
+        if (this.muted || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(520, now);
+        osc.frequency.exponentialRampToValueAtTime(860, now + 0.14);
+        osc.frequency.exponentialRampToValueAtTime(580, now + 0.42);
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.linearRampToValueAtTime(0.15, now + 0.08);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.46);
+    }
+
+    playVendingMachine() {
+        if (this.muted || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'square';
+        osc.frequency.setValueAtTime(180, now);
+        osc.frequency.setValueAtTime(120, now + 0.12);
+        gain.gain.setValueAtTime(0.08, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.26);
+    }
+}
+
+/**
+ * ============================================================================
+ * 2. 程序化貼圖生成器 (CanvasTexture)
+ * ============================================================================
+ */
+function createTextTexture(options) {
+    const canvas = document.createElement('canvas');
+    canvas.width = options.width || 512;
+    canvas.height = options.height || 256;
+    const ctx = canvas.getContext('2d');
+
+    ctx.fillStyle = options.bg || '#1e4632';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    if (options.border) {
+        ctx.strokeStyle = options.border;
+        ctx.lineWidth = 14;
+        ctx.strokeRect(7, 7, canvas.width - 14, canvas.height - 14);
+    }
+
+    ctx.fillStyle = options.color || '#ffffff';
+    ctx.textAlign = options.align || 'center';
+    ctx.textBaseline = 'middle';
+
+    const lines = options.lines || [];
+    lines.forEach((line, idx) => {
+        ctx.font = line.font || 'bold 28px "Noto Sans TC", sans-serif';
+        ctx.fillStyle = line.color || options.color || '#ffffff';
+        ctx.fillText(line.text, line.x || canvas.width / 2, line.y || (60 + idx * 44));
+    });
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.needsUpdate = true;
+    return tex;
+}
+
+/**
+ * ============================================================================
+ * 3. 遊戲資料定義 (九大完整校園區域 & 10 個回憶碎片)
+ * ============================================================================
+ */
+const CAMPUS_ZONES = [
+    { id: 'gate',      name: '⛩️ 櫻丘學園 · 正門校門口',   pos: new THREE.Vector3(0, 1.7, 36),     lookAt: new THREE.Vector3(0, 2.5, 10),    desc: '刻著校名的石柱大門與夕陽下的林蔭大道' },
+    { id: 'classroom', name: '🏫 教學樓 1F · 三年二班',   pos: new THREE.Vector3(-18, 1.7, -14),  lookAt: new THREE.Vector3(-18, 1.7, -22), desc: '充滿粉筆灰與夕陽餘暉的教室與走廊鞋櫃' },
+    { id: 'library',   name: '📚 教學樓 2F · 靜謐圖書室', pos: new THREE.Vector3(-1, 6.4, -14),   lookAt: new THREE.Vector3(-1, 6.2, -22),  desc: '排滿木質書櫃與金色斜陽的閱讀空間' },
+    { id: 'music',     name: '🎹 教學樓 2F · 音樂教室',   pos: new THREE.Vector3(-18, 6.4, -13),  lookAt: new THREE.Vector3(-18, 6.0, -21), desc: '擺放黑色三角鋼琴的琴房' },
+    { id: 'sakura',    name: '🌸 中庭櫻花大道',         pos: new THREE.Vector3(0, 1.7, 8),      lookAt: new THREE.Vector3(0, 2.5, -5),    desc: '花瓣隨風飄落的紅磚散步道與販賣機' },
+    { id: 'pool',      name: '🏊 戶外露天游泳池',       pos: new THREE.Vector3(24, 1.7, -6),    lookAt: new THREE.Vector3(24, 1.0, -20),  desc: '閃耀著橘紅色夕陽波光的泳池與更衣室' },
+    { id: 'club',      name: '🔭 社團活動大樓',         pos: new THREE.Vector3(-22, 1.7, 14),   lookAt: new THREE.Vector3(-22, 2.0, 24),  desc: '天文社望遠鏡、美術社畫室與輕音部海報' },
+    { id: 'rooftop',   name: '🌇 教學樓頂樓天台',       pos: new THREE.Vector3(-18, 10.9, -15), lookAt: new THREE.Vector3(10, 8.0, -25),  desc: '俯瞰整座完整校園與巨型落日' },
+    { id: 'court',     name: '🏀 操場司令台與體育館',   pos: new THREE.Vector3(18, 1.7, 16),    lookAt: new THREE.Vector3(24, 2.5, 22),   desc: '紅土跑道、升旗司令台、體育館與校貓' }
+];
+
+const MEMORIES_DATA = [
+    { id: 0, title: '① 講桌上的粉筆字條', zone: '三年二班教室', pos: [-18, 1.4, -20.5], text: '「值日生別忘了關窗戶喔！明天畢業典禮預演加油！」—— 粉筆字跡在夕陽下顯得格外溫暖。' },
+    { id: 1, title: '② 窗邊課桌的紙飛機', zone: '三年二班教室', pos: [-22.5, 1.2, -16], text: '一架用計算紙折成的紙飛機，機翼上寫著：「希望十年後的我們，依然喜歡現在的自己。」' },
+    { id: 2, title: '③ 櫻花樹下的長椅書籤', zone: '中庭櫻花大道', pos: [-5.5, 1.0, -2], text: '夾在《銀河鐵道之夜》裡的壓花櫻花書籤，微風吹過時散發出淡淡清香。' },
+    { id: 3, title: '④ 販賣機旁的溫熱罐裝玉米濃湯', zone: '中庭櫻花大道', pos: [6.5, 1.1, -6], text: '自動販賣機發出溫暖的燈光，旁邊留著一張寫著「請給晚自習的你」的便利貼。' },
+    { id: 4, title: '⑤ 三角鋼琴蓋下的手寫樂譜', zone: '2F 音樂教室', pos: [-18, 5.9, -19.5], text: '《卡農》的練習樂譜，上面畫滿了鉛筆標記的節拍與一個小小的笑臉。' },
+    { id: 5, title: '⑥ 泳池跳水台盡頭的防水相機', zone: '戶外露天游泳池', pos: [24, 1.6, -13], text: '底片還剩最後一張，紀錄著夏天游泳社全體成員在藍色水花中比出勝利手勢的瞬間。' },
+    { id: 6, title: '⑦ 天文社望遠鏡旁的星象手札', zone: '社團活動大樓', pos: [-25, 1.3, 22], text: '「今晚日落後西方低空可以看到金星與初月相伴。」天文社社長工整的觀測筆記。' },
+    { id: 7, title: '⑧ 美術社畫架上的未完成夕陽', zone: '社團活動大樓', pos: [-17, 1.5, 22], text: '畫布上塗滿了層層疊疊的橘紅與紫羅蘭色顏料，正是此刻窗外這片天空的顏色。' },
+    { id: 8, title: '⑨ 頂樓圍欄邊的舊隨身聽耳機', zone: '教學樓頂樓天台', pos: [-14, 10.6, -19], text: '戴上單邊耳機，彷彿還能聽見放學後和好友並肩坐在天台吹風聊夢想的笑聲。' },
+    { id: 9, title: '⑩ 籃球場長椅上的社團毛巾', zone: '操場司令台與體育館', pos: [14, 1.0, 21], text: '印著「全力以赴」的白色運動毛巾，旁邊趴著一隻正在打哈欠的橘色校貓。' }
+];
+
+/**
+ * ============================================================================
+ * 4. 3D 校園探索遊戲主類別
+ * ============================================================================
+ */
+class CampusExplorationGame {
+    constructor() {
+        this.canvas = document.getElementById('game-canvas');
+        this.audio = new CampusAudioEngine();
+        this.state = 'TITLE'; // 'TITLE' | 'EXPLORE' | 'DIALOGUE' | 'MODAL'
+        this.collectedMemories = new Set(JSON.parse(localStorage.getItem('campus_memories_v1') || '[]'));
+
+        // Three.js 核心元件
+        this.scene = new THREE.Scene();
+        this.camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.1, 250);
+        this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true });
+        this.renderer.setSize(window.innerWidth, window.innerHeight);
+        this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        this.renderer.shadowMap.enabled = true;
+        this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        this.renderer.toneMappingExposure = 1.08;
+
+        // 玩家物理與視角狀態
+        this.player = {
+            pos: new THREE.Vector3(-18, 1.7, -14),
+            vel: new THREE.Vector3(0, 0, 0),
+            yaw: 0,
+            pitch: 0,
+            height: 1.7,
+            radius: 0.45,
+            onGround: true
+        };
+
+        // 輸入控制狀態
+        this.keys = {};
+        this.joyInput = { x: 0, y: 0 };
+        this.isPointerLocked = false;
+        this.isDraggingLook = false;
+        this.lastMouse = { x: 0, y: 0 };
+        this.stepTimer = 0;
+
+        // 場景動態物件列表
+        this.colliders = [];
+        this.interactables = [];
+        this.memoryOrbs = [];
+        this.sakuraPetals = null;
+        this.curtains = [];
+        this.poolWater = null;
+        this.basketball = null;
+        this.ballAnim = null;
+        this.fireworks = [];
+        this.currentTarget = null;
+        this.pianoAutoTimer = null;
+
+        this.clock = new THREE.Clock();
+
+        this.initLightingAndSky();
+        this.buildCampusWorld();
+        this.spawnMemoryOrbs();
+        this.initSakuraParticles();
+        this.initUI();
+        this.bindControls();
+
+        this.animate = this.animate.bind(this);
+        requestAnimationFrame(this.animate);
+    }
+
+    initLightingAndSky() {
+        const skyCanvas = document.createElement('canvas');
+        skyCanvas.width = 32;
+        skyCanvas.height = 256;
+        const sCtx = skyCanvas.getContext('2d');
+        const grad = sCtx.createLinearGradient(0, 0, 0, 256);
+        grad.addColorStop(0.0, '#1f1635');
+        grad.addColorStop(0.32, '#5c2c52');
+        grad.addColorStop(0.58, '#c85a53');
+        grad.addColorStop(0.80, '#f69d52');
+        grad.addColorStop(1.0, '#ffd89b');
+        sCtx.fillStyle = grad;
+        sCtx.fillRect(0, 0, 32, 256);
+        const skyTex = new THREE.CanvasTexture(skyCanvas);
+        this.scene.background = skyTex;
+        this.scene.fog = new THREE.FogExp2(0xd87a61, 0.0085);
+
+        const hemiLight = new THREE.HemisphereLight(0xffb88c, 0x3b2d4a, 0.85);
+        this.scene.add(hemiLight);
+
+        const sunLight = new THREE.DirectionalLight(0xff9e5e, 1.55);
+        sunLight.position.set(55, 28, -65);
+        sunLight.castShadow = true;
+        sunLight.shadow.mapSize.width = 2048;
+        sunLight.shadow.mapSize.height = 2048;
+        sunLight.shadow.camera.near = 5;
+        sunLight.shadow.camera.far = 170;
+        const d = 55;
+        sunLight.shadow.camera.left = -d;
+        sunLight.shadow.camera.right = d;
+        sunLight.shadow.camera.top = d;
+        sunLight.shadow.camera.bottom = -d;
+        sunLight.shadow.bias = -0.0005;
+        this.scene.add(sunLight);
+
+        const sunDisc = new THREE.Mesh(
+            new THREE.SphereGeometry(9, 24, 24),
+            new THREE.MeshBasicMaterial({ color: 0xffd180, fog: false })
+        );
+        sunDisc.position.set(70, 22, -95);
+        this.scene.add(sunDisc);
+    }
+
+    createBox(w, h, d, colorOrMat, x, y, z, options = {}) {
+        const geo = new THREE.BoxGeometry(w, h, d);
+        const mat = (colorOrMat instanceof THREE.Material)
+            ? colorOrMat
+            : new THREE.MeshStandardMaterial({
+                color: colorOrMat,
+                roughness: options.roughness !== undefined ? options.roughness : 0.78,
+                metalness: options.metalness !== undefined ? options.metalness : 0.08
+            });
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.position.set(x, y, z);
+        if (options.rotY) mesh.rotation.y = options.rotY;
+        mesh.castShadow = options.castShadow !== false;
+        mesh.receiveShadow = options.receiveShadow !== false;
+        this.scene.add(mesh);
+
+        if (options.collide) {
+            mesh.updateMatrixWorld();
+            const box = new THREE.Box3().setFromObject(mesh);
+            this.colliders.push(box);
+        }
+        return mesh;
+    }
+
+    registerInteractable(mesh, label, onInteract) {
+        mesh.userData.interactLabel = label;
+        mesh.userData.onInteract = onInteract;
+        this.interactables.push(mesh);
+    }
+
+    buildCampusWorld() {
+        // 1. 校園大地坪、人行道與完整圍牆
+        this.createBox(100, 0.5, 100, 0x567d46, 0, -0.25, 0, { castShadow: false });
+        this.createBox(92, 3.2, 0.8, 0xd8c3b0, 0, 1.6, -42, { collide: true });
+        this.createBox(0.8, 3.2, 86, 0xd8c3b0, -45, 1.6, 0, { collide: true });
+        this.createBox(0.8, 3.2, 86, 0xd8c3b0, 45, 1.6, 0, { collide: true });
+        // 前方左右兩側圍牆 (中央留出校門大門)
+        this.createBox(39, 3.2, 0.8, 0xd8c3b0, -25.5, 1.6, 42, { collide: true });
+        this.createBox(39, 3.2, 0.8, 0xd8c3b0, 25.5, 1.6, 42, { collide: true });
+        this.createBox(92.4, 0.25, 1.1, 0x7a4938, 0, 3.3, -42);
+        this.createBox(1.1, 0.25, 86.4, 0x7a4938, -45, 3.3, 0);
+        this.createBox(1.1, 0.25, 86.4, 0x7a4938, 45, 3.3, 0);
+
+        // 校門正門與警衛室
+        this.buildSchoolGate();
+
+        // 中央紅磚林蔭大道與交叉步道
+        this.createBox(10, 0.08, 72, 0xa85848, 0, 0.04, 6, { castShadow: false });
+        this.createBox(72, 0.08, 8, 0xa85848, 0, 0.04, 4, { castShadow: false });
+        [-14, 0, 14, 28].forEach(lz => {
+            [-5.6, 5.6].forEach(lx => {
+                this.createBox(0.18, 3.6, 0.18, 0x2c3e50, lx, 1.8, lz);
+                const lamp = new THREE.Mesh(
+                    new THREE.SphereGeometry(0.28, 12, 12),
+                    new THREE.MeshBasicMaterial({ color: 0xffeaa7 })
+                );
+                lamp.position.set(lx, 3.7, lz);
+                this.scene.add(lamp);
+            });
+        });
+
+        // 主教學大樓 (1F 三年二班 & 保健室 / 2F 音樂教室 & 圖書室 / 3F 頂樓天台)
+        this.buildMainSchoolBuilding();
+
+        // 中庭櫻花大道與自動販賣機
+        this.buildSakuraCourtyard();
+
+        // 戶外露天游泳池與更衣室
+        this.buildSwimmingPool();
+
+        // 社團活動大樓 (天文社 & 美術社)
+        this.buildClubBuilding();
+
+        // 戶外操場、司令台、第一體育館與校貓
+        this.buildSportsField();
+    }
+
+    buildSchoolGate() {
+        this.createBox(1.6, 4.4, 1.6, 0xb86b52, -6.2, 2.2, 42, { collide: true });
+        this.createBox(1.6, 4.4, 1.6, 0xb86b52, 6.2, 2.2, 42, { collide: true });
+        this.createBox(2.0, 0.3, 2.0, 0xf5e6d3, -6.2, 4.5, 42);
+        this.createBox(2.0, 0.3, 2.0, 0xf5e6d3, 6.2, 4.5, 42);
+
+        const gateSignTex = createTextTexture({
+            bg: '#f8f5f0', border: '#5c3a1b', width: 128, height: 512,
+            lines: [
+                { text: '私', font: 'bold 42px "Noto Serif TC"', x: 64, y: 70, color: '#2c1e16' },
+                { text: '立', font: 'bold 42px "Noto Serif TC"', x: 64, y: 135, color: '#2c1e16' },
+                { text: '櫻', font: 'bold 46px "Noto Serif TC"', x: 64, y: 205, color: '#8b2635' },
+                { text: '丘', font: 'bold 46px "Noto Serif TC"', x: 64, y: 275, color: '#8b2635' },
+                { text: '學', font: 'bold 42px "Noto Serif TC"', x: 64, y: 345, color: '#2c1e16' },
+                { text: '園', font: 'bold 42px "Noto Serif TC"', x: 64, y: 415, color: '#2c1e16' }
+            ]
+        });
+        const signBoard = this.createBox(0.55, 2.6, 0.12, new THREE.MeshStandardMaterial({ map: gateSignTex }), -6.2, 2.4, 42.85);
+        this.registerInteractable(signBoard, '⛩️ 查看校門牌匾', () => {
+            this.showDialogue('私立櫻丘學園 · 正門', '石柱上的銅牌在夕陽下閃耀著溫潤的光澤。放學鐘聲已經響過，今天也要慢慢散步回家嗎？');
+        });
+
+        const ironMat = new THREE.MeshStandardMaterial({ color: 0x263238, metalness: 0.7, roughness: 0.3 });
+        this.createBox(4.8, 2.2, 0.15, ironMat, -3.6, 1.2, 40.2, { rotY: 1.25 });
+        this.createBox(4.8, 2.2, 0.15, ironMat, 3.6, 1.2, 40.2, { rotY: -1.25 });
+
+        this.createBox(4.2, 3.0, 3.6, 0xf5e6d3, 9.6, 1.5, 39.2, { collide: true });
+        this.createBox(4.8, 0.35, 4.2, 0x7a4938, 9.6, 3.15, 39.2);
+        const guardWin = this.createBox(2.0, 1.1, 0.12, new THREE.MeshBasicMaterial({ color: 0xffe082 }), 9.6, 1.7, 37.38);
+        this.registerInteractable(guardWin, '🏠 與警衛室大叔打招呼', () => {
+            this.showDialogue('警衛室的王伯伯', '「喔！還沒回家呀？夕陽快下山了，去頂樓看看風景也不錯，記得天黑前回家喔！」');
+        });
+    }
+
+    buildMainSchoolBuilding() {
+        const bx = -18, bz = -16;
+        const woodFloor = 0x9e6b43;
+        const wallColor = 0xf5e6d3;
+        const roofTrim = 0x6d4c41;
+        const totalW = 32;
+        const centerX = -10;
+
+        // 1F 地板、2F 地板、3F 頂樓天台地板
+        this.createBox(totalW, 0.3, 14, woodFloor, centerX, 0.15, bz);
+        this.createBox(totalW, 0.4, 14, woodFloor, centerX, 4.5, bz);
+        this.createBox(totalW + 0.8, 0.4, 14.8, 0x8c858b, centerX, 9.0, bz);
+
+        // 屋簷線條與立柱
+        this.createBox(totalW + 1.2, 0.35, 15.2, roofTrim, centerX, 4.45, bz);
+        this.createBox(totalW + 1.2, 0.4, 15.2, roofTrim, centerX, 8.95, bz);
+        for (let px = -25.8; px <= 5.8; px += 4.5) {
+            this.createBox(0.45, 9.0, 0.45, 0xe8d5c0, px, 4.5, bz + 7.1);
+            this.createBox(0.45, 9.0, 0.45, 0xe8d5c0, px, 4.5, bz - 7.1);
+        }
+
+        // 外牆與隔間
+        this.createBox(totalW, 9.0, 0.4, wallColor, centerX, 4.5, bz - 7, { collide: true });
+        this.createBox(0.4, 1.2, 14, wallColor, -26, 0.6, bz, { collide: true });
+        this.createBox(0.4, 1.4, 14, wallColor, -26, 3.8, bz, { collide: true });
+        this.createBox(0.4, 1.2, 14, wallColor, -26, 5.1, bz, { collide: true });
+        this.createBox(0.4, 1.4, 14, wallColor, -26, 8.3, bz, { collide: true });
+        this.createBox(0.4, 9.0, 14, wallColor, 6, 4.5, bz, { collide: true });
+
+        const glassMat = new THREE.MeshStandardMaterial({ color: 0xffd2a6, transparent: true, opacity: 0.25, roughness: 0.1 });
+        this.createBox(0.1, 2.0, 13, glassMat, -26, 2.2, bz, { castShadow: false });
+        this.createBox(0.1, 2.0, 13, glassMat, -26, 6.7, bz, { castShadow: false });
+
+        // 中央樓梯井隔間牆
+        this.createBox(0.4, 9.0, 8, wallColor, -10, 4.5, bz - 3, { collide: true });
+        this.createBox(0.4, 9.0, 8, wallColor, -6, 4.5, bz - 3, { collide: true });
+
+        // 前側走廊矮牆與欄杆
+        this.createBox(10, 1.1, 0.35, wallColor, -21, 0.55, bz + 7, { collide: true });
+        this.createBox(10, 1.1, 0.35, wallColor, 1, 0.55, bz + 7, { collide: true });
+        this.createBox(totalW, 1.1, 0.35, wallColor, centerX, 5.05, bz + 7, { collide: true });
+
+        // 1F 玄關鞋櫃區
+        for (let s = 0; s < 3; s++) {
+            this.createBox(1.4, 1.6, 0.5, 0xc89d7c, -13.5 + s * 1.6, 0.95, bz + 5.8, { collide: true });
+        }
+
+        // 樓梯通道
+        for (let i = 0; i < 12; i++) {
+            this.createBox(2.4, 0.38, 0.8, 0xb8a99a, -7.5, 0.2 + i * 0.375, bz - 5 + i * 0.75);
+            this.createBox(2.4, 0.38, 0.8, 0xb8a99a, -7.5, 4.7 + i * 0.375, bz - 5 + i * 0.75);
+        }
+
+        // 1F 西翼：三年二班教室細節
+        const bbTex = createTextTexture({
+            bg: '#1c4532', border: '#8b5a2b',
+            lines: []
+        });
+        const blackboard = this.createBox(6.5, 2.0, 0.15, new THREE.MeshStandardMaterial({ map: bbTex }), bx, 2.1, bz - 6.7);
+        this.registerInteractable(blackboard, '📝 查看黑板', () => {
+            this.showDialogue('三年二班的黑板', '值日生已經把黑板擦得乾乾淨淨，只留下淡淡的粉筆灰痕跡與木頭粉筆槽。');
+        });
+
+        this.createBox(2.2, 1.0, 1.0, 0x7c4d2b, bx, 0.65, bz - 4.8, { collide: true });
+        for (let r = 0; r < 3; r++) {
+            for (let c = 0; c < 3; c++) {
+                const dx = bx - 4 + c * 4;
+                const dz = bz - 2.2 + r * 2.6;
+                this.createBox(1.3, 0.08, 0.85, 0xc68b59, dx, 0.85, dz);
+                this.createBox(1.1, 0.7, 0.7, 0x555555, dx, 0.45, dz);
+                this.createBox(0.75, 0.08, 0.75, 0xb07544, dx, 0.52, dz + 0.75);
+            }
+        }
+
+        // 1F 東翼：保健室
+        const nurseSignTex = createTextTexture({
+            bg: '#ffffff', border: '#e53935', color: '#c62828', width: 256, height: 128,
+            lines: [{ text: '➕ 保健室', font: 'bold 36px "Noto Sans TC"', y: 64 }]
+        });
+        this.createBox(1.6, 0.7, 0.1, new THREE.MeshStandardMaterial({ map: nurseSignTex }), -2, 2.8, bz - 0.5);
+        const sickBed = this.createBox(1.4, 0.65, 2.4, 0xffffff, 2.5, 0.5, bz - 4.5, { collide: true });
+        this.createBox(1.2, 0.18, 0.5, 0xbbdefb, 2.5, 0.88, bz - 5.3);
+        this.registerInteractable(sickBed, '🛏️ 查看保健室整潔的病床', () => {
+            this.showDialogue('教學樓 1F · 保健室', '陽光透過窗戶灑在潔白的床單上，空氣中帶著淡淡的消毒水與洋甘菊茶香。保健老師似乎剛下班回家了。');
+        });
+
+        const curtainMat = new THREE.MeshStandardMaterial({ color: 0xfff8f0, transparent: true, opacity: 0.82, side: THREE.DoubleSide });
+        for (let i = 0; i < 3; i++) {
+            const cMesh = this.createBox(0.08, 2.3, 1.6, curtainMat, -25.6, 2.2, bz - 4 + i * 4);
+            this.curtains.push(cMesh);
+        }
+
+        // 2F 西翼：音樂教室 (三角鋼琴)
+        const musicSignTex = createTextTexture({
+            bg: '#4a2c18', color: '#ffe0b2', width: 256, height: 128,
+            lines: [{ text: '🎹 音樂教室', font: 'bold 34px "Noto Sans TC"', y: 64 }]
+        });
+        this.createBox(1.6, 0.7, 0.1, new THREE.MeshStandardMaterial({ map: musicSignTex }), -10.3, 6.8, bz + 2);
+
+        const pianoMat = new THREE.MeshStandardMaterial({ color: 0x18181c, roughness: 0.2, metalness: 0.4 });
+        const px = bx, py = 4.7, pz = bz - 3.5;
+        this.createBox(2.4, 0.35, 2.8, pianoMat, px, py + 0.85, pz, { collide: true });
+        this.createBox(0.18, 0.75, 0.18, pianoMat, px - 0.9, py + 0.38, pz - 1.1);
+        this.createBox(0.18, 0.75, 0.18, pianoMat, px + 0.9, py + 0.38, pz - 1.1);
+        this.createBox(0.18, 0.75, 0.18, pianoMat, px, py + 0.38, pz + 1.1);
+        const pianoKeys = this.createBox(2.0, 0.12, 0.45, 0xffffff, px, py + 0.92, pz + 1.45);
+        const lid = this.createBox(2.3, 0.08, 2.6, pianoMat, px + 0.2, py + 1.45, pz - 0.1);
+        lid.rotation.z = -0.38;
+        this.createBox(1.2, 0.55, 0.55, pianoMat, px, py + 0.28, pz + 2.2);
+
+        this.registerInteractable(pianoKeys, '🎹 彈奏黑色三角鋼琴', () => {
+            this.openPianoModal();
+        });
+
+        // 2F 東翼：靜謐圖書室
+        const libSignTex = createTextTexture({
+            bg: '#3e2723', color: '#ffecb3', width: 256, height: 128,
+            lines: [{ text: '📚 圖書室', font: 'bold 34px "Noto Sans TC"', y: 64 }]
+        });
+        this.createBox(1.6, 0.7, 0.1, new THREE.MeshStandardMaterial({ map: libSignTex }), -5.7, 6.8, bz + 2);
+
+        for (let s = 0; s < 3; s++) {
+            this.createBox(2.4, 2.6, 0.65, 0x6d4c41, -3.5 + s * 3.4, 6.0, bz - 6.2, { collide: true });
+            this.createBox(2.2, 0.35, 0.68, 0xd84315, -3.5 + s * 3.4, 6.6, bz - 6.2);
+            this.createBox(2.2, 0.35, 0.68, 0x1565c0, -3.5 + s * 3.4, 5.9, bz - 6.2);
+            this.createBox(2.2, 0.35, 0.68, 0x2e7d32, -3.5 + s * 3.4, 5.2, bz - 6.2);
+        }
+        const readTable = this.createBox(4.2, 0.12, 1.5, 0x8d5524, 0, 5.5, bz - 2.2, { collide: true });
+        this.createBox(3.8, 0.75, 1.1, 0x4e342e, 0, 5.1, bz - 2.2);
+        this.registerInteractable(readTable, '📖 翻閱圖書室桌上的借書卡', () => {
+            this.showDialogue('2F 圖書室 · 舊式借書卡', '夾在精裝文學書裡的借書卡上，寫著同一個名字重複借閱了五次，最後一格的日期正是今天。');
+        });
+
+        // 3F 頂樓天台圍欄與水塔
+        const fenceMat = new THREE.MeshStandardMaterial({ color: 0xb0bec5, metalness: 0.6, roughness: 0.3, transparent: true, opacity: 0.55 });
+        this.createBox(totalW + 0.8, 1.5, 0.15, fenceMat, centerX, 9.95, bz - 7.3, { collide: true });
+        this.createBox(totalW + 0.8, 1.5, 0.15, fenceMat, centerX, 9.95, bz + 7.3, { collide: true });
+        this.createBox(0.15, 1.5, 14.8, fenceMat, -26.3, 9.95, bz, { collide: true });
+        this.createBox(0.15, 1.5, 14.8, fenceMat, 6.3, 9.95, bz, { collide: true });
+
+        const tankGeo = new THREE.CylinderGeometry(1.4, 1.4, 2.6, 16);
+        const tankMesh = new THREE.Mesh(tankGeo, new THREE.MeshStandardMaterial({ color: 0xcfd8dc }));
+        tankMesh.position.set(-23.5, 10.5, bz + 4.5);
+        tankMesh.castShadow = true;
+        this.scene.add(tankMesh);
+
+        const roofBench = this.createBox(2.6, 0.5, 0.8, 0x8d5524, bx + 2, 9.45, bz - 4.5);
+        this.registerInteractable(roofBench, '🌇 坐在天台長椅眺望夕陽', () => {
+            this.showDialogue('頂樓天台的微風', '晚風輕輕拂過臉頰，整座櫻丘學園從正門林蔭道、操場體育館到閃耀波光的泳池都一覽無遺。');
+        });
+    }
+
+    buildSakuraCourtyard() {
+        const treeCoords = [
+            [-7, -3], [7, -3], [-7, 9], [7, 9], [-7, 21], [7, 21]
+        ];
+        const trunkMat = new THREE.MeshStandardMaterial({ color: 0x4e342e, roughness: 0.9 });
+        const blossomMat = new THREE.MeshStandardMaterial({ color: 0xffb7c5, roughness: 0.6 });
+
+        treeCoords.forEach(([tx, tz]) => {
+            const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.52, 3.8, 10), trunkMat);
+            trunk.position.set(tx, 1.9, tz);
+            trunk.castShadow = true;
+            this.scene.add(trunk);
+
+            [
+                [0, 4.4, 0, 2.3],
+                [-1.1, 3.8, 0.8, 1.6],
+                [1.1, 3.9, -0.7, 1.7]
+            ].forEach(([ox, oy, oz, rad]) => {
+                const crown = new THREE.Mesh(new THREE.DodecahedronGeometry(rad, 1), blossomMat);
+                crown.position.set(tx + ox, oy, tz + oz);
+                crown.castShadow = true;
+                this.scene.add(crown);
+            });
+        });
+
+        // 櫻花樹下木長椅
+        this.createBox(2.4, 0.45, 0.75, 0x8d5524, -5.5, 0.25, -2, { collide: true });
+
+        // 發光的自動販賣機
+        const vmBody = this.createBox(1.5, 2.5, 1.1, 0x2b5876, 6.8, 1.25, -6, { collide: true });
+        const vmScreen = this.createBox(1.15, 1.3, 0.08, new THREE.MeshBasicMaterial({ color: 0xfff3e0 }), 6.8, 1.55, -5.42);
+        this.registerInteractable(vmScreen, '🥤 投幣購買自動販賣機飲料', () => {
+            this.audio.playVendingMachine();
+            this.showDialogue('中庭自動販賣機', '「哐當！」掉出了一罐溫熱的蜜桃紅茶。夕陽西下時喝一口，整天的疲憊都消散了。');
+        });
+    }
+
+    buildSwimmingPool() {
+        const px = 24, pz = -18;
+        this.createBox(16, 0.25, 22, 0xeae6e1, px, 0.12, pz, { castShadow: false });
+        // 泳池更衣室建築
+        this.createBox(14, 3.4, 4.2, 0xf0f4f8, px, 1.7, pz - 12.2, { collide: true });
+        this.createBox(14.6, 0.35, 4.8, 0x4a6fa5, px, 3.55, pz - 12.2);
+        const poolSignTex = createTextTexture({
+            bg: '#0288d1', color: '#ffffff', width: 320, height: 110,
+            lines: [{ text: '🏊 游泳池更衣室', font: 'bold 30px "Noto Sans TC"', y: 55 }]
+        });
+        this.createBox(2.4, 0.8, 0.12, new THREE.MeshStandardMaterial({ map: poolSignTex }), px, 2.4, pz - 10.05);
+
+        // 泳池外框
+        this.createBox(12.6, 0.6, 0.5, 0xffffff, px, 0.3, pz - 9.2, { collide: true });
+        this.createBox(12.6, 0.6, 0.5, 0xffffff, px, 0.3, pz + 9.2, { collide: true });
+        this.createBox(0.5, 0.6, 18.8, 0xffffff, px - 6.2, 0.3, pz, { collide: true });
+        this.createBox(0.5, 0.6, 18.8, 0xffffff, px + 6.2, 0.3, pz, { collide: true });
+
+        // 動態夕陽波光水面
+        const waterGeo = new THREE.PlaneGeometry(12, 18, 24, 32);
+        waterGeo.rotateX(-Math.PI / 2);
+        const waterMat = new THREE.MeshStandardMaterial({
+            color: 0x38a3d1,
+            emissive: 0xd96b43,
+            emissiveIntensity: 0.22,
+            roughness: 0.12,
+            metalness: 0.65,
+            transparent: true,
+            opacity: 0.88
+        });
+        this.poolWater = new THREE.Mesh(waterGeo, waterMat);
+        this.poolWater.position.set(px, 0.38, pz);
+        this.scene.add(this.poolWater);
+
+        // 跳水台
+        const divingBoard = this.createBox(1.2, 0.2, 2.8, 0xff7043, px, 0.95, pz + 7.8, { collide: true });
+        this.registerInteractable(divingBoard, '🏊 站在跳水台邊感受晚風', () => {
+            this.showDialogue('露天游泳池畔', '夕陽把整座藍色泳池染成了金橘色，水波輕輕拍打著池壁，發出清脆的「哗啦、哗啦」聲。');
+        });
+    }
+
+    buildClubBuilding() {
+        const cx = -21, cz = 22;
+        this.createBox(18, 0.3, 12, 0x8d6e63, cx, 0.15, cz);
+        this.createBox(18, 4.2, 0.4, 0xfff3e0, cx, 2.1, cz + 6, { collide: true });
+        this.createBox(0.4, 4.2, 12, 0xfff3e0, cx - 9, 2.1, cz, { collide: true });
+        this.createBox(0.4, 4.2, 12, 0xfff3e0, cx + 9, 2.1, cz, { collide: true });
+        this.createBox(0.4, 4.2, 8, 0xfff3e0, cx, 2.1, cz + 2, { collide: true });
+        this.createBox(18.8, 0.4, 12.8, 0x5d4037, cx, 4.3, cz);
+
+        // 天文社 (左側)
+        const astroTex = createTextTexture({
+            bg: '#1a237e', color: '#ffecb3',
+            lines: [
+                { text: '🔭 天文觀測社', font: 'bold 34px "Noto Sans TC"', y: 80 },
+                { text: '今晚 19:00 頂樓流星雨觀測會', font: '22px "Noto Sans TC"', y: 155 }
+            ]
+        });
+        this.createBox(3.2, 1.4, 0.1, new THREE.MeshStandardMaterial({ map: astroTex }), cx - 4.5, 2.5, cz + 5.75);
+
+        const scopeTube = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.16, 0.22, 1.8, 12),
+            new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0.5 })
+        );
+        scopeTube.position.set(cx - 4.5, 1.5, cz + 1.5);
+        scopeTube.rotation.x = -0.55;
+        this.scene.add(scopeTube);
+        this.createBox(0.2, 1.3, 0.2, 0x333333, cx - 4.5, 0.75, cz + 1.5);
+        this.registerInteractable(scopeTube, '🔭 透過天文望遠鏡眺望黃昏', () => {
+            this.showDialogue('天文社的折射式望遠鏡', '鏡頭對準了西方染紅的天際，在暮色漸濃的雲層上方，已經隱約能看見第一顆閃爍的星星。');
+        });
+
+        // 美術社 (右側)
+        const artTex = createTextTexture({
+            bg: '#4e342e', color: '#ffccbc',
+            lines: [
+                { text: '🎨 美術與繪畫社', font: 'bold 34px "Noto Sans TC"', y: 80 },
+                { text: '「用畫筆留住最美的放學時刻」', font: '22px "Noto Sans TC"', y: 155 }
+            ]
+        });
+        this.createBox(3.2, 1.4, 0.1, new THREE.MeshStandardMaterial({ map: artTex }), cx + 4.5, 2.5, cz + 5.75);
+
+        const easel = this.createBox(1.2, 1.6, 0.1, 0xffab91, cx + 4.5, 1.4, cz + 1.5);
+        easel.rotation.x = -0.18;
+        this.registerInteractable(easel, '🎨 欣賞畫架上的油畫作品', () => {
+            this.showDialogue('美術社的夕陽畫作', '畫布上描繪著櫻花樹下的校舍剪影，筆觸雖然還有些青澀，卻充滿了對這座校園的眷戀。');
+        });
+    }
+
+    buildSportsField() {
+        const sx = 22, sz = 20;
+        this.createBox(26, 0.08, 24, 0xb85d43, sx, 0.04, sz, { castShadow: false });
+        this.createBox(14, 0.1, 14, 0x3b6e5c, sx + 2, 0.06, sz, { castShadow: false });
+
+        // 操場司令台與升旗台
+        this.createBox(7.5, 1.1, 3.6, 0xe0d6cc, 11.5, 0.55, 9.5, { collide: true });
+        this.createBox(7.9, 0.2, 4.0, 0x8d6e63, 11.5, 1.15, 9.5);
+        this.createBox(7.5, 2.6, 0.35, 0xf5e6d3, 11.5, 2.4, 7.9, { collide: true });
+        this.createBox(8.2, 0.3, 4.4, 0x6d4c41, 11.5, 3.8, 9.6);
+
+        const pole = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.06, 0.08, 6.2, 8),
+            new THREE.MeshStandardMaterial({ color: 0xeeeeee, metalness: 0.8 })
+        );
+        pole.position.set(16.2, 3.1, 8.2);
+        this.scene.add(pole);
+        const flag = this.createBox(1.4, 0.9, 0.05, 0xff8a65, 16.9, 5.5, 8.2);
+        this.curtains.push(flag);
+
+        // 第一體育館外觀建築
+        this.createBox(18, 5.5, 8.5, 0xf2e8dc, 25, 2.75, 36.5, { collide: true });
+        const gymRoofGeo = new THREE.CylinderGeometry(4.4, 4.4, 18.4, 16, 1, false, 0, Math.PI);
+        gymRoofGeo.rotateZ(Math.PI / 2);
+        const gymRoof = new THREE.Mesh(gymRoofGeo, new THREE.MeshStandardMaterial({ color: 0x455a64 }));
+        gymRoof.position.set(25, 5.5, 36.5);
+        this.scene.add(gymRoof);
+
+        const gymSignTex = createTextTexture({
+            bg: '#263238', color: '#ffd54f', width: 320, height: 110,
+            lines: [{ text: '🏟️ 第一體育館', font: 'bold 34px "Noto Sans TC"', y: 55 }]
+        });
+        const gymDoor = this.createBox(3.4, 2.4, 0.2, new THREE.MeshStandardMaterial({ map: gymSignTex }), 25, 1.4, 32.2);
+        this.registerInteractable(gymDoor, '🏟️ 傾聽體育館內的社團練習聲', () => {
+            this.showDialogue('第一體育館大門', '透過大門縫隙，可以聽見裡面傳來排球社與羽球社清脆的擊球聲與青春的吶喊！');
+        });
+
+        // 籃球架
+        this.createBox(0.3, 3.8, 0.3, 0x37474f, sx + 8.5, 1.9, sz, { collide: true });
+        this.createBox(0.12, 1.2, 1.8, 0xffffff, sx + 7.9, 3.6, sz);
+        const hoop = new THREE.Mesh(
+            new THREE.TorusGeometry(0.35, 0.04, 8, 20),
+            new THREE.MeshStandardMaterial({ color: 0xff5722 })
+        );
+        hoop.rotation.x = Math.PI / 2;
+        hoop.position.set(sx + 7.4, 3.2, sz);
+        this.scene.add(hoop);
+
+        // 可投籃的橘色籃球
+        this.basketball = new THREE.Mesh(
+            new THREE.SphereGeometry(0.24, 16, 16),
+            new THREE.MeshStandardMaterial({ color: 0xe65100, roughness: 0.6 })
+        );
+        this.basketball.position.set(sx + 2, 0.3, sz + 1);
+        this.basketball.castShadow = true;
+        this.scene.add(this.basketball);
+
+        this.registerInteractable(this.basketball, '🏀 撿起籃球投一記三分球！', () => {
+            if (!this.ballAnim) {
+                this.ballAnim = {
+                    t: 0,
+                    start: this.basketball.position.clone(),
+                    end: new THREE.Vector3(sx + 7.4, 3.2, sz)
+                };
+                this.showDialogue('夕陽下的三分球', '你抬手投出一道漂亮的弧線，籃球「唰」地一聲空心入網！');
+            }
+        });
+
+        // 休息長椅與打盹的校貓「奶茶」
+        this.createBox(2.4, 0.45, 0.75, 0x8d5524, 14, 0.25, 21, { collide: true });
+        const catGroup = new THREE.Group();
+        const catBody = this.createBox(0.55, 0.32, 0.35, 0xffb74d, 0, 0.16, 0, { castShadow: true });
+        const catHead = this.createBox(0.3, 0.28, 0.3, 0xffb74d, 0.32, 0.32, 0);
+        catGroup.remove(catBody);
+        catGroup.remove(catHead);
+        catGroup.add(catBody, catHead);
+        catGroup.position.set(14.5, 0.48, 21);
+        this.scene.add(catGroup);
+
+        this.registerInteractable(catHead, '🐈 輕輕撫摸打盹的校貓「奶茶」', () => {
+            this.audio.playMeow();
+            this.showDialogue('校貓 · 奶茶', '「喵嗚～♪」奶茶舒服地瞇起眼睛，用毛茸茸的腦袋蹭了蹭你的手心。');
+        });
+    }
+
+    spawnMemoryOrbs() {
+        const orbGeo = new THREE.OctahedronGeometry(0.32, 0);
+        MEMORIES_DATA.forEach(mem => {
+            const isCollected = this.collectedMemories.has(mem.id);
+            const orbMat = new THREE.MeshStandardMaterial({
+                color: isCollected ? 0x80cbc4 : 0xffd54f,
+                emissive: isCollected ? 0x00897b : 0xff6f00,
+                emissiveIntensity: isCollected ? 0.3 : 0.85,
+                roughness: 0.2
+            });
+            const orb = new THREE.Mesh(orbGeo, orbMat);
+            orb.position.set(mem.pos[0], mem.pos[1], mem.pos[2]);
+            orb.userData.baseY = mem.pos[1];
+            orb.userData.memData = mem;
+            this.scene.add(orb);
+            this.memoryOrbs.push(orb);
+
+            this.registerInteractable(orb, `✨ 拾取回憶：${mem.title}`, () => {
+                this.collectMemory(mem, orb);
+            });
+        });
+    }
+
+    collectMemory(mem, orbMesh) {
+        if (!this.collectedMemories.has(mem.id)) {
+            this.collectedMemories.add(mem.id);
+            localStorage.setItem('campus_memories_v1', JSON.stringify([...this.collectedMemories]));
+            this.audio.playMemoryChime();
+            orbMesh.material.color.setHex(0x80cbc4);
+            orbMesh.material.emissive.setHex(0x00897b);
+            orbMesh.material.emissiveIntensity = 0.3;
+            this.updateMemoryProgressUI();
+        }
+        this.showDialogue(`✨ 放學後回憶 · ${mem.title}`, mem.text);
+    }
+
+    initSakuraParticles() {
+        const count = 450;
+        const geo = new THREE.BufferGeometry();
+        const positions = new Float32Array(count * 3);
+        for (let i = 0; i < count; i++) {
+            positions[i * 3] = (Math.random() - 0.5) * 80;
+            positions[i * 3 + 1] = Math.random() * 18 + 0.5;
+            positions[i * 3 + 2] = (Math.random() - 0.5) * 80;
+        }
+        geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+        const mat = new THREE.PointsMaterial({
+            color: 0xffb7c5,
+            size: 0.22,
+            transparent: true,
+            opacity: 0.85
+        });
+        this.sakuraPetals = new THREE.Points(geo, mat);
+        this.scene.add(this.sakuraPetals);
+    }
+
+    launchFirework() {
+        const colors = [0xff5252, 0xffd740, 0x69f0ae, 0x40c4ff, 0xe040fb];
+        const color = colors[Math.floor(Math.random() * colors.length)];
+        const origin = new THREE.Vector3(
+            (Math.random() - 0.5) * 45,
+            18 + Math.random() * 10,
+            -25 - Math.random() * 20
+        );
+        const count = 60;
+        const geo = new THREE.BufferGeometry();
+        const positions = new Float32Array(count * 3);
+        const velocities = [];
+        for (let i = 0; i < count; i++) {
+            positions[i * 3] = origin.x;
+            positions[i * 3 + 1] = origin.y;
+            positions[i * 3 + 2] = origin.z;
+            const theta = Math.random() * Math.PI * 2;
+            const phi = Math.acos(2 * Math.random() - 1);
+            const speed = 4 + Math.random() * 5;
+            velocities.push(new THREE.Vector3(
+                Math.sin(phi) * Math.cos(theta) * speed,
+                Math.sin(phi) * Math.sin(theta) * speed,
+                Math.cos(phi) * speed
+            ));
+        }
+        geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+        const mat = new THREE.PointsMaterial({ color, size: 0.45, transparent: true, opacity: 1 });
+        const points = new THREE.Points(geo, mat);
+        this.scene.add(points);
+        this.fireworks.push({ points, velocities, life: 1.5 });
+    }
+
+    /**
+     * ============================================================================
+     * 5. UI 與互動控制綁定
+     * ============================================================================
+     */
+    initUI() {
+        this.updateMemoryProgressUI();
+
+        // 填充校園快速傳送選單
+        const tpList = document.getElementById('teleport-list');
+        tpList.innerHTML = '';
+        CAMPUS_ZONES.forEach(zone => {
+            const btn = document.createElement('button');
+            btn.className = 'teleport-item';
+            btn.innerHTML = `<h4>${zone.name}</h4><p>${zone.desc}</p>`;
+            btn.addEventListener('click', () => {
+                this.teleportToZone(zone);
+                document.getElementById('map-modal').classList.add('hidden');
+                this.state = 'EXPLORE';
+            });
+            tpList.appendChild(btn);
+        });
+
+        // 開始按鈕
+        document.getElementById('btn-start-game').addEventListener('click', () => {
+            this.audio.init();
+            document.getElementById('title-screen').classList.add('hidden');
+            this.state = 'EXPLORE';
+            this.requestSafePointerLock();
+        });
+
+        // 地圖傳送按鈕
+        document.getElementById('btn-open-map').addEventListener('click', () => {
+            if (this.state === 'TITLE') return;
+            this.exitSafePointerLock();
+            this.state = 'MODAL';
+            document.getElementById('map-modal').classList.remove('hidden');
+        });
+        document.getElementById('close-map-btn').addEventListener('click', () => {
+            document.getElementById('map-modal').classList.add('hidden');
+            this.state = 'EXPLORE';
+        });
+
+        // 回憶錄按鈕
+        document.getElementById('btn-open-memories').addEventListener('click', () => {
+            if (this.state === 'TITLE') return;
+            this.exitSafePointerLock();
+            this.renderMemoriesModal();
+            this.state = 'MODAL';
+            document.getElementById('memories-modal').classList.remove('hidden');
+        });
+        document.getElementById('close-memories-btn').addEventListener('click', () => {
+            document.getElementById('memories-modal').classList.add('hidden');
+            this.state = 'EXPLORE';
+        });
+
+        // 音效靜音切換
+        document.getElementById('btn-toggle-audio').addEventListener('click', (e) => {
+            this.audio.init();
+            const muted = this.audio.toggleMute();
+            e.currentTarget.textContent = muted ? '🔇 音效關' : '🔊 音效開';
+        });
+
+        // 對話框關閉
+        document.getElementById('dialogue-close-btn').addEventListener('click', () => {
+            this.closeDialogue();
+        });
+
+        // 互動提示點擊
+        document.getElementById('interact-prompt').addEventListener('click', () => {
+            if (this.state === 'EXPLORE' && this.currentTarget) {
+                this.currentTarget.userData.onInteract();
+            }
+        });
+
+        // 鋼琴彈奏介面
+        document.getElementById('close-piano-btn').addEventListener('click', () => {
+            if (this.pianoAutoTimer) clearInterval(this.pianoAutoTimer);
+            document.getElementById('piano-modal').classList.add('hidden');
+            this.state = 'EXPLORE';
+        });
+
+        document.querySelectorAll('.piano-key').forEach(keyEl => {
+            keyEl.addEventListener('pointerdown', () => {
+                this.triggerPianoKey(keyEl.dataset.note, keyEl);
+            });
+        });
+
+        document.getElementById('btn-auto-twinkle').addEventListener('click', () => {
+            this.playAutoMelody(['C4','C4','G4','G4','A4','A4','G4','F4','F4','E4','E4','D4','D4','C4'], 380);
+        });
+
+        document.getElementById('btn-auto-canon').addEventListener('click', () => {
+            this.playAutoMelody(['E4','D4','C4','B4','A4','G4','A4','B4','C4','E4','G4','F4','E4','C4','D4','B4'], 340);
+        });
+    }
+
+    updateMemoryProgressUI() {
+        const count = this.collectedMemories.size;
+        document.getElementById('memory-count').textContent = `${count} / 10`;
+        document.getElementById('memory-bar').style.width = `${(count / 10) * 100}%`;
+        if (count >= 10) {
+            document.getElementById('celebration-banner').style.display = 'block';
+        }
+    }
+
+    renderMemoriesModal() {
+        document.getElementById('modal-mem-count').textContent = this.collectedMemories.size;
+        const container = document.getElementById('memory-list-container');
+        container.innerHTML = '';
+        MEMORIES_DATA.forEach(mem => {
+            const unlocked = this.collectedMemories.has(mem.id);
+            const div = document.createElement('div');
+            div.className = `memory-entry ${unlocked ? 'unlocked' : ''}`;
+            div.innerHTML = unlocked
+                ? `<h4>${mem.title} <span style="font-size:0.78rem; color:#aaa;">(${mem.zone})</span></h4><p>${mem.text}</p>`
+                : `<h4>🔒 尚未發現的回憶 (${mem.zone})</h4><p>試著在「${mem.zone}」附近仔細探索發光的八面體結晶吧！</p>`;
+            container.appendChild(div);
+        });
+    }
+
+    teleportToZone(zone) {
+        this.player.pos.copy(zone.pos);
+        this.player.vel.set(0, 0, 0);
+        const dir = new THREE.Vector3().subVectors(zone.lookAt, zone.pos).normalize();
+        this.player.yaw = Math.atan2(-dir.x, -dir.z);
+        this.player.pitch = Math.asin(Math.max(-0.8, Math.min(0.8, dir.y)));
+        this.updateZoneIndicator();
+    }
+
+    showDialogue(speaker, text) {
+        this.exitSafePointerLock();
+        this.state = 'DIALOGUE';
+        document.getElementById('dialogue-speaker').textContent = speaker;
+        document.getElementById('dialogue-content').textContent = text;
+        document.getElementById('dialogue-box').classList.add('active');
+    }
+
+    closeDialogue() {
+        document.getElementById('dialogue-box').classList.remove('active');
+        this.state = 'EXPLORE';
+    }
+
+    openPianoModal() {
+        this.audio.init();
+        this.exitSafePointerLock();
+        this.state = 'MODAL';
+        document.getElementById('piano-modal').classList.remove('hidden');
+    }
+
+    triggerPianoKey(note, el) {
+        this.audio.init();
+        this.audio.playPianoNote(note);
+        if (el) {
+            el.classList.add('pressed');
+            setTimeout(() => el.classList.remove('pressed'), 160);
+        }
+    }
+
+    playAutoMelody(notes, intervalMs) {
+        if (this.pianoAutoTimer) clearInterval(this.pianoAutoTimer);
+        let idx = 0;
+        this.pianoAutoTimer = setInterval(() => {
+            if (idx >= notes.length || this.state !== 'MODAL') {
+                clearInterval(this.pianoAutoTimer);
+                return;
+            }
+            const note = notes[idx++];
+            const keyEl = document.querySelector(`.piano-key[data-note="${note}"]`);
+            this.triggerPianoKey(note, keyEl);
+        }, intervalMs);
+    }
+
+    requestSafePointerLock() {
+        try {
+            if (this.canvas.requestPointerLock) {
+                const promise = this.canvas.requestPointerLock();
+                if (promise && promise.catch) promise.catch(() => {});
+            }
+        } catch (e) {}
+    }
+
+    exitSafePointerLock() {
+        try {
+            if (document.pointerLockElement && document.exitPointerLock) {
+                document.exitPointerLock();
+            }
+        } catch (e) {}
+    }
+
+    bindControls() {
+        window.addEventListener('resize', () => {
+            this.camera.aspect = window.innerWidth / window.innerHeight;
+            this.camera.updateProjectionMatrix();
+            this.renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        document.addEventListener('pointerlockchange', () => {
+            this.isPointerLocked = (document.pointerLockElement === this.canvas);
+        });
+
+        // 滑鼠點擊鎖定或按住拖曳旋轉視角 (相容沙盒 iFrame 環境)
+        this.canvas.addEventListener('mousedown', (e) => {
+            if (this.state !== 'EXPLORE') return;
+            this.audio.init();
+            this.isDraggingLook = true;
+            this.lastMouse = { x: e.clientX, y: e.clientY };
+            if (!this.isPointerLocked) {
+                this.requestSafePointerLock();
+            }
+        });
+
+        window.addEventListener('mouseup', () => {
+            this.isDraggingLook = false;
+        });
+
+        window.addEventListener('mousemove', (e) => {
+            if (this.state !== 'EXPLORE') return;
+            const sensitivity = 0.0024;
+            if (this.isPointerLocked) {
+                this.player.yaw -= e.movementX * sensitivity;
+                this.player.pitch -= e.movementY * sensitivity;
+            } else if (this.isDraggingLook) {
+                const dx = e.clientX - this.lastMouse.x;
+                const dy = e.clientY - this.lastMouse.y;
+                this.lastMouse = { x: e.clientX, y: e.clientY };
+                this.player.yaw -= dx * sensitivity * 1.3;
+                this.player.pitch -= dy * sensitivity * 1.3;
+            }
+            this.player.pitch = Math.max(-Math.PI / 2.2, Math.min(Math.PI / 2.2, this.player.pitch));
+        });
+
+        // 鍵盤事件
+        window.addEventListener('keydown', (e) => {
+            const k = e.key.toLowerCase();
+            this.keys[k] = true;
+
+            if (this.state === 'DIALOGUE') {
+                if (k === 'e' || k === ' ' || k === 'escape') {
+                    e.preventDefault();
+                    this.closeDialogue();
+                }
+                return;
+            }
+
+            if (this.state === 'MODAL' && !document.getElementById('piano-modal').classList.contains('hidden')) {
+                const keyMap = { 'a': 'C4', 's': 'D4', 'd': 'E4', 'f': 'F4', 'g': 'G4', 'h': 'A4', 'j': 'B4' };
+                if (keyMap[k]) {
+                    const el = document.querySelector(`.piano-key[data-key="${k}"]`);
+                    this.triggerPianoKey(keyMap[k], el);
+                }
+                return;
+            }
+
+            if (this.state === 'EXPLORE') {
+                if (k === ' ' && this.player.onGround) {
+                    this.player.vel.y = 6.2;
+                    this.player.onGround = false;
+                }
+                if (k === 'e' && this.currentTarget) {
+                    this.currentTarget.userData.onInteract();
+                }
+            }
+        });
+
+        window.addEventListener('keyup', (e) => {
+            this.keys[e.key.toLowerCase()] = false;
+        });
+
+        // 手機觸控搖桿與視角滑動
+        const joyZone = document.getElementById('joystick-zone');
+        const joyKnob = document.getElementById('joystick-knob');
+        let joyTouchId = null;
+
+        joyZone.addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            const t = e.changedTouches[0];
+            joyTouchId = t.identifier;
+            this.updateJoystick(t, joyZone, joyKnob);
+        }, { passive: false });
+
+        joyZone.addEventListener('touchmove', (e) => {
+            e.preventDefault();
+            for (let t of e.changedTouches) {
+                if (t.identifier === joyTouchId) {
+                    this.updateJoystick(t, joyZone, joyKnob);
+                }
+            }
+        }, { passive: false });
+
+        const resetJoy = (e) => {
+            for (let t of e.changedTouches) {
+                if (t.identifier === joyTouchId) {
+                    joyTouchId = null;
+                    this.joyInput = { x: 0, y: 0 };
+                    joyKnob.style.transform = 'translate(-50%, -50%)';
+                }
+            }
+        };
+        joyZone.addEventListener('touchend', resetJoy);
+        joyZone.addEventListener('touchcancel', resetJoy);
+
+        // 觸控滑動畫面旋轉視角
+        let lookTouchId = null;
+        let lastTouchPos = { x: 0, y: 0 };
+        this.canvas.addEventListener('touchstart', (e) => {
+            if (this.state !== 'EXPLORE') return;
+            this.audio.init();
+            const t = e.changedTouches[0];
+            lookTouchId = t.identifier;
+            lastTouchPos = { x: t.clientX, y: t.clientY };
+        }, { passive: true });
+
+        this.canvas.addEventListener('touchmove', (e) => {
+            if (this.state !== 'EXPLORE') return;
+            for (let t of e.changedTouches) {
+                if (t.identifier === lookTouchId) {
+                    const dx = t.clientX - lastTouchPos.x;
+                    const dy = t.clientY - lastTouchPos.y;
+                    lastTouchPos = { x: t.clientX, y: t.clientY };
+                    this.player.yaw -= dx * 0.0045;
+                    this.player.pitch = Math.max(-Math.PI / 2.2, Math.min(Math.PI / 2.2, this.player.pitch - dy * 0.0045));
+                }
+            }
+        }, { passive: true });
+
+        document.getElementById('touch-jump-btn').addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            if (this.state === 'EXPLORE' && this.player.onGround) {
+                this.player.vel.y = 6.2;
+                this.player.onGround = false;
+            }
+        }, { passive: false });
+
+        document.getElementById('touch-interact-btn').addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            if (this.state === 'EXPLORE' && this.currentTarget) {
+                this.currentTarget.userData.onInteract();
+            }
+        }, { passive: false });
+    }
+
+    updateJoystick(touch, zone, knob) {
+        const rect = zone.getBoundingClientRect();
+        const cx = rect.left + rect.width / 2;
+        const cy = rect.top + rect.height / 2;
+        const maxR = rect.width / 2 - 20;
+        let dx = touch.clientX - cx;
+        let dy = touch.clientY - cy;
+        const dist = Math.hypot(dx, dy);
+        if (dist > maxR) {
+            dx = (dx / dist) * maxR;
+            dy = (dy / dist) * maxR;
+        }
+        knob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
+        this.joyInput.x = dx / maxR;
+        this.joyInput.y = dy / maxR;
+    }
+
+    /**
+     * ============================================================================
+     * 6. 物理移動、樓梯高度計算與主渲染迴圈
+     * ============================================================================
+     */
+    getFloorHeightAt(x, z, currentY) {
+        // 教學樓樓梯坡道高度計算 (X: -9.2 ~ -5.8, Z: -21.5 ~ -11.5)
+        if (x > -9.2 && x < -5.8 && z > -21.5 && z < -11.5) {
+            const progress = Math.max(0, Math.min(1, (z - (-21)) / 9));
+            if (currentY < 5.8) return 0.3 + progress * 4.5;
+            return 4.7 + progress * 4.5;
+        }
+        // 主教學樓內部樓層 (X: -26 ~ +6)
+        if (x > -26 && x < 6 && z > -23 && z < -9) {
+            if (currentY >= 9.8) return 9.2; // 3F 天台
+            if (currentY >= 5.5) return 4.7; // 2F 音樂教室 & 圖書室
+            return 0.3;                      // 1F 三年二班 & 保健室
+        }
+        // 社團大樓地板
+        if (x > -30 && x < -12 && z > 16 && z < 28) return 0.3;
+        // 泳池甲板
+        if (x > 16 && x < 32 && z > -29 && z < -7) return 0.25;
+        return 0;
+    }
+
+    updatePlayer(dt) {
+        if (this.state !== 'EXPLORE') return;
+
+        // 水平移動方向計算
+        let forward = 0;
+        let right = 0;
+        if (this.keys['w'] || this.keys['arrowup']) forward += 1;
+        if (this.keys['s'] || this.keys['arrowdown']) forward -= 1;
+        if (this.keys['d'] || this.keys['arrowright']) right += 1;
+        if (this.keys['a'] || this.keys['arrowleft']) right -= 1;
+
+        forward -= this.joyInput.y;
+        right += this.joyInput.x;
+
+        const speed = (this.keys['shift'] ? 7.8 : 4.8);
+        const sinY = Math.sin(this.player.yaw);
+        const cosY = Math.cos(this.player.yaw);
+
+        let moveX = (-sinY * forward + cosY * right);
+        let moveZ = (-cosY * forward - sinY * right);
+        const len = Math.hypot(moveX, moveZ);
+        if (len > 1) {
+            moveX /= len;
+            moveZ /= len;
+        }
+
+        const nextX = Math.max(-43.5, Math.min(43.5, this.player.pos.x + moveX * speed * dt));
+        const nextZ = Math.max(-40.5, Math.min(43.5, this.player.pos.z + moveZ * speed * dt));
+
+        // 簡易 AABB 碰撞檢查 (分 X / Z 軸滑動)
+        if (!this.checkCollision(nextX, this.player.pos.y, this.player.pos.z)) {
+            this.player.pos.x = nextX;
+        }
+        if (!this.checkCollision(this.player.pos.x, this.player.pos.y, nextZ)) {
+            this.player.pos.z = nextZ;
+        }
+
+        // 重力與樓地板高度
+        this.player.vel.y -= 16.5 * dt;
+        this.player.pos.y += this.player.vel.y * dt;
+
+        const floorY = this.getFloorHeightAt(this.player.pos.x, this.player.pos.z, this.player.pos.y);
+        const minEyeY = floorY + this.player.height;
+
+        if (this.player.pos.y <= minEyeY) {
+            this.player.pos.y = minEyeY;
+            this.player.vel.y = 0;
+            this.player.onGround = true;
+        }
+
+        // 腳步聲節奏
+        if (len > 0.15 && this.player.onGround) {
+            this.stepTimer += dt * (this.keys['shift'] ? 1.5 : 1.0);
+            if (this.stepTimer > 0.45) {
+                this.stepTimer = 0;
+                const isIndoor = (this.player.pos.x < 6 && this.player.pos.z < -8 && this.player.pos.y < 9.5);
+                this.audio.playFootstep(isIndoor);
+            }
+        }
+
+        // 更新攝影機位置與歐拉角
+        this.camera.position.copy(this.player.pos);
+        const euler = new THREE.Euler(this.player.pitch, this.player.yaw, 0, 'YXZ');
+        this.camera.quaternion.setFromEuler(euler);
+
+        this.updateZoneIndicator();
+        this.updateInteractionRaycast();
+    }
+
+    checkCollision(x, y, z) {
+        const feetY = y - this.player.height + 0.35;
+        const headY = y + 0.1;
+        const r = this.player.radius;
+        const pBox = new THREE.Box3(
+            new THREE.Vector3(x - r, feetY, z - r),
+            new THREE.Vector3(x + r, headY, z + r)
+        );
+        for (let box of this.colliders) {
+            if (pBox.intersectsBox(box)) return true;
+        }
+        return false;
+    }
+
+    updateZoneIndicator() {
+        const { x, y, z } = this.player.pos;
+        let label = '🌸 中庭櫻花大道';
+        if (z > 33 && Math.abs(x) < 14) {
+            label = '⛩️ 櫻丘學園 · 正門校門口';
+        } else if (x < 6 && z < -8) {
+            if (y > 9.8) label = '🌇 教學樓頂樓天台';
+            else if (y > 5.5) label = x < -8 ? '🎹 教學樓 2F · 音樂教室' : '📚 教學樓 2F · 靜謐圖書室';
+            else label = x < -8 ? '🏫 教學樓 1F · 三年二班' : '➕ 教學樓 1F · 保健室';
+        } else if (x > 14 && z < -5) {
+            label = '🏊 戶外露天游泳池';
+        } else if (x < -10 && z > 14) {
+            label = '🔭 社團活動大樓';
+        } else if (x > 8 && z > 6) {
+            label = '🏀 操場司令台與體育館';
+        }
+        document.getElementById('current-zone-label').textContent = label;
+    }
+
+    updateInteractionRaycast() {
+        const raycaster = new THREE.Raycaster();
+        raycaster.setFromCamera(new THREE.Vector2(0, 0), this.camera);
+        raycaster.far = 4.2;
+
+        const hits = raycaster.intersectObjects(this.interactables, false);
+        const dot = document.getElementById('crosshair-dot');
+        const prompt = document.getElementById('interact-prompt');
+
+        if (hits.length > 0) {
+            this.currentTarget = hits[0].object;
+            dot.classList.add('active');
+            prompt.textContent = `${this.currentTarget.userData.interactLabel} [E]`;
+            prompt.classList.add('visible');
+        } else {
+            this.currentTarget = null;
+            dot.classList.remove('active');
+            prompt.classList.remove('visible');
+        }
+    }
+
+    animate() {
+        requestAnimationFrame(this.animate);
+        const dt = Math.min(this.clock.getDelta(), 0.05);
+        const elapsed = this.clock.getElapsedTime();
+
+        // 標題畫面攝影機環繞運鏡
+        if (this.state === 'TITLE') {
+            const angle = elapsed * 0.14;
+            this.camera.position.set(Math.cos(angle) * 34, 15, Math.sin(angle) * 34);
+            this.camera.lookAt(0, 3, -5);
+        } else {
+            this.updatePlayer(dt);
+        }
+
+        // 櫻花花瓣飄落動畫
+        if (this.sakuraPetals) {
+            const posAttr = this.sakuraPetals.geometry.attributes.position;
+            for (let i = 0; i < posAttr.count; i++) {
+                let py = posAttr.getY(i) - dt * 0.9;
+                let px = posAttr.getX(i) + Math.sin(elapsed + i) * dt * 0.45;
+                if (py < 0.2) py = 18;
+                posAttr.setXY(i, px, py);
+            }
+            posAttr.needsUpdate = true;
+        }
+
+        // 窗簾與校旗隨風擺動
+        this.curtains.forEach((c, idx) => {
+            c.rotation.z = Math.sin(elapsed * 2.2 + idx) * 0.08;
+        });
+
+        // 回憶光球上下懸浮自轉
+        this.memoryOrbs.forEach((orb, idx) => {
+            orb.rotation.y += dt * 1.8;
+            orb.position.y = orb.userData.baseY + Math.sin(elapsed * 2.5 + idx) * 0.12;
+        });
+
+        // 泳池水面微光脈動
+        if (this.poolWater) {
+            this.poolWater.position.y = 0.38 + Math.sin(elapsed * 2) * 0.02;
+        }
+
+        // 籃球投籃拋物線動畫
+        if (this.ballAnim && this.basketball) {
+            this.ballAnim.t += dt * 1.15;
+            const t = Math.min(1, this.ballAnim.t);
+            this.basketball.position.lerpVectors(this.ballAnim.start, this.ballAnim.end, t);
+            this.basketball.position.y += Math.sin(t * Math.PI) * 3.2;
+            if (t >= 1) {
+                this.ballAnim = null;
+                setTimeout(() => {
+                    if (this.basketball) this.basketball.position.set(24, 0.3, 21);
+                }, 900);
+            }
+        }
+
+        // 全收集達標後的黃昏煙火慶典
+        if (this.collectedMemories.size >= 10 && Math.random() < 0.025) {
+            this.launchFirework();
+        }
+        for (let i = this.fireworks.length - 1; i >= 0; i--) {
+            const fw = this.fireworks[i];
+            fw.life -= dt;
+            if (fw.life <= 0) {
+                this.scene.remove(fw.points);
+                this.fireworks.splice(i, 1);
+                continue;
+            }
+            const pAttr = fw.points.geometry.attributes.position;
+            for (let j = 0; j < pAttr.count; j++) {
+                fw.velocities[j].y -= 4.5 * dt;
+                pAttr.setXYZ(
+                    j,
+                    pAttr.getX(j) + fw.velocities[j].x * dt,
+                    pAttr.getY(j) + fw.velocities[j].y * dt,
+                    pAttr.getZ(j) + fw.velocities[j].z * dt
+                );
+            }
+            pAttr.needsUpdate = true;
+            fw.points.material.opacity = Math.max(0, fw.life / 1.5);
+        }
+
+        this.renderer.render(this.scene, this.camera);
+    }
+}
+
+window.addEventListener('DOMContentLoaded', () => {
+    window.campusGame = new CampusExplorationGame();
+});
+</script>
+</body>
+</html>

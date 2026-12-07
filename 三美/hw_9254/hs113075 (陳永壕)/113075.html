@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>星際塔防：維度終極進化版</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&display=swap');
+        :root {
+            --neon-blue: #00f3ff;
+            --neon-purple: #bc13fe;
+            --neon-red: #ff0055;
+            --neon-green: #39ff14;
+            --bg-dark: #050505;
+        }
+        body { margin: 0; background-color: var(--bg-dark); color: white; font-family: 'Orbitron', sans-serif; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh; }
+        
+        /* 狂暴視覺效果 */
+        body.berserk-mode { animation: shake 0.2s infinite; }
+        body.berserk-mode canvas { filter: sepia(100%) saturate(300%) hue-rotate(-50deg); border-color: var(--neon-red); }
+        @keyframes shake { 0% { transform: translate(1px, 1px); } 50% { transform: translate(-1px, -1px); } 100% { transform: translate(1px, -1px); } }
+
+        #ui-layer { position: absolute; top: 20px; left: 20px; display: flex; gap: 15px; z-index: 10; }
+        #timer-layer { position: absolute; top: 20px; right: 20px; z-index: 10; }
+        .stat-box { background: rgba(0, 0, 0, 0.8); border: 1px solid var(--neon-blue); padding: 8px 15px; border-radius: 5px; box-shadow: 0 0 10px rgba(0, 243, 255, 0.2); font-size: 13px; }
+        .stat-value { color: var(--neon-blue); font-weight: bold; font-size: 16px; }
+        
+        .ultimate-timer { color: var(--neon-red) !important; animation: blink 0.5s infinite; }
+        @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
+
+        #game-container { position: relative; border: 2px solid #333; }
+        canvas { display: block; background: #0a0a0a; cursor: none; transition: filter 0.5s; }
+        #shop { position: absolute; bottom: 20px; display: flex; gap: 12px; z-index: 10; left: 50%; transform: translateX(-50%); }
+        .tower-btn { width: 100px; height: 75px; background: rgba(10, 10, 10, 0.9); border: 2px solid #444; border-radius: 8px; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; transition: 0.3s; color: #888; font-size: 10px; }
+        .tower-btn:hover { border-color: var(--neon-blue); color: white; }
+        .tower-btn.selected { border-color: var(--neon-green); background: rgba(0, 255, 0, 0.1); color: white; }
+        #overlay { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.9); display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 100; text-align: center; }
+        .primary-btn { background: transparent; border: 2px solid var(--neon-blue); color: var(--neon-blue); padding: 12px 35px; font-family: 'Orbitron', sans-serif; font-size: 18px; cursor: pointer; transition: 0.3s; margin-top: 15px; }
+        #watermark { position: absolute; right: 15px; bottom: 15px; font-size: 18px; color: rgba(255, 255, 255, 0.4); pointer-events: none; }
+    </style>
+</head>
+<body>
+
+<div id="ui-layer">
+    <div class="stat-box">💰 資金: <span id="money" class="stat-value">600</span></div>
+    <div class="stat-box">🛡️ 生命: <span id="hp" class="stat-value">20</span></div>
+    <div class="stat-box">🌀 模式: <span id="dim-text" class="stat-value">REALITY</span></div>
+</div>
+
+<div id="timer-layer">
+    <div class="stat-box" id="timer-box">⏱️ 時間: <span id="timer-text" class="stat-value">00:00</span></div>
+</div>
+
+<div id="game-container">
+    <canvas id="gameCanvas"></canvas>
+    <div id="watermark">二美29陳永壕</div>
+    
+    <div id="overlay">
+        <h1 id="msg-title" style="color:var(--neon-blue); margin-bottom:5px;">DIMENSION EVOLUTION</h1>
+        <p id="msg-desc" style="color:#aaa; margin-bottom: 20px;">[空白鍵] 切換維度 (虛擬模式 1.5x 資金獎勵)<br>撐過 6 分鐘狂暴與 9 分鐘終極進化！</p>
+        <button id="start-btn" class="primary-btn">啟動系統</button>
+    </div>
+
+    <div id="shop">
+        <div class="tower-btn" data-type="basic"><span>普通砲 $100</span></div>
+        <div class="tower-btn" data-type="slow"><span>減速砲 $150</span></div>
+        <div class="tower-btn" data-type="heavy"><span>重砲 $300</span></div>
+        <div class="tower-btn" data-type="missile"><span>脈衝砲 $500</span></div>
+    </div>
+</div>
+
+<script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    canvas.width = 900;
+    canvas.height = 600;
+
+    let mouseX = 0, mouseY = 0;
+    let hoveredTower = null;
+
+    let game = {
+        running: false, money: 600, hp: 20, wave: 1, dimension: 'reality',
+        frame: 0, startTime: 0, spawnedInWave: 0, baseTotalSpawn: 15, currentSpawnLimit: 15,
+        selectedTower: null, currentSpawnRate: 170, currentHpMult: 0.5,
+        isBerserk: false, isUltimate: false
+    };
+
+    const PATH = [{x:0, y:300}, {x:200, y:300}, {x:200, y:100}, {x:700, y:100}, {x:700, y:500}, {x:900, y:500}];
+    const TOWER_TYPES = {
+        basic: { cost: 100, range: 160, damage: 15, cooldown: 18, color: '#00f3ff' },
+        slow: { cost: 150, range: 130, damage: 6, cooldown: 25, color: '#bc13fe', effect: 'slow' },
+        heavy: { cost: 300, range: 220, damage: 95, cooldown: 60, color: '#ff0055' },
+        missile: { cost: 500, range: 400, damage: 300, cooldown: 100, color: '#39ff14' }
+    };
+
+    let enemies = [], towers = [], projectiles = [];
+
+    function isOnPath(x, y) {
+        ctx.lineWidth = 60; ctx.beginPath(); ctx.moveTo(PATH[0].x, PATH[0].y);
+        for(let i=1; i<PATH.length; i++) ctx.lineTo(PATH[i].x, PATH[i].y);
+        return ctx.isPointInStroke(x, y);
+    }
+
+    class Enemy {
+        constructor(type) {
+            this.x = PATH[0].x; this.y = PATH[0].y; this.targetIdx = 1;
+            this.type = type; this.dimension = Math.random() > 0.8 ? 'void' : 'reality';
+            this.slowed = false; this.slowTimer = 0;
+            
+            let hpBase = (type === 'boss' ? 9000 : (type === 'epic' ? 800 : 250));
+            let speedBase = (type === 'boss' ? 0.4 : (type === 'epic' ? 0.8 : 1.8));
+            
+            let evolutionMult = game.isUltimate ? 2.0 : 1.0;
+            this.baseSpeed = speedBase * evolutionMult;
+            this.maxHp = hpBase * game.currentHpMult * evolutionMult;
+            this.hp = this.maxHp;
+            this.reward = (type === 'boss' ? 500 : 40);
+            this.radius = (type === 'boss' ? 45 : 16);
+            this.color = (type === 'boss' ? '#bc13fe' : '#00f3ff');
+        }
+        update() {
+            let sMult = (game.dimension === 'virtual') ? 1.5 : 1.0;
+            let curSpeed = this.baseSpeed * sMult;
+            if (this.slowed) { curSpeed *= 0.5; this.slowTimer--; if (this.slowTimer <= 0) this.slowed = false; }
+            let target = PATH[this.targetIdx];
+            let dx = target.x - this.x, dy = target.y - this.y, dist = Math.sqrt(dx*dx + dy*dy);
+            if (dist < curSpeed) {
+                this.targetIdx++;
+                if (this.targetIdx >= PATH.length) { game.hp -= 1; this.hp = 0; updateUI(); return; }
+            } else { this.x += (dx / dist) * curSpeed; this.y += (dy / dist) * curSpeed; }
+        }
+        draw() {
+            let active = (game.dimension === 'virtual' && this.dimension === 'void') || (game.dimension === 'reality' && this.dimension === 'reality');
+            ctx.save(); ctx.globalAlpha = active ? 1.0 : 0.2;
+            ctx.fillStyle = this.color; ctx.beginPath(); ctx.arc(this.x, this.y, this.radius, 0, Math.PI*2); ctx.fill();
+            ctx.fillStyle = "red"; ctx.fillRect(this.x - 15, this.y - 25, 30, 4);
+            ctx.fillStyle = "lime"; ctx.fillRect(this.x - 15, this.y - 25, (this.hp/this.maxHp)*30, 4);
+            ctx.restore();
+        }
+    }
+
+    class Tower {
+        constructor(x, y, type) {
+            this.x = x; this.y = y; this.type = type; this.props = TOWER_TYPES[type];
+            this.cooldown = 0; this.angle = 0;
+        }
+        update() {
+            if (this.cooldown > 0) this.cooldown--;
+            let range = this.props.range * (game.dimension === 'reality' ? 1.2 : 1.0);
+            let target = enemies.find(e => Math.sqrt((e.x-this.x)**2 + (e.y-this.y)**2) < range && e.hp > 0);
+            if (target && this.cooldown <= 0) {
+                this.angle = Math.atan2(target.y-this.y, target.x-this.x);
+                projectiles.push({ x: this.x, y: this.y, target: target, speed: 15, damage: this.props.damage, color: this.props.color, effect: this.props.effect });
+                this.cooldown = this.props.cooldown;
+            }
+        }
+        draw() {
+            ctx.save();
+            if (hoveredTower === this) {
+                ctx.beginPath(); ctx.arc(this.x, this.y, this.props.range * (game.dimension === 'reality' ? 1.2 : 1.0), 0, Math.PI*2);
+                ctx.fillStyle = "rgba(0, 243, 255, 0.05)"; ctx.fill(); ctx.strokeStyle = "rgba(0, 243, 255, 0.2)"; ctx.stroke();
+            }
+            ctx.translate(this.x, this.y); ctx.rotate(this.angle);
+            ctx.strokeStyle = this.props.color; ctx.lineWidth = 2; ctx.strokeRect(-12, -12, 24, 24);
+            ctx.fillStyle = this.props.color; ctx.fillRect(0, -2, 15, 4);
+            ctx.restore();
+        }
+    }
+
+    function updateDifficulty(elapsed) {
+        let countMult = 1.0;
+        if (elapsed >= 540) { // 9分終極進化
+            if(!game.isUltimate) {
+                game.isUltimate = true;
+                document.getElementById('timer-text').classList.add('ultimate-timer');
+                enemies.forEach(e => { e.baseSpeed *= 2; e.maxHp *= 2; e.hp *= 2; });
+            }
+            game.currentSpawnRate = 40; game.currentHpMult = 4.0; countMult = 60.0;
+        } else if (elapsed >= 360) { // 6分狂暴
+            if(!game.isBerserk) { game.isBerserk = true; document.body.classList.add('berserk-mode'); }
+            game.currentSpawnRate = 50; game.currentHpMult = 3.0; countMult = 45.0;
+        } else if (elapsed < 120) { // 初期 50% 血量
+            game.currentSpawnRate = 160; game.currentHpMult = 0.5; countMult = 1.2;
+        } else { 
+            game.currentSpawnRate = 80; game.currentHpMult = 1.8; countMult = 2.5;
+        }
+        game.currentSpawnLimit = Math.floor(game.baseTotalSpawn * countMult);
+    }
+
+    function update() {
+        if (!game.running) return;
+        game.frame++;
+        let elapsed = (Date.now() - game.startTime) / 1000;
+        updateDifficulty(elapsed);
+        document.getElementById('timer-text').innerText = `${Math.floor(elapsed/60).toString().padStart(2,'0')}:${Math.floor(elapsed%60).toString().padStart(2,'0')}`;
+
+        if (game.frame % Math.floor(game.currentSpawnRate) === 0 && game.spawnedInWave < game.currentSpawnLimit) {
+            enemies.push(new Enemy(Math.random()>0.92?'boss':'normal'));
+            game.spawnedInWave++;
+        }
+
+        ctx.fillStyle = "#050505"; ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.strokeStyle = "#151515"; ctx.lineWidth = 55; ctx.lineJoin = "round";
+        ctx.beginPath(); ctx.moveTo(PATH[0].x, PATH[0].y); PATH.forEach(p => ctx.lineTo(p.x, p.y)); ctx.stroke();
+
+        towers.forEach(t => { t.update(); t.draw(); });
+        hoveredTower = towers.find(t => Math.sqrt((t.x-mouseX)**2 + (t.y-mouseY)**2) < 25);
+
+        for (let i = projectiles.length - 1; i >= 0; i--) {
+            let p = projectiles[i]; let dx = p.target.x - p.x, dy = p.target.y - p.y, dist = Math.sqrt(dx*dx+dy*dy);
+            if (dist < 15 || p.target.hp <= 0) projectiles.splice(i, 1);
+            else {
+                if (dist < 20) { p.target.hp -= p.damage; if(p.effect==='slow'){ p.target.slowed=true; p.target.slowTimer=60;}}
+                p.x += (dx/dist)*p.speed; p.y += (dy/dist)*p.speed;
+                ctx.fillStyle = p.color; ctx.beginPath(); ctx.arc(p.x, p.y, 4, 0, Math.PI*2); ctx.fill();
+            }
+        }
+
+        for (let i = enemies.length - 1; i >= 0; i--) {
+            enemies[i].update(); enemies[i].draw();
+            if (enemies[i].hp <= 0) { 
+                // 虛擬模式 1.5 倍獎勵
+                let bonus = (game.dimension === 'virtual') ? 1.5 : 1.0;
+                game.money += enemies[i].reward * bonus; 
+                enemies.splice(i, 1); updateUI(); 
+            }
+        }
+
+        drawHUD();
+        if (game.hp <= 0) endGame("防線陷落", "次元崩毀"); else requestAnimationFrame(update);
+    }
+
+    function drawHUD() {
+        if (!game.selectedTower) {
+            ctx.strokeStyle = "rgba(255,255,255,0.3)"; ctx.strokeRect(mouseX-10, mouseY-10, 20, 20); return;
+        }
+        let type = TOWER_TYPES[game.selectedTower];
+        let pathConflict = isOnPath(mouseX, mouseY);
+        let canPlace = !pathConflict && game.money >= type.cost;
+
+        ctx.beginPath(); ctx.arc(mouseX, mouseY, type.range * (game.dimension === 'reality' ? 1.2 : 1.0), 0, Math.PI*2);
+        ctx.fillStyle = canPlace ? "rgba(57, 255, 20, 0.08)" : "rgba(255, 0, 85, 0.12)"; ctx.fill();
+        ctx.strokeStyle = canPlace ? "var(--neon-green)" : "var(--neon-red)";
+        ctx.setLineDash([5, 5]); ctx.stroke(); ctx.setLineDash([]);
+        
+        if(pathConflict) { ctx.fillStyle = "var(--neon-red)"; ctx.font = "10px Orbitron"; ctx.fillText("PATH BLOCKED", mouseX + 20, mouseY); }
+    }
+
+    function updateUI() {
+        document.getElementById('money').innerText = Math.floor(game.money);
+        document.getElementById('hp').innerText = game.hp;
+        document.getElementById('dim-text').innerText = game.dimension.toUpperCase();
+        document.getElementById('dim-text').style.color = (game.dimension === 'virtual') ? 'var(--neon-purple)' : 'var(--neon-blue)';
+    }
+
+    function endGame(t, d) {
+        game.running = false; document.getElementById('msg-title').innerText = t;
+        document.getElementById('msg-desc').innerHTML = d + `<br>存活時間：${document.getElementById('timer-text').innerText}`;
+        document.getElementById('overlay').style.display = 'flex';
+    }
+
+    canvas.onmousemove = (e) => { let r = canvas.getBoundingClientRect(); mouseX = e.clientX-r.left; mouseY = e.clientY-r.top; };
+    canvas.onclick = () => {
+        if (!game.selectedTower) return;
+        let type = TOWER_TYPES[game.selectedTower];
+        if (!isOnPath(mouseX, mouseY) && game.money >= type.cost) {
+            towers.push(new Tower(mouseX, mouseY, game.selectedTower));
+            game.money -= type.cost; updateUI();
+        }
+    };
+
+    document.getElementById('start-btn').onclick = () => {
+        game.running = true; game.money = 600; game.hp = 20; game.isBerserk = false; game.isUltimate = false;
+        game.frame = 0; game.startTime = Date.now(); enemies = []; towers = []; projectiles = [];
+        document.body.classList.remove('berserk-mode'); document.getElementById('timer-text').classList.remove('ultimate-timer');
+        document.getElementById('overlay').style.display = 'none'; updateUI(); update();
+    };
+
+    window.addEventListener('keydown', (e) => {
+        if (e.code === 'Space') { game.dimension = (game.dimension === 'reality' ? 'virtual' : 'reality'); updateUI(); }
+        if (e.code === 'Escape') { game.selectedTower = null; document.querySelectorAll('.tower-btn').forEach(b => b.classList.remove('selected')); }
+    });
+
+    document.querySelectorAll('.tower-btn').forEach(btn => {
+        btn.onclick = (e) => {
+            e.stopPropagation(); document.querySelectorAll('.tower-btn').forEach(b => b.classList.remove('selected'));
+            btn.classList.add('selected'); game.selectedTower = btn.dataset.type;
+        };
+    });
+</script>
+</body>
+</html>

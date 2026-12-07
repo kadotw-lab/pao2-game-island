@@ -1,0 +1,1741 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>夜班超商大作戰 - Midnight Convenience Store</title>
+    <style>
+        :root {
+            --bg-dark: #090d16;
+            --panel-bg: #131b2e;
+            --panel-border: #243354;
+            --neon-green: #10b981;
+            --neon-orange: #f97316;
+            --neon-red: #ef4444;
+            --neon-purple: #a855f7;
+            --neon-blue: #3b82f6;
+            --text-main: #f8fafc;
+            --text-muted: #94a3b8;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: manipulation;
+            font-family: 'Segoe UI', 'Microsoft JhengHei', sans-serif;
+        }
+
+        body {
+            background-color: var(--bg-dark);
+            color: var(--text-main);
+            height: 100vh;
+            height: 100dvh;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            position: relative;
+        }
+
+        /* 微恐特效遮罩 */
+        #vignette-overlay {
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            z-index: 40;
+            box-shadow: inset 0 0 80px rgba(0, 0, 0, 0.8);
+            transition: box-shadow 0.5s ease, background-color 0.2s ease;
+        }
+
+        .low-san-vignette {
+            box-shadow: inset 0 0 120px rgba(220, 38, 38, 0.55) !important;
+            animation: pulse-red 2s infinite alternate;
+        }
+
+        .flicker-dark {
+            background-color: rgba(0, 0, 0, 0.85) !important;
+        }
+
+        @keyframes pulse-red {
+            0% { box-shadow: inset 0 0 90px rgba(220, 38, 38, 0.4); }
+            100% { box-shadow: inset 0 0 160px rgba(168, 85, 247, 0.65); }
+        }
+
+        @keyframes shake {
+            0%, 100% { transform: translate(0, 0); }
+            20% { transform: translate(-4px, 2px); }
+            40% { transform: translate(4px, -2px); }
+            60% { transform: translate(-3px, -3px); }
+            80% { transform: translate(3px, 3px); }
+        }
+
+        .shake-active {
+            animation: shake 0.3s ease-in-out;
+        }
+
+        .glitch-text {
+            animation: glitch 0.25s infinite;
+            color: var(--neon-red) !important;
+        }
+
+        @keyframes glitch {
+            0% { transform: translate(0); text-shadow: -2px 0 var(--neon-purple), 2px 0 var(--neon-green); }
+            50% { transform: translate(-2px, 1px); text-shadow: 2px 0 var(--neon-red), -2px 0 var(--neon-blue); }
+            100% { transform: translate(2px, -1px); text-shadow: -2px 0 var(--neon-green), 2px 0 var(--neon-purple); }
+        }
+
+        /* 頂部 HUD 狀態列 */
+        header {
+            background: linear-gradient(180deg, #0f172a 0%, #1e293b 100%);
+            border-bottom: 2px solid var(--neon-green);
+            padding: 8px 16px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+            z-index: 20;
+            box-shadow: 0 4px 15px rgba(16, 185, 129, 0.15);
+            flex-wrap: wrap;
+        }
+
+        .store-sign {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-weight: 900;
+            font-size: 1.1rem;
+            letter-spacing: 1px;
+        }
+
+        .sign-stripes {
+            display: flex;
+            flex-direction: column;
+            width: 18px;
+            height: 18px;
+            border-radius: 3px;
+            overflow: hidden;
+        }
+        .sign-stripes span:nth-child(1) { flex: 1; background: var(--neon-orange); }
+        .sign-stripes span:nth-child(2) { flex: 1; background: var(--neon-green); }
+        .sign-stripes span:nth-child(3) { flex: 1; background: var(--neon-red); }
+
+        .hud-stats {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+            flex: 1;
+            justify-content: center;
+            flex-wrap: wrap;
+        }
+
+        .stat-box {
+            display: flex;
+            flex-direction: column;
+            min-width: 110px;
+        }
+
+        .stat-label {
+            font-size: 0.75rem;
+            color: var(--text-muted);
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 3px;
+            font-weight: bold;
+        }
+
+        .progress-track {
+            width: 100%;
+            height: 10px;
+            background: #090d16;
+            border-radius: 5px;
+            overflow: hidden;
+            border: 1px solid #334155;
+        }
+
+        .progress-fill {
+            height: 100%;
+            width: 100%;
+            transition: width 0.3s ease, background-color 0.3s ease;
+        }
+
+        #san-bar { background: var(--neon-purple); }
+        #rep-bar { background: var(--neon-green); }
+
+        .clock-box {
+            background: #000;
+            border: 1px solid var(--neon-green);
+            padding: 4px 12px;
+            border-radius: 6px;
+            font-family: 'Courier New', monospace;
+            font-size: 1.35rem;
+            font-weight: bold;
+            color: var(--neon-green);
+            text-shadow: 0 0 8px rgba(16, 185, 129, 0.7);
+        }
+
+        .money-box {
+            font-size: 1.15rem;
+            font-weight: bold;
+            color: #fbbf24;
+        }
+
+        .hud-controls {
+            display: flex;
+            gap: 8px;
+        }
+
+        .icon-btn {
+            background: #1e293b;
+            border: 1px solid #475569;
+            color: white;
+            min-width: 44px;
+            min-height: 44px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 1.1rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.15s;
+        }
+
+        .icon-btn:hover { background: #334155; border-color: var(--neon-green); }
+        .icon-btn:active { transform: scale(0.95); }
+
+        /* 主遊戲區 Grid */
+        main {
+            flex: 1;
+            display: grid;
+            grid-template-columns: 1.3fr 1fr;
+            grid-template-rows: 1.2fr 1fr auto;
+            gap: 12px;
+            padding: 12px;
+            overflow-y: auto;
+            max-width: 1400px;
+            width: 100%;
+            margin: 0 auto;
+        }
+
+        .zone-panel {
+            background: var(--panel-bg);
+            border: 1px solid var(--panel-border);
+            border-radius: 12px;
+            padding: 12px;
+            display: flex;
+            flex-direction: column;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .zone-title {
+            font-size: 0.9rem;
+            font-weight: bold;
+            color: var(--text-muted);
+            margin-bottom: 8px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid #1e293b;
+            padding-bottom: 6px;
+        }
+
+        /* 1. 收銀台區 */
+        #register-zone {
+            grid-row: 1 / 3;
+            border-color: rgba(16, 185, 129, 0.4);
+        }
+
+        .customer-stage {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            background: radial-gradient(circle at center, #1e293b 0%, #0f172a 100%);
+            border-radius: 10px;
+            padding: 16px;
+            position: relative;
+            min-height: 220px;
+        }
+
+        .queue-indicator {
+            position: absolute;
+            top: 10px;
+            left: 12px;
+            font-size: 0.85rem;
+            background: rgba(0, 0, 0, 0.5);
+            padding: 4px 10px;
+            border-radius: 20px;
+            color: var(--text-muted);
+        }
+
+        .customer-avatar {
+            font-size: 4.5rem;
+            margin: 8px 0;
+            filter: drop-shadow(0 6px 10px rgba(0,0,0,0.6));
+            transition: transform 0.2s;
+        }
+
+        .faceless-effect {
+            filter: blur(5px) contrast(180%) grayscale(100%) !important;
+            animation: float-ghost 2s infinite ease-in-out;
+        }
+
+        @keyframes float-ghost {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-8px); }
+        }
+
+        .speech-bubble {
+            background: #f8fafc;
+            color: #0f172a;
+            padding: 8px 14px;
+            border-radius: 12px;
+            font-weight: bold;
+            font-size: 0.95rem;
+            position: relative;
+            margin-bottom: 6px;
+            text-align: center;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.3);
+            max-width: 90%;
+        }
+
+        .patience-bar-wrap {
+            width: 70%;
+            height: 8px;
+            background: #334155;
+            border-radius: 4px;
+            overflow: hidden;
+            margin-top: 6px;
+        }
+
+        .patience-fill {
+            height: 100%;
+            background: var(--neon-green);
+            width: 100%;
+            transition: width 0.1s linear;
+        }
+
+        /* 零錢散落區 */
+        #coin-area {
+            position: absolute;
+            inset: 0;
+            pointer-events: none;
+        }
+
+        .dropped-coin {
+            position: absolute;
+            width: 46px;
+            height: 46px;
+            background: radial-gradient(circle, #fde047, #ca8a04);
+            border: 2px solid #fef08a;
+            border-radius: 50%;
+            color: #713f12;
+            font-weight: 900;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.85rem;
+            cursor: pointer;
+            pointer-events: auto;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.5);
+            animation: bounce-in 0.3s ease;
+            z-index: 15;
+        }
+
+        @keyframes bounce-in {
+            0% { transform: scale(0); }
+            70% { transform: scale(1.15); }
+            100% { transform: scale(1); }
+        }
+
+        /* 收銀台操作面板 */
+        .counter-actions {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            margin-top: 12px;
+        }
+
+        .action-btn {
+            min-height: 52px;
+            border: none;
+            border-radius: 8px;
+            font-size: 1rem;
+            font-weight: bold;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            color: white;
+            transition: transform 0.1s, opacity 0.2s;
+            padding: 8px;
+        }
+
+        .action-btn:active:not(:disabled) { transform: scale(0.96); }
+        .action-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+        .btn-scan { background: linear-gradient(135deg, #059669, #10b981); }
+        .btn-microwave { background: linear-gradient(135deg, #d97706, #f59e0b); }
+        .btn-kick { background: linear-gradient(135deg, #dc2626, #ef4444); }
+        .btn-lookdown { background: linear-gradient(135deg, #6b21a8, #9333ea); }
+        .btn-coffee {
+            grid-column: 1 / -1;
+            background: linear-gradient(135deg, #451a03, #78350f);
+            border: 1px solid #b45309;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .coffee-cd-overlay {
+            position: absolute;
+            left: 0;
+            top: 0;
+            bottom: 0;
+            background: rgba(0, 0, 0, 0.65);
+            width: 0%;
+            pointer-events: none;
+        }
+
+        /* 2. 走道與監視器防盜區 */
+        #aisle-zone {
+            border-color: rgba(59, 130, 246, 0.4);
+        }
+
+        .aisle-floor {
+            flex: 1;
+            background: repeating-linear-gradient(
+                90deg,
+                #0f172a,
+                #0f172a 30px,
+                #162038 30px,
+                #162038 60px
+            );
+            border-radius: 8px;
+            position: relative;
+            min-height: 130px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+        }
+
+        .door-sensor {
+            position: absolute;
+            top: 8px;
+            right: 10px;
+            font-size: 0.75rem;
+            padding: 3px 8px;
+            border-radius: 4px;
+            background: #1e293b;
+            color: var(--text-muted);
+            border: 1px solid #334155;
+        }
+
+        .door-active {
+            background: var(--neon-green);
+            color: #000;
+            font-weight: bold;
+        }
+
+        .thief-entity {
+            position: absolute;
+            background: rgba(15, 23, 42, 0.9);
+            border: 2px solid var(--neon-red);
+            border-radius: 10px;
+            padding: 8px 12px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            cursor: pointer;
+            box-shadow: 0 0 15px rgba(239, 68, 68, 0.5);
+            animation: sneak 1s infinite alternate;
+            z-index: 10;
+        }
+
+        @keyframes sneak {
+            0% { transform: translateY(0) rotate(-2deg); }
+            100% { transform: translateY(-4px) rotate(2deg); }
+        }
+
+        .ghost-shadow {
+            position: absolute;
+            font-size: 3.5rem;
+            opacity: 0.35;
+            filter: blur(3px);
+            pointer-events: none;
+            animation: ghost-pass 1.5s forwards;
+        }
+
+        @keyframes ghost-pass {
+            0% { left: -10%; opacity: 0; }
+            40% { opacity: 0.5; }
+            100% { left: 110%; opacity: 0; }
+        }
+
+        /* 3. 貨架補貨區 */
+        #shelf-zone {
+            border-color: rgba(249, 115, 22, 0.4);
+        }
+
+        .shelves-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 8px;
+            flex: 1;
+        }
+
+        .shelf-card {
+            background: #0f172a;
+            border: 1px solid #334155;
+            border-radius: 8px;
+            padding: 8px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: space-between;
+            cursor: pointer;
+            transition: all 0.15s;
+            min-height: 110px;
+        }
+
+        .shelf-card:hover { border-color: var(--neon-orange); background: #17233c; }
+        .shelf-card:active { transform: scale(0.96); }
+        .shelf-empty { border-color: var(--neon-red) !important; animation: pulse-border 1s infinite; }
+
+        @keyframes pulse-border {
+            0%, 100% { box-shadow: 0 0 0 rgba(239, 68, 68, 0); }
+            50% { box-shadow: 0 0 12px rgba(239, 68, 68, 0.7); }
+        }
+
+        .stock-dots {
+            display: flex;
+            gap: 4px;
+            margin: 6px 0;
+        }
+
+        .stock-dot {
+            width: 12px;
+            height: 16px;
+            border-radius: 3px;
+            background: #1e293b;
+            border: 1px solid #475569;
+        }
+
+        .stock-dot.filled {
+            background: var(--neon-orange);
+            border-color: #fdba74;
+        }
+
+        /* 4. 底部監視器日誌 */
+        #log-zone {
+            grid-column: 1 / -1;
+            background: #060911;
+            border: 1px solid #1e293b;
+            border-radius: 8px;
+            padding: 8px 12px;
+            height: 76px;
+            overflow-y: auto;
+            font-family: 'Courier New', monospace;
+            font-size: 0.85rem;
+            display: flex;
+            flex-direction: column-reverse;
+        }
+
+        .log-entry {
+            margin-bottom: 3px;
+            line-height: 1.3;
+        }
+        .log-normal { color: #94a3b8; }
+        .log-warn { color: #fbbf24; }
+        .log-danger { color: #f87171; font-weight: bold; }
+        .log-spooky { color: #c084fc; font-style: italic; }
+
+        /* 浮動文字反饋 */
+        .floating-text {
+            position: fixed;
+            pointer-events: none;
+            font-weight: 900;
+            font-size: 1.1rem;
+            text-shadow: 0 2px 4px rgba(0,0,0,0.9);
+            z-index: 100;
+            animation: float-up 1s ease-out forwards;
+        }
+
+        @keyframes float-up {
+            0% { opacity: 1; transform: translateY(0) scale(1); }
+            100% { opacity: 0; transform: translateY(-45px) scale(1.15); }
+        }
+
+        /* 彈窗遮罩 (開始/暫停/結束) */
+        .modal-overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(6, 9, 17, 0.92);
+            backdrop-filter: blur(6px);
+            z-index: 50;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 16px;
+        }
+
+        .modal-card {
+            background: #131b2e;
+            border: 2px solid var(--neon-green);
+            border-radius: 16px;
+            max-width: 540px;
+            width: 100%;
+            padding: 24px;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.8);
+            text-align: center;
+            max-height: 90vh;
+            overflow-y: auto;
+        }
+
+        .modal-card h1 {
+            font-size: 1.8rem;
+            margin-bottom: 8px;
+            color: var(--neon-green);
+            text-shadow: 0 0 12px rgba(16, 185, 129, 0.4);
+        }
+
+        .rules-box {
+            background: #090d16;
+            border: 1px solid #243354;
+            border-radius: 10px;
+            padding: 14px;
+            text-align: left;
+            margin: 16px 0;
+            font-size: 0.9rem;
+            line-height: 1.55;
+            color: #cbd5e1;
+        }
+
+        .rules-box h3 {
+            color: var(--neon-orange);
+            margin-bottom: 6px;
+            font-size: 1rem;
+        }
+
+        .rules-box ul {
+            padding-left: 18px;
+        }
+
+        .rules-box li {
+            margin-bottom: 6px;
+        }
+
+        .primary-btn {
+            background: linear-gradient(135deg, #059669, #10b981);
+            color: white;
+            border: none;
+            padding: 14px 28px;
+            font-size: 1.15rem;
+            font-weight: bold;
+            border-radius: 10px;
+            cursor: pointer;
+            width: 100%;
+            min-height: 50px;
+            box-shadow: 0 4px 15px rgba(16, 185, 129, 0.4);
+            transition: transform 0.15s;
+        }
+
+        .primary-btn:hover { filter: brightness(1.1); }
+        .primary-btn:active { transform: scale(0.97); }
+
+        .stats-summary {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            margin: 16px 0;
+        }
+
+        .summary-item {
+            background: #090d16;
+            padding: 10px;
+            border-radius: 8px;
+            border: 1px solid #1e293b;
+        }
+
+        .summary-item span {
+            display: block;
+            font-size: 0.8rem;
+            color: var(--text-muted);
+        }
+
+        .summary-item strong {
+            font-size: 1.3rem;
+            color: #fbbf24;
+        }
+
+        .hidden { display: none !important; }
+
+        /* RWD 手機端適配 */
+        @media (max-width: 768px) {
+            main {
+                grid-template-columns: 1fr;
+                grid-template-rows: auto auto auto auto;
+                padding: 8px;
+                gap: 8px;
+            }
+            #register-zone { grid-row: auto; }
+            .customer-stage { min-height: 175px; padding: 10px; }
+            .customer-avatar { font-size: 3.5rem; }
+            header { padding: 6px 10px; gap: 6px; }
+            .stat-box { min-width: 85px; }
+            .clock-box { font-size: 1.1rem; padding: 3px 8px; }
+        }
+    </style>
+</head>
+<body>
+
+    <div id="vignette-overlay"></div>
+
+    <!-- 頂部狀態欄 -->
+    <header>
+        <div class="store-sign">
+            <div class="sign-stripes"><span></span><span></span><span></span></div>
+            <span id="store-title">24H 深夜超商</span>
+        </div>
+
+        <div class="hud-stats">
+            <div class="clock-box" id="hud-clock">00:00</div>
+            
+            <div class="stat-box">
+                <div class="stat-label">
+                    <span>🧠 理智值 (SAN)</span>
+                    <span id="san-val">100</span>
+                </div>
+                <div class="progress-track">
+                    <div class="progress-fill" id="san-bar"></div>
+                </div>
+            </div>
+
+            <div class="stat-box">
+                <div class="stat-label">
+                    <span>⭐ 店鋪評價</span>
+                    <span id="rep-val">100</span>
+                </div>
+                <div class="progress-track">
+                    <div class="progress-fill" id="rep-bar"></div>
+                </div>
+            </div>
+
+            <div class="money-box">💰 $<span id="hud-money">0</span></div>
+        </div>
+
+        <div class="hud-controls">
+            <button class="icon-btn" id="btn-mute" title="音效開關">🔊</button>
+            <button class="icon-btn" id="btn-pause" title="暫停遊戲">⏸️</button>
+        </div>
+    </header>
+
+    <!-- 主遊戲互動區 -->
+    <main id="game-board">
+        <!-- 1. 收銀台區 -->
+        <section class="zone-panel" id="register-zone">
+            <div class="zone-title">
+                <span>🏪 收銀櫃檯區</span>
+                <span id="register-status" style="color: var(--neon-green);">待機中</span>
+            </div>
+
+            <div class="customer-stage" id="customer-stage">
+                <div class="queue-indicator">排隊人數：<span id="queue-count">0</span> 人</div>
+                <div class="speech-bubble" id="customer-bubble">歡迎光臨，深夜請小心...</div>
+                <div class="customer-avatar" id="customer-avatar">🏪</div>
+                <div class="patience-bar-wrap" id="patience-wrap" style="visibility: hidden;">
+                    <div class="patience-fill" id="patience-bar"></div>
+                </div>
+                <div id="coin-area"></div>
+            </div>
+
+            <div class="counter-actions">
+                <button class="action-btn btn-scan" id="btn-scan" disabled>
+                    📟 刷條碼 (0/3)
+                </button>
+                <button class="action-btn btn-microwave" id="btn-microwave" disabled>
+                    ♨️ 微波加熱
+                </button>
+                <button class="action-btn btn-kick" id="btn-kick" disabled>
+                    📢 請他離開 (0/5)
+                </button>
+                <button class="action-btn btn-lookdown" id="btn-lookdown" disabled>
+                    🙈 低頭假裝忙碌
+                </button>
+                <button class="action-btn btn-coffee" id="btn-coffee">
+                    <div class="coffee-cd-overlay" id="coffee-cd"></div>
+                    <span>☕ 喝冰美式提神 (SAN +20 / 加速)</span>
+                </button>
+            </div>
+        </section>
+
+        <!-- 2. 監視器與走道區 -->
+        <section class="zone-panel" id="aisle-zone">
+            <div class="zone-title">
+                <span>📹 店內走道 & 自動門</span>
+                <span style="font-size: 0.78rem; color: #94a3b8;">發現可疑人物請立即點擊驅趕！</span>
+            </div>
+            <div class="aisle-floor" id="aisle-floor">
+                <div class="door-sensor" id="door-sensor">🚪 自動門感應器</div>
+                <span style="color: #334155; font-size: 0.85rem;">[ 走道監視畫面正常 ]</span>
+            </div>
+        </section>
+
+        <!-- 3. 貨架補貨區 -->
+        <section class="zone-panel" id="shelf-zone">
+            <div class="zone-title">
+                <span>📦 商品貨架 (點擊補貨)</span>
+                <span style="font-size: 0.78rem; color: var(--neon-orange);">缺貨會引起客訴！</span>
+            </div>
+            <div class="shelves-grid" id="shelves-container">
+                <!-- 由 JS 動態生成 3 個貨架 -->
+            </div>
+        </section>
+
+        <!-- 4. 店員內心獨白與日誌 -->
+        <section id="log-zone">
+            <div class="log-entry log-normal">[00:00] 打卡上班。店長交代：撐到 06:00 就算過關，別亂看奇怪的東西。</div>
+        </section>
+    </main>
+
+    <!-- 開始畫面 Modal -->
+    <div class="modal-overlay" id="start-modal">
+        <div class="modal-card">
+            <h1>🏪 夜班超商大作戰</h1>
+            <p style="color: var(--text-muted); font-size: 0.95rem;">Midnight Convenience Store (00:00 - 06:00)</p>
+            
+            <div class="rules-box">
+                <h3>📋 大夜班員工守則：</h3>
+                <ul>
+                    <li><strong>生存目標：</strong>撐過 3 分鐘（遊戲時間 00:00 至 06:00），確保<strong>理智值 (SAN)</strong> 與<strong>店鋪評價</strong>不歸零。</li>
+                    <li><strong>應付客人：</strong>一般客人點擊<strong>「刷條碼」</strong>或<strong>「微波」</strong>；遇到<strong>零錢魔人</strong>請點擊撿起硬幣；遇到<strong>醉漢</strong>狂點<strong>「請他離開」</strong>。</li>
+                    <li><strong>防範小偷：</strong>走道出現黑衣小偷時，在偷竊條滿之前<strong>點擊他</strong>大喝制止！</li>
+                    <li><strong>及時補貨：</strong>貨架商品被買光時，點擊貨架快速補貨。</li>
+                    <li><strong>⚠️ 靈異警告：</strong>凌晨 2 點後容易發生怪事。若遇到<strong>臉部模糊的無臉客</strong>，千萬別直視，立刻按<strong>「低頭假裝忙碌」</strong>！SAN 值過低時請喝<strong>美式咖啡</strong>。</li>
+                </ul>
+            </div>
+
+            <p style="margin-bottom: 14px; color: #fbbf24; font-weight: bold;">
+                🏆 歷史最高營業額：$<span id="high-score-display">0</span>
+            </p>
+            <button class="primary-btn" id="btn-start-game">💳 打卡上班 (開始遊戲)</button>
+        </div>
+    </div>
+
+    <!-- 暫停畫面 Modal -->
+    <div class="modal-overlay hidden" id="pause-modal">
+        <div class="modal-card">
+            <h1>⏸️ 暫停營業中</h1>
+            <p style="color: var(--text-muted); margin: 16px 0;">去倉庫喘口氣吧，外面的東西暫時進不來...</p>
+            <button class="primary-btn" id="btn-resume-game">▶️ 繼續執勤</button>
+        </div>
+    </div>
+
+    <!-- 結束畫面 Modal -->
+    <div class="modal-overlay hidden" id="end-modal">
+        <div class="modal-card">
+            <h1 id="end-title">🌅 順利下班！</h1>
+            <p id="end-desc" style="color: #cbd5e1; margin-top: 8px; line-height: 1.5;"></p>
+
+            <div class="stats-summary">
+                <div class="summary-item">
+                    <span>本班營業額</span>
+                    <strong id="final-money">$0</strong>
+                </div>
+                <div class="summary-item">
+                    <span>歷史最高紀錄</span>
+                    <strong id="final-highscore">$0</strong>
+                </div>
+                <div class="summary-item">
+                    <span>服務顧客數</span>
+                    <strong id="final-customers" style="color: var(--neon-green);">0 人</strong>
+                </div>
+                <div class="summary-item">
+                    <span>制止小偷數</span>
+                    <strong id="final-thieves" style="color: var(--neon-blue);">0 次</strong>
+                </div>
+            </div>
+
+            <button class="primary-btn" id="btn-restart-game">🔄 再輪一班 (重新開始)</button>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * Web Audio API 音效合成器 (無需任何外部音訊檔案)
+         */
+        class SoundSynthesizer {
+            constructor() {
+                this.ctx = null;
+                this.muted = false;
+            }
+
+            init() {
+                if (!this.ctx) {
+                    const AudioContext = window.AudioContext || window.webkitAudioContext;
+                    this.ctx = new AudioContext();
+                }
+                if (this.ctx.state === 'suspended') {
+                    this.ctx.resume();
+                }
+            }
+
+            toggleMute() {
+                this.muted = !this.muted;
+                return this.muted;
+            }
+
+            playTone(freq, type, duration, vol = 0.15, delay = 0) {
+                if (this.muted || !this.ctx) return;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = type;
+                osc.frequency.setValueAtTime(freq, this.ctx.currentTime + delay);
+                
+                gain.gain.setValueAtTime(vol, this.ctx.currentTime + delay);
+                gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + delay + duration);
+
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(this.ctx.currentTime + delay);
+                osc.stop(this.ctx.currentTime + delay + duration);
+            }
+
+            // 超商自動門叮咚聲
+            playDoorChime() {
+                this.playTone(783.99, 'sine', 0.35, 0.12, 0);    // G5
+                this.playTone(659.25, 'sine', 0.55, 0.12, 0.25); // E5
+            }
+
+            // 條碼機嗶聲
+            playBeep() {
+                this.playTone(2200, 'square', 0.08, 0.08, 0);
+            }
+
+            // 微波爐叮聲
+            playMicrowaveDing() {
+                this.playTone(1760, 'sine', 0.8, 0.18, 0);
+            }
+
+            // 喝咖啡/補貨/金幣音效
+            playSuccess() {
+                this.playTone(523.25, 'triangle', 0.12, 0.15, 0);
+                this.playTone(659.25, 'triangle', 0.12, 0.15, 0.08);
+                this.playTone(783.99, 'triangle', 0.2, 0.15, 0.16);
+            }
+
+            // 警告/扣分聲
+            playAlert() {
+                this.playTone(180, 'sawtooth', 0.25, 0.15, 0);
+                this.playTone(140, 'sawtooth', 0.3, 0.15, 0.15);
+            }
+
+            // 靈異低頻嗡鳴聲
+            playSpooky() {
+                if (this.muted || !this.ctx) return;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(65, this.ctx.currentTime);
+                osc.frequency.linearRampToValueAtTime(42, this.ctx.currentTime + 1.2);
+
+                gain.gain.setValueAtTime(0.18, this.ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 1.3);
+
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start();
+                osc.stop(this.ctx.currentTime + 1.3);
+            }
+        }
+
+        /**
+         * 主遊戲控制器
+         */
+        class MidnightStoreGame {
+            constructor() {
+                this.sfx = new SoundSynthesizer();
+                this.highScore = parseInt(localStorage.getItem('midnight_store_highscore') || '0', 10);
+                
+                // 遊戲核心變數
+                this.state = 'START'; // START, PLAYING, PAUSED, ENDED
+                this.totalDuration = 180; // 180秒 = 遊戲內 6 小時 (00:00 ~ 06:00)
+                this.elapsedTime = 0;
+                this.san = 100;
+                this.reputation = 100;
+                this.money = 0;
+                this.servedCount = 0;
+                this.caughtThievesCount = 0;
+
+                // 咖啡冷卻與加速狀態
+                this.coffeeCooldown = 0;
+                this.coffeeMaxCooldown = 20;
+                this.buffTimer = 0;
+
+                // 貨架資料
+                this.shelves = [
+                    { id: 0, name: '飲料冰櫃', icon: '🥤', stock: 5, max: 5 },
+                    { id: 1, name: '微波鮮食', icon: '🍱', stock: 5, max: 5 },
+                    { id: 2, name: '日用泡麵', icon: '🍜', stock: 5, max: 5 }
+                ];
+
+                // 客人排隊系統
+                this.customerQueue = [];
+                this.currentCustomer = null;
+                this.microwaveState = 'IDLE'; // IDLE, HEATING, READY
+                this.microwaveTimer = 0;
+
+                // 小偷列表
+                this.thieves = [];
+
+                // 計時器參考
+                this.mainLoopId = null;
+                this.lastTimestamp = 0;
+                this.spawnCustomerTimer = 2;
+                this.spawnThiefTimer = 10;
+                this.spookyEventTimer = 14;
+                this.stockConsumeTimer = 6;
+
+                this.initDOM();
+                this.bindEvents();
+                this.renderShelves();
+                document.getElementById('high-score-display').textContent = this.highScore;
+            }
+
+            initDOM() {
+                this.dom = {
+                    clock: document.getElementById('hud-clock'),
+                    sanVal: document.getElementById('san-val'),
+                    sanBar: document.getElementById('san-bar'),
+                    repVal: document.getElementById('rep-val'),
+                    repBar: document.getElementById('rep-bar'),
+                    money: document.getElementById('hud-money'),
+                    storeTitle: document.getElementById('store-title'),
+                    vignette: document.getElementById('vignette-overlay'),
+                    gameBoard: document.getElementById('game-board'),
+                    
+                    // 收銀台
+                    regStatus: document.getElementById('register-status'),
+                    queueCount: document.getElementById('queue-count'),
+                    custBubble: document.getElementById('customer-bubble'),
+                    custAvatar: document.getElementById('customer-avatar'),
+                    patienceWrap: document.getElementById('patience-wrap'),
+                    patienceBar: document.getElementById('patience-bar'),
+                    coinArea: document.getElementById('coin-area'),
+
+                    // 按鈕
+                    btnScan: document.getElementById('btn-scan'),
+                    btnMicrowave: document.getElementById('btn-microwave'),
+                    btnKick: document.getElementById('btn-kick'),
+                    btnLookdown: document.getElementById('btn-lookdown'),
+                    btnCoffee: document.getElementById('btn-coffee'),
+                    coffeeCd: document.getElementById('coffee-cd'),
+
+                    // 走道與貨架
+                    aisleFloor: document.getElementById('aisle-floor'),
+                    doorSensor: document.getElementById('door-sensor'),
+                    shelvesContainer: document.getElementById('shelves-container'),
+                    logZone: document.getElementById('log-zone'),
+
+                    // 彈窗
+                    startModal: document.getElementById('start-modal'),
+                    pauseModal: document.getElementById('pause-modal'),
+                    endModal: document.getElementById('end-modal')
+                };
+            }
+
+            bindEvents() {
+                document.getElementById('btn-start-game').addEventListener('click', () => {
+                    this.sfx.init();
+                    this.startGame();
+                });
+
+                document.getElementById('btn-restart-game').addEventListener('click', () => {
+                    this.startGame();
+                });
+
+                document.getElementById('btn-pause').addEventListener('click', () => {
+                    if (this.state === 'PLAYING') {
+                        this.state = 'PAUSED';
+                        this.dom.pauseModal.classList.remove('hidden');
+                    }
+                });
+
+                document.getElementById('btn-resume-game').addEventListener('click', () => {
+                    if (this.state === 'PAUSED') {
+                        this.state = 'PLAYING';
+                        this.lastTimestamp = performance.now();
+                        this.dom.pauseModal.classList.add('hidden');
+                    }
+                });
+
+                document.getElementById('btn-mute').addEventListener('click', (e) => {
+                    this.sfx.init();
+                    const isMuted = this.sfx.toggleMute();
+                    e.currentTarget.textContent = isMuted ? '🔇' : '🔊';
+                });
+
+                // 收銀台操作事件
+                this.dom.btnScan.addEventListener('click', (e) => this.handleScan(e));
+                this.dom.btnMicrowave.addEventListener('click', (e) => this.handleMicrowave(e));
+                this.dom.btnKick.addEventListener('click', (e) => this.handleKick(e));
+                this.dom.btnLookdown.addEventListener('click', (e) => this.handleLookDown(e));
+                this.dom.btnCoffee.addEventListener('click', (e) => this.handleDrinkCoffee(e));
+            }
+
+            startGame() {
+                // 清除舊狀態與迴圈
+                if (this.mainLoopId) cancelAnimationFrame(this.mainLoopId);
+                
+                this.state = 'PLAYING';
+                this.elapsedTime = 0;
+                this.san = 100;
+                this.reputation = 100;
+                this.money = 0;
+                this.servedCount = 0;
+                this.caughtThievesCount = 0;
+                this.coffeeCooldown = 0;
+                this.buffTimer = 0;
+
+                this.customerQueue = [];
+                this.currentCustomer = null;
+                this.microwaveState = 'IDLE';
+                this.microwaveTimer = 0;
+                this.thieves = [];
+
+                this.shelves.forEach(s => s.stock = 5);
+
+                this.spawnCustomerTimer = 1.5;
+                this.spawnThiefTimer = 8;
+                this.spookyEventTimer = 12;
+                this.stockConsumeTimer = 5;
+
+                // 重置 UI
+                this.dom.startModal.classList.add('hidden');
+                this.dom.pauseModal.classList.add('hidden');
+                this.dom.endModal.classList.add('hidden');
+                this.dom.vignette.className = '';
+                this.dom.storeTitle.classList.remove('glitch-text');
+                this.dom.coinArea.innerHTML = '';
+                this.dom.logZone.innerHTML = '<div class="log-entry log-normal">[00:00] 打卡上班。店長交代：撐到 06:00 就算過關，別亂看奇怪的東西。</div>';
+                
+                // 清除走道上的小偷元素
+                document.querySelectorAll('.thief-entity').forEach(el => el.remove());
+
+                this.renderShelves();
+                this.updateCustomerUI();
+                this.updateHUD();
+
+                this.lastTimestamp = performance.now();
+                this.mainLoopId = requestAnimationFrame((ts) => this.gameLoop(ts));
+                this.sfx.playDoorChime();
+            }
+
+            gameLoop(timestamp) {
+                if (this.state === 'ENDED') return;
+
+                const dt = Math.min((timestamp - this.lastTimestamp) / 1000, 0.1);
+                this.lastTimestamp = timestamp;
+
+                if (this.state === 'PLAYING') {
+                    this.update(dt);
+                }
+
+                this.mainLoopId = requestAnimationFrame((ts) => this.gameLoop(ts));
+            }
+
+            update(dt) {
+                // 1. 更新班表時間 (180秒 = 6小時)
+                this.elapsedTime += dt;
+                if (this.elapsedTime >= this.totalDuration) {
+                    this.endGame(true, '恭喜撐到天亮！早班同事已經來接班了，你完美度過了詭異的大夜班。');
+                    return;
+                }
+
+                // 計算當前虛擬小時 (0 ~ 5)
+                const virtualHour = Math.floor((this.elapsedTime / this.totalDuration) * 6);
+                const difficultyMultiplier = 1 + (virtualHour * 0.14); // 越晚節奏越快
+
+                // 2. 咖啡冷卻與加速 Buff
+                if (this.coffeeCooldown > 0) {
+                    this.coffeeCooldown = Math.max(0, this.coffeeCooldown - dt);
+                }
+                if (this.buffTimer > 0) {
+                    this.buffTimer = Math.max(0, this.buffTimer - dt);
+                }
+
+                // 3. 客人生成邏輯
+                this.spawnCustomerTimer -= dt * difficultyMultiplier;
+                if (this.spawnCustomerTimer <= 0) {
+                    this.spawnCustomer(virtualHour);
+                    this.spawnCustomerTimer = Math.max(3.5, 7.5 - virtualHour * 0.6);
+                }
+
+                // 4. 處理當前櫃檯客人
+                if (!this.currentCustomer && this.customerQueue.length > 0) {
+                    this.currentCustomer = this.customerQueue.shift();
+                    this.microwaveState = 'IDLE';
+                    this.microwaveTimer = 0;
+                    this.setupCustomerStage();
+                }
+
+                if (this.currentCustomer) {
+                    this.updateCurrentCustomer(dt);
+                }
+
+                // 5. 貨架自然消耗與缺貨懲罰
+                this.stockConsumeTimer -= dt * difficultyMultiplier;
+                if (this.stockConsumeTimer <= 0) {
+                    this.consumeRandomShelf();
+                    this.stockConsumeTimer = 6.5;
+                }
+
+                // 6. 小偷生成與偷竊進度
+                this.spawnThiefTimer -= dt * difficultyMultiplier;
+                if (this.spawnThiefTimer <= 0) {
+                    this.spawnThief();
+                    this.spawnThiefTimer = Math.max(6, 13 - virtualHour * 1.1);
+                }
+                this.updateThieves(dt);
+
+                // 7. 微恐靈異事件 (凌晨 02:00 後頻率大增)
+                const spookyRate = (virtualHour >= 2 && virtualHour <= 4) ? 1.8 : 0.8;
+                this.spookyEventTimer -= dt * spookyRate;
+                if (this.spookyEventTimer <= 0) {
+                    this.triggerSpookyEvent(virtualHour);
+                    this.spookyEventTimer = 11 + Math.random() * 7;
+                }
+
+                // 8. 檢查失敗條件
+                if (this.san <= 0) {
+                    this.san = 0;
+                    this.updateHUD();
+                    this.endGame(false, '你的理智徹底斷線，對著空氣大喊大叫並衝出了超商，被送往醫院休養...');
+                    return;
+                }
+                if (this.reputation <= 0) {
+                    this.reputation = 0;
+                    this.updateHUD();
+                    this.endGame(false, '客訴電話打爆了總公司，貨架也被小偷搬空，天還沒亮你就收到了店長的開除簡訊！');
+                    return;
+                }
+
+                this.updateHUD();
+            }
+
+            // ================= 客人系統 =================
+            spawnCustomer(virtualHour) {
+                if (this.customerQueue.length >= 4) return;
+
+                this.triggerDoorSensor();
+                this.sfx.playDoorChime();
+
+                const pool = [
+                    { type: 'SCAN', avatar: '🧑‍💼', name: '加班上班族', text: '麻煩幫我刷這幾樣結帳，謝謝。', patience: 16, reward: 120, scansNeeded: 3 },
+                    { type: 'MICROWAVE', avatar: '👩‍🎓', name: '夜衝大學生', text: '店員你好，這個便當幫我微波！', patience: 18, reward: 150 },
+                    { type: 'COINS', avatar: '👵', name: '零錢魔人', text: '等我一下喔...哎呀零錢掉滿地了！', patience: 18, reward: 100, coinsNeeded: 4 },
+                    { type: 'DRUNK', avatar: '🥴', name: '醉漢鬧事者', text: '嗝～把你們店裡最貴的酒交出來！', patience: 14, reward: 80, kicksNeeded: 5 }
+                ];
+
+                // 凌晨 1 點後機率出現無臉怪客
+                if (virtualHour >= 1 && Math.random() < 0.25) {
+                    pool.push({
+                        type: 'FACELESS',
+                        avatar: '👤',
+                        name: '？？？',
+                        text: '......（它沒有五官，正死死盯著你）',
+                        patience: 10,
+                        reward: 200,
+                        lookDownNeeded: 4
+                    });
+                }
+
+                const template = pool[Math.floor(Math.random() * pool.length)];
+                const customer = {
+                    ...template,
+                    maxPatience: template.patience,
+                    progress: 0
+                };
+
+                this.customerQueue.push(customer);
+                this.dom.queueCount.textContent = this.customerQueue.length;
+            }
+
+            setupCustomerStage() {
+                const c = this.currentCustomer;
+                this.dom.coinArea.innerHTML = '';
+                this.dom.queueCount.textContent = this.customerQueue.length;
+
+                if (c.type === 'FACELESS') {
+                    this.dom.custAvatar.classList.add('faceless-effect');
+                    this.sfx.playSpooky();
+                    this.addLog('無臉客人站到了櫃檯前！千萬別直視它，快低頭！', 'spooky');
+                } else {
+                    this.dom.custAvatar.classList.remove('faceless-effect');
+                }
+
+                if (c.type === 'COINS') {
+                    // 在收銀台區域生成散落硬幣
+                    for (let i = 0; i < c.coinsNeeded; i++) {
+                        const coin = document.createElement('div');
+                        coin.className = 'dropped-coin';
+                        coin.textContent = '$10';
+                        coin.style.left = (15 + Math.random() * 65) + '%';
+                        coin.style.top = (25 + Math.random() * 55) + '%';
+                        coin.addEventListener('click', (e) => {
+                            e.stopPropagation();
+                            this.sfx.playBeep();
+                            coin.remove();
+                            c.progress++;
+                            this.spawnFloatingText(e.clientX, e.clientY, '撿起 $10', '#fde047');
+                            if (c.progress >= c.coinsNeeded) {
+                                this.completeCustomer(e.clientX, e.clientY);
+                            }
+                        });
+                        this.dom.coinArea.appendChild(coin);
+                    }
+                }
+
+                this.updateCustomerUI();
+            }
+
+            updateCurrentCustomer(dt) {
+                const c = this.currentCustomer;
+                c.patience -= dt;
+
+                // 特殊客人的持續傷害效果
+                if (c.type === 'DRUNK') {
+                    this.san = Math.max(0, this.san - dt * 2.5);
+                } else if (c.type === 'FACELESS') {
+                    this.san = Math.max(0, this.san - dt * 5.5);
+                }
+
+                // 微波爐計時
+                if (c.type === 'MICROWAVE' && this.microwaveState === 'HEATING') {
+                    const speed = this.buffTimer > 0 ? 1.6 : 1;
+                    this.microwaveTimer -= dt * speed;
+                    this.dom.btnMicrowave.textContent = `♨️ 加熱中 (${Math.ceil(this.microwaveTimer)}s)`;
+                    if (this.microwaveTimer <= 0) {
+                        this.microwaveState = 'READY';
+                        this.sfx.playMicrowaveDing();
+                        this.dom.btnMicrowave.textContent = '🍱 取出便當交給客人！';
+                        this.dom.btnMicrowave.disabled = false;
+                    }
+                }
+
+                // 更新耐心條
+                const pct = Math.max(0, (c.patience / c.maxPatience) * 100);
+                this.dom.patienceBar.style.width = pct + '%';
+                this.dom.patienceBar.style.backgroundColor = pct < 30 ? 'var(--neon-red)' : 'var(--neon-green)';
+
+                // 耐心耗盡
+                if (c.patience <= 0) {
+                    this.sfx.playAlert();
+                    if (c.type === 'FACELESS') {
+                        this.san = Math.max(0, this.san - 15);
+                        this.addLog('無臉客人悄無聲息地消失了，但你感到一陣暈眩 (SAN -15)', 'spooky');
+                    } else {
+                        this.reputation = Math.max(0, this.reputation - 12);
+                        this.addLog(`${c.name} 等太久氣沖沖地走了！(評價 -12)`, 'danger');
+                    }
+                    this.currentCustomer = null;
+                    this.dom.coinArea.innerHTML = '';
+                    this.updateCustomerUI();
+                }
+            }
+
+            updateCustomerUI() {
+                const c = this.currentCustomer;
+                // 重置所有按鈕
+                this.dom.btnScan.disabled = true;
+                this.dom.btnMicrowave.disabled = true;
+                this.dom.btnKick.disabled = true;
+                this.dom.btnLookdown.disabled = true;
+
+                this.dom.btnScan.textContent = '📟 刷條碼 (0/3)';
+                this.dom.btnMicrowave.textContent = '♨️ 微波加熱';
+                this.dom.btnKick.textContent = '📢 請他離開 (0/5)';
+                this.dom.btnLookdown.textContent = '🙈 低頭假裝忙碌';
+
+                if (!c) {
+                    this.dom.regStatus.textContent = '待機中';
+                    this.dom.regStatus.style.color = 'var(--neon-green)';
+                    this.dom.custAvatar.textContent = '🏪';
+                    this.dom.custAvatar.classList.remove('faceless-effect');
+                    this.dom.custBubble.textContent = '目前櫃檯沒有客人，注意貨架與監視器...';
+                    this.dom.patienceWrap.style.visibility = 'hidden';
+                    return;
+                }
+
+                this.dom.regStatus.textContent = `服務中：${c.name}`;
+                this.dom.regStatus.style.color = c.type === 'FACELESS' ? 'var(--neon-purple)' : '#fbbf24';
+                this.dom.custAvatar.textContent = c.avatar;
+                this.dom.custBubble.textContent = c.text;
+                this.dom.patienceWrap.style.visibility = 'visible';
+
+                if (c.type === 'SCAN') {
+                    this.dom.btnScan.disabled = false;
+                    this.dom.btnScan.textContent = `📟 刷條碼 (${c.progress}/${c.scansNeeded})`;
+                } else if (c.type === 'MICROWAVE') {
+                    if (this.microwaveState === 'IDLE') {
+                        this.dom.btnMicrowave.disabled = false;
+                        this.dom.btnMicrowave.textContent = '♨️ 放入微波爐 (3秒)';
+                    } else if (this.microwaveState === 'READY') {
+                        this.dom.btnMicrowave.disabled = false;
+                        this.dom.btnMicrowave.textContent = '🍱 取出便當交給客人！';
+                    }
+                } else if (c.type === 'DRUNK') {
+                    this.dom.btnKick.disabled = false;
+                    this.dom.btnKick.textContent = `📢 請他離開 (${c.progress}/${c.kicksNeeded})`;
+                } else if (c.type === 'FACELESS') {
+                    this.dom.btnLookdown.disabled = false;
+                    this.dom.btnLookdown.textContent = `🙈 低頭假裝忙碌 (${c.progress}/${c.lookDownNeeded})`;
+                }
+            }
+
+            handleScan(e) {
+                const c = this.currentCustomer;
+                if (!c || c.type !== 'SCAN') return;
+                this.sfx.playBeep();
+                c.progress += (this.buffTimer > 0 ? 2 : 1);
+                if (c.progress >= c.scansNeeded) {
+                    this.completeCustomer(e.clientX, e.clientY);
+                } else {
+                    this.updateCustomerUI();
+                }
+            }
+
+            handleMicrowave(e) {
+                const c = this.currentCustomer;
+                if (!c || c.type !== 'MICROWAVE') return;
+                if (this.microwaveState === 'IDLE') {
+                    this.sfx.playBeep();
+                    this.microwaveState = 'HEATING';
+                    this.microwaveTimer = 3.0;
+                    this.dom.btnMicrowave.disabled = true;
+                } else if (this.microwaveState === 'READY') {
+                    this.completeCustomer(e.clientX, e.clientY);
+                }
+            }
+
+            handleKick(e) {
+                const c = this.currentCustomer;
+                if (!c || c.type !== 'DRUNK') return;
+                this.sfx.playBeep();
+                c.progress++;
+                this.triggerShake();
+                if (c.progress >= c.kicksNeeded) {
+                    this.addLog('成功把鬧事醉漢請出超商！', 'normal');
+                    this.completeCustomer(e.clientX, e.clientY);
+                } else {
+                    this.updateCustomerUI();
+                }
+            }
+
+            handleLookDown(e) {
+                const c = this.currentCustomer;
+                if (!c || c.type !== 'FACELESS') return;
+                this.sfx.playBeep();
+                c.progress++;
+                if (c.progress >= c.lookDownNeeded) {
+                    this.addLog('你低著頭快速結完帳，感覺一陣冷風吹過，它離開了...', 'spooky');
+                    this.completeCustomer(e.clientX, e.clientY);
+                } else {
+                    this.updateCustomerUI();
+                }
+            }
+
+            completeCustomer(x, y) {
+                const c = this.currentCustomer;
+                this.sfx.playSuccess();
+                this.money += c.reward;
+                this.reputation = Math.min(100, this.reputation + 2);
+                this.servedCount++;
+
+                this.spawnFloatingText(x, y, `+$${c.reward} 評價+2`, '#10b981');
+                this.currentCustomer = null;
+                this.dom.coinArea.innerHTML = '';
+                this.updateCustomerUI();
+            }
+
+            handleDrinkCoffee(e) {
+                if (this.coffeeCooldown > 0) return;
+                this.sfx.playSuccess();
+                this.san = Math.min(100, this.san + 20);
+                this.coffeeCooldown = this.coffeeMaxCooldown;
+                this.buffTimer = 8; // 8秒動作加速
+                this.spawnFloatingText(e.clientX, e.clientY, 'SAN +20！精神百倍！', '#c084fc');
+                this.addLog('喝了一大口大冰美，咖啡因讓你清醒了不少（8秒操作加速）。', 'normal');
+                this.updateHUD();
+            }
+
+            // ================= 貨架補貨系統 =================
+            renderShelves() {
+                this.dom.shelvesContainer.innerHTML = '';
+                this.shelves.forEach(shelf => {
+                    const card = document.createElement('div');
+                    card.className = `shelf-card ${shelf.stock === 0 ? 'shelf-empty' : ''}`;
+                    
+                    let dotsHTML = '';
+                    for (let i = 0; i < shelf.max; i++) {
+                        dotsHTML += `<div class="stock-dot ${i < shelf.stock ? 'filled' : ''}"></div>`;
+                    }
+
+                    card.innerHTML = `
+                        <div style="font-size: 1.8rem;">${shelf.icon}</div>
+                        <div style="font-size: 0.85rem; font-weight: bold;">${shelf.name}</div>
+                        <div class="stock-dots">${dotsHTML}</div>
+                        <div style="font-size: 0.75rem; color: ${shelf.stock === 0 ? 'var(--neon-red)' : 'var(--text-muted)'};">
+                            ${shelf.stock === 0 ? '⚠️ 已售完！點擊補貨' : `庫存 ${shelf.stock}/${shelf.max}`}
+                        </div>
+                    `;
+
+                    card.addEventListener('click', (e) => {
+                        if (shelf.stock < shelf.max) {
+                            this.sfx.playBeep();
+                            shelf.stock = Math.min(shelf.max, shelf.stock + (this.buffTimer > 0 ? 5 : 2));
+                            this.spawnFloatingText(e.clientX, e.clientY, '補貨 +2', '#f97316');
+                            this.renderShelves();
+                        }
+                    });
+
+                    this.dom.shelvesContainer.appendChild(card);
+                });
+            }
+
+            consumeRandomShelf() {
+                const target = this.shelves[Math.floor(Math.random() * this.shelves.length)];
+                if (target.stock > 0) {
+                    target.stock--;
+                    if (target.stock === 0) {
+                        this.sfx.playAlert();
+                        this.addLog(`警告：【${target.name}】貨架已經空了，請盡快補貨！`, 'warn');
+                    }
+                } else {
+                    // 已經全空還不補貨，扣評價
+                    this.reputation = Math.max(0, this.reputation - 5);
+                    this.addLog(`客人抱怨【${target.name}】架上空空如也！(評價 -5)`, 'danger');
+                }
+                this.renderShelves();
+            }
+
+            // ================= 防範小偷系統 =================
+            spawnThief() {
+                if (this.thieves.length >= 2) return;
+                
+                const id = Date.now() + Math.random();
+                const el = document.createElement('div');
+                el.className = 'thief-entity';
+                el.style.left = (15 + Math.random() * 55) + '%';
+                el.style.top = (25 + Math.random() * 35) + '%';
+                el.innerHTML = `
+                    <div style="font-size: 2rem;">🥷</div>
+                    <div style="font-size: 0.75rem; font-weight: bold; color: #fca5a5;">鬼祟小偷！點擊驅趕</div>
+                    <div style="width: 70px; height: 6px; background: #334155; border-radius: 3px; margin-top: 4px; overflow: hidden;">
+                        <div class="thief-bar" style="width: 0%; height: 100%; background: var(--neon-red);"></div>
+                    </div>
+                `;
+
+                const thiefObj = { id, el, progress: 0, maxTime: 6.5 };
+
+                el.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    this.sfx.playSuccess();
+                    this.money += 100;
+                    this.caughtThievesCount++;
+                    this.spawnFloatingText(e.clientX, e.clientY, '抓到小偷！獎金+$100', '#3b82f6');
+                    this.addLog('你大喝一聲「先生請結帳！」，小偷嚇得落荒而逃！', 'normal');
+                    this.removeThief(id);
+                });
+
+                this.dom.aisleFloor.appendChild(el);
+                this.thieves.push(thiefObj);
+                this.addLog('監視器畫面出現可疑黑衣人正在偷塞商品！', 'warn');
+            }
+
+            updateThieves(dt) {
+                for (let i = this.thieves.length - 1; i >= 0; i--) {
+                    const t = this.thieves[i];
+                    t.progress += dt;
+                    const pct = Math.min(100, (t.progress / t.maxTime) * 100);
+                    t.el.querySelector('.thief-bar').style.width = pct + '%';
+
+                    if (t.progress >= t.maxTime) {
+                        // 偷竊得逞
+                        this.sfx.playAlert();
+                        this.reputation = Math.max(0, this.reputation - 15);
+                        this.money = Math.max(0, this.money - 150);
+                        this.triggerShake();
+                        this.addLog('糟糕！小偷得手逃跑了！(營業額 -$150 / 評價 -15)', 'danger');
+                        this.removeThief(t.id);
+                    }
+                }
+            }
+
+            removeThief(id) {
+                const idx = this.thieves.findIndex(t => t.id === id);
+                if (idx !== -1) {
+                    this.thieves[idx].el.remove();
+                    this.thieves.splice(idx, 1);
+                }
+            }
+
+            // ================= 微恐靈異事件 =================
+            triggerSpookyEvent(virtualHour) {
+                const events = [
+                    () => {
+                        // 1. 日光燈閃爍
+                        this.sfx.playSpooky();
+                        this.dom.vignette.classList.add('flicker-dark');
+                        this.san = Math.max(0, this.san - 6);
+                        this.addLog('頭頂的日光燈管突然劇烈閃爍，發出滋滋的電流聲... (SAN -6)', 'spooky');
+                        setTimeout(() => this.dom.vignette.classList.remove('flicker-dark'), 250);
+                        setTimeout(() => this.dom.vignette.classList.add('flicker-dark'), 450);
+                        setTimeout(() => this.dom.vignette.classList.remove('flicker-dark'), 700);
+                    },
+                    () => {
+                        // 2. 自動門空響 + 黑影閃過
+                        this.sfx.playDoorChime();
+                        this.triggerDoorSensor();
+                        this.san = Math.max(0, this.san - 7);
+                        const shadow = document.createElement('div');
+                        shadow.className = 'ghost-shadow';
+                        shadow.textContent = '👤';
+                        this.dom.aisleFloor.appendChild(shadow);
+                        setTimeout(() => shadow.remove(), 1600);
+                        this.addLog('自動門「叮咚」打開了，但監視器只拍到一道黑影一閃而過... (SAN -7)', 'spooky');
+                    },
+                    () => {
+                        // 3. 冰箱門自己打開
+                        this.sfx.playSpooky();
+                        this.triggerShake();
+                        this.san = Math.max(0, this.san - 5);
+                        this.addLog('身後的飲料冰櫃門「砰」一聲自己彈開了，裡面冷氣直冒... (SAN -5)', 'spooky');
+                    }
+                ];
+
+                const chosen = events[Math.floor(Math.random() * events.length)];
+                chosen();
+            }
+
+            triggerDoorSensor() {
+                this.dom.doorSensor.classList.add('door-active');
+                this.dom.doorSensor.textContent = '🔔 叮咚！感應觸發';
+                setTimeout(() => {
+                    this.dom.doorSensor.classList.remove('door-active');
+                    this.dom.doorSensor.textContent = '🚪 自動門感應器';
+                }, 1500);
+            }
+
+            // ================= UI 更新與特效輔助 =================
+            updateHUD() {
+                // 虛擬時鐘計算 (00:00 ~ 06:00)
+                const totalVirtualMinutes = Math.floor((this.elapsedTime / this.totalDuration) * 360);
+                const hrs = String(Math.floor(totalVirtualMinutes / 60)).padStart(2, '0');
+                const mins = String(totalVirtualMinutes % 60).padStart(2, '0');
+                this.dom.clock.textContent = `${hrs}:${mins}`;
+
+                // SAN 與 評價
+                const sanInt = Math.ceil(this.san);
+                const repInt = Math.ceil(this.reputation);
+                this.dom.sanVal.textContent = sanInt;
+                this.dom.sanBar.style.width = sanInt + '%';
+                this.dom.repVal.textContent = repInt;
+                this.dom.repBar.style.width = repInt + '%';
+
+                // 低理智值微恐視覺效果
+                if (sanInt <= 35) {
+                    this.dom.vignette.classList.add('low-san-vignette');
+                    this.dom.storeTitle.classList.add('glitch-text');
+                    this.dom.storeTitle.textContent = '24H 逃不出去';
+                } else {
+                    this.dom.vignette.classList.remove('low-san-vignette');
+                    this.dom.storeTitle.classList.remove('glitch-text');
+                    this.dom.storeTitle.textContent = '24H 深夜超商';
+                }
+
+                // 金錢
+                this.dom.money.textContent = this.money;
+
+                // 咖啡冷卻進度條
+                if (this.coffeeCooldown > 0) {
+                    this.dom.btnCoffee.disabled = true;
+                    const cdPct = (this.coffeeCooldown / this.coffeeMaxCooldown) * 100;
+                    this.dom.coffeeCd.style.width = cdPct + '%';
+                } else {
+                    this.dom.btnCoffee.disabled = false;
+                    this.dom.coffeeCd.style.width = '0%';
+                }
+            }
+
+            addLog(msg, type = 'normal') {
+                const timeStr = this.dom.clock.textContent;
+                const entry = document.createElement('div');
+                entry.className = `log-entry log-${type}`;
+                entry.textContent = `[${timeStr}] ${msg}`;
+                this.dom.logZone.prepend(entry);
+
+                // 限制最大日誌數量避免 DOM 過重
+                if (this.dom.logZone.children.length > 25) {
+                    this.dom.logZone.lastChild.remove();
+                }
+            }
+
+            spawnFloatingText(x, y, text, color) {
+                const el = document.createElement('div');
+                el.className = 'floating-text';
+                el.textContent = text;
+                el.style.color = color;
+                el.style.left = (x || window.innerWidth / 2) + 'px';
+                el.style.top = (y || window.innerHeight / 2) + 'px';
+                document.body.appendChild(el);
+                setTimeout(() => el.remove(), 1000);
+            }
+
+            triggerShake() {
+                this.dom.gameBoard.classList.remove('shake-active');
+                void this.dom.gameBoard.offsetWidth; // 觸發 reflow
+                this.dom.gameBoard.classList.add('shake-active');
+            }
+
+            endGame(isVictory, reason) {
+                this.state = 'ENDED';
+                if (this.mainLoopId) cancelAnimationFrame(this.mainLoopId);
+
+                if (isVictory) {
+                    this.sfx.playSuccess();
+                } else {
+                    this.sfx.playSpooky();
+                }
+
+                // 更新最高紀錄
+                if (this.money > this.highScore) {
+                    this.highScore = this.money;
+                    localStorage.setItem('midnight_store_highscore', this.highScore.toString());
+                }
+
+                const titleEl = document.getElementById('end-title');
+                titleEl.textContent = isVictory ? '🌅 06:00 順利下班！' : '💀 班表強制終止';
+                titleEl.style.color = isVictory ? 'var(--neon-green)' : 'var(--neon-red)';
+
+                document.getElementById('end-desc').textContent = reason;
+                document.getElementById('final-money').textContent = `$${this.money}`;
+                document.getElementById('final-highscore').textContent = `$${this.highScore}`;
+                document.getElementById('final-customers').textContent = `${this.servedCount} 人`;
+                document.getElementById('final-thieves').textContent = `${this.caughtThievesCount} 次`;
+
+                this.dom.endModal.classList.remove('hidden');
+            }
+        }
+
+        // 啟動遊戲實例
+        window.addEventListener('DOMContentLoaded', () => {
+            new MidnightStoreGame();
+        });
+    </script>
+</body>
+</html>

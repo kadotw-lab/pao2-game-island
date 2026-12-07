@@ -1,0 +1,1993 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>神廟逃亡：古老遺跡 - Temple Run 3D</title>
+    <!-- 引入 Tailwind CSS 與 Google Fonts 古典冒險字體 -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Noto+Serif+TC:wght@600;900&display=swap" rel="stylesheet">
+    <style>
+        /* 全域設定與防觸控干擾 */
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #0b140e;
+            font-family: 'Noto Serif TC', 'Cinzel', serif;
+            touch-action: none;
+        }
+        #gameContainer {
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+        .font-cinzel {
+            font-family: 'Cinzel', 'Noto Serif TC', serif;
+        }
+        /* 古老神廟石雕與黃金質感 UI */
+        .temple-panel {
+            background: linear-gradient(165deg, rgba(38, 32, 24, 0.94), rgba(20, 17, 13, 0.97));
+            border: 2px solid #b48a3e;
+            box-shadow: 0 10px 35px rgba(0, 0, 0, 0.85), inset 0 0 20px rgba(212, 168, 79, 0.18);
+        }
+        .temple-btn {
+            background: linear-gradient(180deg, #e5b54f 0%, #b37d24 50%, #8c5a12 100%);
+            border: 2px solid #ffe299;
+            color: #1c1204;
+            text-shadow: 0 1px 0 rgba(255, 255, 255, 0.45);
+            box-shadow: 0 4px 15px rgba(229, 181, 79, 0.45), inset 0 1px 2px rgba(255, 255, 255, 0.6);
+            transition: all 0.18s ease;
+            cursor: pointer;
+        }
+        .temple-btn:hover:not(:disabled), .temple-btn:active:not(:disabled) {
+            transform: translateY(-2px) scale(1.02);
+            filter: brightness(1.1);
+            box-shadow: 0 6px 22px rgba(255, 208, 96, 0.7);
+        }
+        .temple-btn:disabled {
+            opacity: 0.45;
+            cursor: not-allowed;
+            filter: grayscale(0.6);
+        }
+        .temple-btn-secondary {
+            background: linear-gradient(180deg, #3c463b 0%, #242b23 100%);
+            border: 1.5px solid #8c9c89;
+            color: #e6efe5;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+            transition: all 0.18s ease;
+            cursor: pointer;
+        }
+        .temple-btn-secondary:hover {
+            border-color: #e5b54f;
+            color: #ffe299;
+        }
+        .gold-text {
+            background: linear-gradient(180deg, #fff3b8 0%, #f5be49 55%, #b87b19 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.8));
+        }
+        /* 絆倒警告邊框閃爍 */
+        @keyframes dangerPulse {
+            0%, 100% { box-shadow: inset 0 0 0px rgba(220, 38, 38, 0); }
+            50% { box-shadow: inset 0 0 65px rgba(220, 38, 38, 0.65); }
+        }
+        .danger-vignette {
+            animation: dangerPulse 0.9s infinite;
+        }
+        /* 轉彎提示箭頭動畫 */
+        @keyframes turnBounce {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.18); }
+        }
+        .turn-alert {
+            animation: turnBounce 0.45s infinite ease-in-out;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Three.js 3D 渲染容器 -->
+    <div id="gameContainer"></div>
+
+    <!-- 危險邊緣紅光提示層 (被惡魔守衛緊追時顯示) -->
+    <div id="dangerOverlay" class="hidden fixed inset-0 z-10 pointer-events-none danger-vignette"></div>
+
+    <!-- 遊戲內 HUD 介面 -->
+    <div id="hud" class="hidden fixed inset-0 z-20 pointer-events-none flex flex-col justify-between p-3 sm:p-5">
+        <!-- 頂部數據欄 -->
+        <div class="w-full max-w-5xl mx-auto flex items-start justify-between gap-2">
+            <!-- 左側：能量條與道具狀態 -->
+            <div class="flex flex-col gap-2 w-44 sm:w-64">
+                <!-- 能量護盾/衝刺條 -->
+                <div class="temple-panel rounded-xl p-2 sm:p-2.5">
+                    <div class="flex justify-between items-center text-[11px] sm:text-xs font-bold text-amber-200 mb-1">
+                        <span>⚡ 神廟能量</span>
+                        <span id="powerStatusText" class="text-emerald-300">收集金幣充能</span>
+                    </div>
+                    <div class="w-full h-3 bg-stone-950 rounded-full border border-amber-500/50 overflow-hidden p-0.5">
+                        <div id="powerBar" class="h-full bg-gradient-to-r from-emerald-500 via-teal-400 to-amber-300 rounded-full transition-all duration-150" style="width: 0%;"></div>
+                    </div>
+                    <!-- 能量滿時可點擊啟動按鈕 -->
+                    <button id="activatePowerBtn" class="hidden pointer-events-auto mt-1.5 w-full py-1 rounded-lg temple-btn text-xs font-black tracking-wider animate-pulse">
+                        點擊 / 雙擊啟動神力衝刺！
+                    </button>
+                </div>
+
+                <!-- 當前生效的道具計時器 -->
+                <div id="activeBuffsContainer" class="flex flex-col gap-1.5"></div>
+            </div>
+
+            <!-- 右側：分數、距離、金幣與控制按鈕 -->
+            <div class="flex flex-col items-end gap-1.5">
+                <div class="flex items-center gap-2">
+                    <!-- 音效開關 -->
+                    <button id="muteBtn" title="音效開關" class="pointer-events-auto p-2 sm:p-2.5 rounded-xl temple-panel text-amber-300 hover:border-amber-300 active:scale-95">
+                        <svg id="soundOnIcon" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"/>
+                        </svg>
+                        <svg id="soundOffIcon" class="w-5 h-5 hidden text-red-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15zM17 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2"/>
+                        </svg>
+                    </button>
+                    <!-- 暫停按鈕 -->
+                    <button id="pauseBtn" title="暫停" class="pointer-events-auto p-2 sm:p-2.5 rounded-xl temple-panel text-amber-300 hover:border-amber-300 active:scale-95">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 9v6m4-6v6m7-3a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                        </svg>
+                    </button>
+                </div>
+
+                <!-- 分數與金幣顯示板 -->
+                <div class="temple-panel rounded-xl px-3.5 py-2 text-right min-w-[145px] sm:min-w-[175px]">
+                    <div class="flex items-center justify-end gap-1.5 text-xs text-amber-300/90 font-bold">
+                        <span id="multiplierBadge" class="px-1.5 py-0.5 rounded bg-amber-500/25 border border-amber-400/50 text-amber-200 font-cinzel">1x</span>
+                        <span>冒險積分</span>
+                    </div>
+                    <div id="scoreText" class="text-2xl sm:text-3xl font-black font-cinzel gold-text tracking-wider leading-tight">0</div>
+                    <div class="flex items-center justify-end gap-3 mt-1 text-xs sm:text-sm font-bold">
+                        <span class="text-emerald-300"><span id="distanceText" class="font-cinzel">0</span> 公尺</span>
+                        <span class="text-yellow-300 flex items-center gap-1">
+                            <span class="inline-block w-3 h-3 rounded-full bg-yellow-400 border border-yellow-100 shadow-[0_0_6px_#facc15]"></span>
+                            <span id="coinText" class="font-cinzel">0</span>
+                        </span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 中央動態提示 (轉彎方向提示 / 教學提示) -->
+        <div class="flex flex-col items-center justify-center my-auto pointer-events-none">
+            <div id="turnIndicator" class="hidden px-6 py-3 rounded-2xl temple-panel border-2 border-yellow-400 text-center turn-alert">
+                <div id="turnArrow" class="text-4xl sm:text-5xl font-black text-yellow-300">⬅️</div>
+                <div id="turnLabel" class="text-sm sm:text-base font-black text-amber-100 mt-1">前方左轉！</div>
+            </div>
+            <div id="tutorialToast" class="hidden px-5 py-2.5 rounded-full bg-stone-950/85 border border-amber-400/60 text-amber-200 text-xs sm:text-sm font-bold shadow-lg transition-opacity duration-300">
+            </div>
+        </div>
+
+        <!-- 底部簡短操作提示 -->
+        <div id="bottomHint" class="text-center text-xs text-amber-100/75 drop-shadow">
+            滑動螢幕 或 使用方向鍵 / WASD 控制閃避、跳躍、滑行與轉彎 • 雙擊螢幕啟動神力
+        </div>
+    </div>
+
+    <!-- 開始主選單 (Start Screen) -->
+    <div id="startScreen" class="fixed inset-0 z-30 flex items-center justify-center p-4 bg-black/65 backdrop-blur-sm overflow-y-auto">
+        <div class="temple-panel rounded-3xl p-6 sm:p-8 max-w-lg w-full text-center flex flex-col items-center gap-5 my-auto">
+            <div class="px-3.5 py-1 rounded-full bg-amber-500/15 border border-amber-400/40 text-amber-300 text-xs font-bold tracking-widest">
+                ANCIENT JUNGLE RUINS • 3D ENDLESS RUNNER
+            </div>
+
+            <div>
+                <h1 class="text-4xl sm:text-5xl font-black gold-text tracking-wider mb-1">
+                    神廟逃亡
+                </h1>
+                <p class="text-base sm:text-lg text-emerald-300 font-bold tracking-widest">
+                    古老遺跡的詛咒
+                </p>
+            </div>
+
+            <!-- 最高紀錄與金庫 -->
+            <div class="w-full grid grid-cols-3 gap-2 py-3 px-3 rounded-2xl bg-stone-950/80 border border-amber-500/35">
+                <div>
+                    <div class="text-[11px] text-stone-400">最高積分</div>
+                    <div id="menuHighScore" class="text-lg sm:text-xl font-black font-cinzel text-amber-300">0</div>
+                </div>
+                <div class="border-x border-stone-800">
+                    <div class="text-[11px] text-stone-400">最遠距離</div>
+                    <div id="menuHighDist" class="text-lg sm:text-xl font-black font-cinzel text-emerald-300">0m</div>
+                </div>
+                <div>
+                    <div class="text-[11px] text-stone-400">持有金幣</div>
+                    <div id="menuTotalCoins" class="text-lg sm:text-xl font-black font-cinzel text-yellow-400">0</div>
+                </div>
+            </div>
+
+            <!-- 遊戲操作指南 -->
+            <div class="w-full text-left bg-stone-950/65 rounded-2xl p-3.5 border border-stone-700/70 text-xs sm:text-sm space-y-1.5 text-stone-200">
+                <div class="font-bold text-amber-300 mb-1">📜 遺跡求生指南：</div>
+                <p>• <span class="text-yellow-300 font-bold">左右切換 / 90度轉彎</span>：按 <span class="px-1.5 py-0.5 bg-stone-800 rounded text-amber-200">A / D</span> 或左右滑動，在斷崖路口及時轉向！</p>
+                <p>• <span class="text-emerald-300 font-bold">跳躍與滑行</span>：按 <span class="px-1.5 py-0.5 bg-stone-800 rounded text-amber-200">W / 空白鍵</span> 躍過斷橋與滾木；按 <span class="px-1.5 py-0.5 bg-stone-800 rounded text-amber-200">S</span> 滑過火焰石門。</p>
+                <p>• <span class="text-red-400 font-bold">惡魔守衛追擊</span>：擦撞樹根絆倒會引來守衛逼近，短時間內再次失誤將被吞噬！</p>
+            </div>
+
+            <!-- 主選單按鈕組 -->
+            <div class="w-full flex flex-col sm:flex-row gap-3">
+                <button id="startBtn" class="temple-btn flex-1 py-3.5 px-6 rounded-2xl text-xl font-black tracking-widest">
+                    開始逃亡
+                </button>
+                <button id="openShopBtn" class="temple-btn-secondary py-3.5 px-5 rounded-2xl text-base font-bold flex items-center justify-center gap-1.5">
+                    <span>🏛️</span> 神廟商店
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 神廟商店 Modal (升級道具持續時間與積分倍率) -->
+    <div id="shopModal" class="hidden fixed inset-0 z-40 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md">
+        <div class="temple-panel rounded-3xl p-6 max-w-lg w-full flex flex-col gap-4">
+            <div class="flex items-center justify-between border-b border-amber-500/30 pb-3">
+                <div>
+                    <h2 class="text-2xl font-black gold-text">🏛️ 古老神廟祭壇</h2>
+                    <p class="text-xs text-stone-300">獻上金幣強化探險者祝福</p>
+                </div>
+                <div class="px-3 py-1.5 rounded-xl bg-stone-950 border border-yellow-500/50 text-yellow-300 font-bold text-sm">
+                    🪙 <span id="shopCoinsDisplay" class="font-cinzel">0</span>
+                </div>
+            </div>
+
+            <div id="shopItemsContainer" class="space-y-3">
+                <!-- 由 JavaScript 動態生成升級項目 -->
+            </div>
+
+            <button id="closeShopBtn" class="temple-btn-secondary w-full py-3 rounded-xl font-bold text-base mt-1">
+                返回營地
+            </button>
+        </div>
+    </div>
+
+    <!-- 暫停選單 (Pause Screen) -->
+    <div id="pauseScreen" class="hidden fixed inset-0 z-40 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm">
+        <div class="temple-panel rounded-3xl p-7 max-w-sm w-full text-center flex flex-col gap-4">
+            <h2 class="text-3xl font-black gold-text">冒險暫停</h2>
+            <p class="text-sm text-stone-300">惡魔守衛仍在身後虎視眈眈...</p>
+            <button id="resumeBtn" class="temple-btn w-full py-3.5 rounded-2xl text-lg font-black">
+                繼續逃亡
+            </button>
+            <button id="quitToMenuBtn" class="temple-btn-secondary w-full py-3 rounded-2xl text-base font-bold">
+                放棄並返回主選單
+            </button>
+        </div>
+    </div>
+
+    <!-- 遊戲結束結算畫面 (Game Over Screen) -->
+    <div id="gameOverScreen" class="hidden fixed inset-0 z-40 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md">
+        <div class="temple-panel rounded-3xl p-6 sm:p-8 max-w-md w-full text-center flex flex-col items-center gap-4">
+            <div id="deathReasonBadge" class="px-3.5 py-1 rounded-full bg-red-950/90 border border-red-500/60 text-red-300 text-xs font-bold">
+                被惡魔守衛追上了！
+            </div>
+
+            <h2 class="text-3xl sm:text-4xl font-black gold-text">逃亡終結</h2>
+
+            <div id="newRecordBanner" class="hidden px-4 py-1 rounded-full bg-yellow-500/20 border border-yellow-400 text-yellow-300 text-xs font-black animate-bounce">
+                🏆 刷新歷史最高積分紀錄！
+            </div>
+
+            <!-- 本局戰績統計 -->
+            <div class="w-full bg-stone-950/85 rounded-2xl p-4 border border-amber-500/35 space-y-2.5 text-sm">
+                <div class="flex justify-between items-center border-b border-stone-800 pb-2">
+                    <span class="text-stone-400">最終積分</span>
+                    <span id="finalScoreText" class="text-2xl font-black font-cinzel text-amber-300">0</span>
+                </div>
+                <div class="flex justify-between items-center">
+                    <span class="text-stone-400">奔跑距離</span>
+                    <span class="font-bold text-emerald-300"><span id="finalDistText" class="font-cinzel">0</span> 公尺</span>
+                </div>
+                <div class="flex justify-between items-center">
+                    <span class="text-stone-400">本局獲得金幣</span>
+                    <span class="font-bold text-yellow-400">+<span id="finalCoinsText" class="font-cinzel">0</span> 🪙</span>
+                </div>
+                <div class="flex justify-between items-center pt-1 border-t border-stone-800">
+                    <span class="text-stone-400">金庫總金幣</span>
+                    <span class="font-bold text-yellow-200"><span id="finalTotalCoinsText" class="font-cinzel">0</span> 🪙</span>
+                </div>
+            </div>
+
+            <div class="w-full flex flex-col sm:flex-row gap-3 mt-1">
+                <button id="restartBtn" class="temple-btn flex-1 py-3.5 rounded-2xl text-lg font-black">
+                    再次逃亡
+                </button>
+                <button id="overShopBtn" class="temple-btn-secondary py-3.5 px-5 rounded-2xl text-base font-bold">
+                    🏛️ 商店
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * ============================================================================
+         * 神廟逃亡：古老遺跡 (Temple Run: Ancient Ruins)
+         * 全自包含 Three.js 3D 無盡跑酷引擎 + Web Audio API 合成音效系統
+         * ============================================================================
+         */
+
+        // ==================== 1. Web Audio API 合成音效系統 ====================
+        class SoundManager {
+            constructor() {
+                this.ctx = null;
+                this.muted = false;
+                this.stepTimer = 0;
+            }
+
+            init() {
+                if (!this.ctx) {
+                    const AudioContext = window.AudioContext || window.webkitAudioContext;
+                    if (AudioContext) {
+                        this.ctx = new AudioContext();
+                    }
+                }
+                if (this.ctx && this.ctx.state === 'suspended') {
+                    this.ctx.resume();
+                }
+            }
+
+            toggleMute() {
+                this.muted = !this.muted;
+                return this.muted;
+            }
+
+            // 播放清脆金幣聲
+            playCoin(combo = 0) {
+                if (this.muted || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sine';
+                const baseFreq = 987.77 + Math.min(combo * 25, 450); // B5 往上遞增音高
+                osc.frequency.setValueAtTime(baseFreq, now);
+                osc.frequency.setValueAtTime(baseFreq * 1.33, now + 0.06);
+
+                gain.gain.setValueAtTime(0.16, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.25);
+            }
+
+            // 播放寶石能量聲
+            playGem() {
+                if (this.muted || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                [523.25, 659.25, 783.99, 1046.5].forEach((freq, idx) => {
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(freq, now + idx * 0.045);
+                    gain.gain.setValueAtTime(0.15, now + idx * 0.045);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.045 + 0.25);
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(now + idx * 0.045);
+                    osc.stop(now + idx * 0.045 + 0.26);
+                });
+            }
+
+            // 播放跳躍風聲
+            playJump() {
+                if (this.muted || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(180, now);
+                osc.frequency.exponentialRampToValueAtTime(520, now + 0.22);
+                gain.gain.setValueAtTime(0.18, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.25);
+            }
+
+            // 播放滑行摩擦聲 (濾波白噪音)
+            playSlide() {
+                if (this.muted || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                const bufferSize = this.ctx.sampleRate * 0.35;
+                const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+                const data = buffer.getChannelData(0);
+                for (let i = 0; i < bufferSize; i++) {
+                    data[i] = Math.random() * 2 - 1;
+                }
+                const noise = this.ctx.createBufferSource();
+                noise.buffer = buffer;
+
+                const filter = this.ctx.createBiquadFilter();
+                filter.type = 'bandpass';
+                filter.frequency.setValueAtTime(900, now);
+                filter.frequency.exponentialRampToValueAtTime(320, now + 0.35);
+
+                const gain = this.ctx.createGain();
+                gain.gain.setValueAtTime(0.22, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+
+                noise.connect(filter);
+                filter.connect(gain);
+                gain.connect(this.ctx.destination);
+                noise.start(now);
+            }
+
+            // 播放轉彎/切換跑道音效
+            playTurn() {
+                if (this.muted || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(260, now);
+                osc.frequency.exponentialRampToValueAtTime(380, now + 0.12);
+                gain.gain.setValueAtTime(0.14, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.14);
+            }
+
+            // 播放石板腳步聲
+            playStep() {
+                if (this.muted || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(115 + Math.random() * 25, now);
+                osc.frequency.exponentialRampToValueAtTime(45, now + 0.06);
+                gain.gain.setValueAtTime(0.09, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.065);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.07);
+            }
+
+            // 播放惡魔守衛咆哮聲
+            playRoar() {
+                if (this.muted || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const osc2 = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sawtooth';
+                osc2.type = 'square';
+                osc.frequency.setValueAtTime(110, now);
+                osc.frequency.linearRampToValueAtTime(62, now + 0.55);
+                osc2.frequency.setValueAtTime(85, now);
+                osc2.frequency.linearRampToValueAtTime(48, now + 0.55);
+
+                gain.gain.setValueAtTime(0.22, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.6);
+
+                osc.connect(gain);
+                osc2.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc2.start(now);
+                osc.stop(now + 0.62);
+                osc2.stop(now + 0.62);
+            }
+
+            // 播放撞擊/墜落失敗音效
+            playCrash() {
+                if (this.muted || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(160, now);
+                osc.frequency.exponentialRampToValueAtTime(32, now + 0.45);
+                gain.gain.setValueAtTime(0.3, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.46);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.48);
+            }
+
+            // 播放啟動神力衝刺音效
+            playPowerUp() {
+                if (this.muted || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(220, now);
+                osc.frequency.exponentialRampToValueAtTime(880, now + 0.4);
+                gain.gain.setValueAtTime(0.18, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.42);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.43);
+            }
+        }
+
+        const sound = new SoundManager();
+
+        // ==================== 2. 程序化紋理生成器 (零外部圖片依賴) ====================
+        function createProceduralTextures() {
+            // 1. 古老青苔石磚路面紋理
+            const stoneCanvas = document.createElement('canvas');
+            stoneCanvas.width = 256;
+            stoneCanvas.height = 256;
+            const sCtx = stoneCanvas.getContext('2d');
+            sCtx.fillStyle = '#4a4e46';
+            sCtx.fillRect(0, 0, 256, 256);
+
+            // 繪製石磚接縫與風化噪點
+            for (let y = 0; y < 256; y += 64) {
+                const offset = (y / 64) % 2 === 0 ? 0 : 64;
+                for (let x = -64; x < 256; x += 128) {
+                    const shade = 68 + Math.floor(Math.random() * 24);
+                    sCtx.fillStyle = `rgb(${shade}, ${shade + 4}, ${shade - 4})`;
+                    sCtx.fillRect(x + offset + 3, y + 3, 122, 58);
+
+                    // 隨機青苔斑塊
+                    if (Math.random() > 0.35) {
+                        sCtx.fillStyle = 'rgba(56, 108, 48, 0.45)';
+                        sCtx.beginPath();
+                        sCtx.arc(x + offset + 20 + Math.random() * 80, y + 15 + Math.random() * 30, 12 + Math.random() * 14, 0, Math.PI * 2);
+                        sCtx.fill();
+                    }
+                }
+            }
+            // 細微石材顆粒
+            for (let i = 0; i < 1800; i++) {
+                sCtx.fillStyle = Math.random() > 0.5 ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.12)';
+                sCtx.fillRect(Math.random() * 256, Math.random() * 256, 2, 2);
+            }
+            const stoneTex = new THREE.CanvasTexture(stoneCanvas);
+            stoneTex.wrapS = THREE.RepeatWrapping;
+            stoneTex.wrapT = THREE.RepeatWrapping;
+
+            // 2. 腐朽木橋紋理
+            const woodCanvas = document.createElement('canvas');
+            woodCanvas.width = 256;
+            woodCanvas.height = 256;
+            const wCtx = woodCanvas.getContext('2d');
+            wCtx.fillStyle = '#5c3a21';
+            wCtx.fillRect(0, 0, 256, 256);
+            for (let y = 0; y < 256; y += 32) {
+                wCtx.fillStyle = y % 64 === 0 ? '#694326' : '#4e301a';
+                wCtx.fillRect(0, y + 2, 256, 28);
+                wCtx.fillStyle = 'rgba(25, 12, 4, 0.6)';
+                wCtx.fillRect(0, y, 256, 3);
+            }
+            const woodTex = new THREE.CanvasTexture(woodCanvas);
+            woodTex.wrapS = THREE.RepeatWrapping;
+            woodTex.wrapT = THREE.RepeatWrapping;
+
+            // 3. 浮雕金幣紋理
+            const coinCanvas = document.createElement('canvas');
+            coinCanvas.width = 128;
+            coinCanvas.height = 128;
+            const cCtx = coinCanvas.getContext('2d');
+            const grad = cCtx.createRadialGradient(64, 64, 10, 64, 64, 60);
+            grad.addColorStop(0, '#fff59d');
+            grad.addColorStop(0.6, '#fbc02d');
+            grad.addColorStop(1, '#f57f17');
+            cCtx.fillStyle = grad;
+            cCtx.fillRect(0, 0, 128, 128);
+            cCtx.strokeStyle = '#fff9c4';
+            cCtx.lineWidth = 8;
+            cCtx.beginPath();
+            cCtx.arc(64, 64, 48, 0, Math.PI * 2);
+            cCtx.stroke();
+            cCtx.fillStyle = '#b45309';
+            cCtx.fillRect(50, 50, 28, 28); // 古錢方孔意象
+            const coinTex = new THREE.CanvasTexture(coinCanvas);
+
+            return { stoneTex, woodTex, coinTex };
+        }
+
+        // ==================== 3. 玩家存檔與神廟商店升級資料 ====================
+        const STORAGE_KEY = 'temple_run_ancient_ruins_save_v1';
+        let saveData = {
+            highScore: 0,
+            highDistance: 0,
+            totalCoins: 0,
+            upgrades: {
+                magnet: 1,     // 磁鐵持續時間等級 (1~5)
+                shield: 1,     // 護盾持續時間等級 (1~5)
+                multiplier: 1  // 基礎積分倍率等級 (1~5)
+            }
+        };
+
+        function loadSaveData() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    saveData = {
+                        ...saveData,
+                        ...parsed,
+                        upgrades: { ...saveData.upgrades, ...(parsed.upgrades || {}) }
+                    };
+                }
+            } catch (e) {
+                console.warn('無法讀取存檔:', e);
+            }
+        }
+
+        function writeSaveData() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(saveData));
+            } catch (e) {
+                console.warn('無法儲存紀錄:', e);
+            }
+        }
+
+        loadSaveData();
+
+        // ==================== 4. 遊戲核心參數與狀態 ====================
+        const LANE_WIDTH = 2.3;          // 三跑道間距 (-2.3, 0, +2.3)
+        const PATH_WIDTH = 7.6;          // 道路總寬度
+        const TILE_LENGTH = 8.0;         // 每個路段區塊長度
+        const GRAVITY = -42.0;           // 跳躍重力加速度
+        const JUMP_VELOCITY = 15.8;      // 跳躍初速度
+
+        // 方向向量定義 (0: 北 -Z, 1: 東 +X, 2: 南 +Z, 3: 西 -X)
+        const DIR_VECTORS = [
+            new THREE.Vector3(0, 0, -1),
+            new THREE.Vector3(1, 0, 0),
+            new THREE.Vector3(0, 0, 1),
+            new THREE.Vector3(-1, 0, 0)
+        ];
+        // 對應每種朝向的「右側」向量
+        const RIGHT_VECTORS = [
+            new THREE.Vector3(1, 0, 0),
+            new THREE.Vector3(0, 0, 1),
+            new THREE.Vector3(-1, 0, 0),
+            new THREE.Vector3(0, 0, -1)
+        ];
+
+        const gameState = {
+            status: 'MENU', // MENU, PLAYING, PAUSED, GAMEOVER
+            score: 0,
+            distance: 0,
+            runCoins: 0,
+            coinCombo: 0,
+            speed: 22.0,
+            baseSpeed: 22.0,
+            maxSpeed: 46.0,
+            // 玩家位置與運動狀態
+            playerPos: new THREE.Vector3(0, 0, 0),
+            dirIndex: 0,          // 當前前進方向 (0~3)
+            cameraYaw: 0,         // 相機平滑偏航角
+            targetCameraYaw: 0,
+            lane: 0,              // 目標跑道 (-1 左, 0 中, 1 右)
+            laneOffset: 0,        // 當前平滑橫向偏移
+            velY: 0,
+            isJumping: false,
+            isSliding: false,
+            slideTimer: 0,
+            // 絆倒與惡魔守衛追擊狀態
+            stumbleTimer: 0,      // > 0 代表惡魔守衛緊跟在身後
+            monkeyDistance: 4.5,  // 守衛與玩家的距離
+            shakeTime: 0,
+            shakeIntensity: 0,
+            // 能量條與道具狀態
+            power: 0,             // 0 ~ 100
+            magnetTimer: 0,
+            shieldTimer: 0,
+            boostTimer: 0,
+            // 轉彎佇列 (預先輸入緩衝)
+            queuedTurn: 0,        // -1 左轉, 1 右轉
+            queuedTurnTimer: 0
+        };
+
+        // ==================== 5. Three.js 場景、燈光與材質初始化 ====================
+        const container = document.getElementById('gameContainer');
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x0f1f16);
+        scene.fog = new THREE.FogExp2(0x112419, 0.0155); // 神祕叢林薄霧
+
+        const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.1, 130);
+        const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        container.appendChild(renderer.domElement);
+
+        // 環境光與方向光 (模擬穿透叢林樹冠的陽光與神廟火把暖光)
+        const hemiLight = new THREE.HemisphereLight(0xa7d7b8, 0x241d15, 0.85);
+        scene.add(hemiLight);
+
+        const dirLight = new THREE.DirectionalLight(0xfff0cc, 1.15);
+        dirLight.position.set(25, 45, 20);
+        dirLight.castShadow = true;
+        dirLight.shadow.mapSize.width = 1024;
+        dirLight.shadow.mapSize.height = 1024;
+        scene.add(dirLight);
+
+        // 跟隨玩家的暖色火把點光源
+        const playerTorchLight = new THREE.PointLight(0xff8c24, 1.4, 24);
+        scene.add(playerTorchLight);
+
+        const textures = createProceduralTextures();
+
+        // 共用幾何體與材質庫 (提升 60fps 效能)
+        const materials = {
+            stone: new THREE.MeshStandardMaterial({ map: textures.stoneTex, roughness: 0.85, metalness: 0.1 }),
+            wood: new THREE.MeshStandardMaterial({ map: textures.woodTex, roughness: 0.9 }),
+            mossWall: new THREE.MeshStandardMaterial({ color: 0x2b4528, roughness: 0.92 }),
+            pillar: new THREE.MeshStandardMaterial({ color: 0x5d6156, roughness: 0.8 }),
+            gold: new THREE.MeshStandardMaterial({
+                map: textures.coinTex,
+                color: 0xffd700,
+                emissive: 0x664400,
+                roughness: 0.25,
+                metalness: 0.8
+            }),
+            gem: new THREE.MeshStandardMaterial({
+                color: 0x00f5d4,
+                emissive: 0x007766,
+                roughness: 0.15,
+                metalness: 0.3
+            }),
+            fire: new THREE.MeshBasicMaterial({ color: 0xff5500 }),
+            fireCore: new THREE.MeshBasicMaterial({ color: 0xffee55 }),
+            root: new THREE.MeshStandardMaterial({ color: 0x3b2614, roughness: 0.95 })
+        };
+
+        // ==================== 6. 3D 角色與惡魔守衛模型建立 ====================
+        function createExplorerMesh() {
+            const group = new THREE.Group();
+
+            // 探險者軀幹 (卡其色冒險夾克)
+            const torso = new THREE.Mesh(
+                new THREE.BoxGeometry(0.75, 0.95, 0.45),
+                new THREE.MeshStandardMaterial({ color: 0xc29b61, roughness: 0.7 })
+            );
+            torso.position.y = 1.15;
+            torso.castShadow = true;
+            group.add(torso);
+
+            // 背包
+            const backpack = new THREE.Mesh(
+                new THREE.BoxGeometry(0.55, 0.65, 0.32),
+                new THREE.MeshStandardMaterial({ color: 0x5c3a21, roughness: 0.85 })
+            );
+            backpack.position.set(0, 1.2, 0.34);
+            group.add(backpack);
+
+            // 頭部與牛仔冒險帽
+            const headGroup = new THREE.Group();
+            headGroup.position.y = 1.85;
+            const head = new THREE.Mesh(
+                new THREE.BoxGeometry(0.48, 0.48, 0.48),
+                new THREE.MeshStandardMaterial({ color: 0xf1c27d })
+            );
+            const hatBrim = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.52, 0.52, 0.06, 16),
+                new THREE.MeshStandardMaterial({ color: 0x4a2e16 })
+            );
+            hatBrim.position.y = 0.22;
+            const hatTop = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.28, 0.33, 0.24, 16),
+                new THREE.MeshStandardMaterial({ color: 0x4a2e16 })
+            );
+            hatTop.position.y = 0.35;
+            headGroup.add(head, hatBrim, hatTop);
+            group.add(headGroup);
+
+            // 左右手臂
+            const armGeo = new THREE.BoxGeometry(0.24, 0.75, 0.24);
+            const armMat = new THREE.MeshStandardMaterial({ color: 0xf1c27d });
+            const leftArm = new THREE.Mesh(armGeo, armMat);
+            leftArm.position.set(-0.52, 1.15, 0);
+            const rightArm = new THREE.Mesh(armGeo, armMat);
+            rightArm.position.set(0.52, 1.15, 0);
+            group.add(leftArm, rightArm);
+
+            // 左右雙腿
+            const legGeo = new THREE.BoxGeometry(0.28, 0.75, 0.28);
+            const legMat = new THREE.MeshStandardMaterial({ color: 0x2f3e46 });
+            const leftLeg = new THREE.Mesh(legGeo, legMat);
+            leftLeg.position.set(-0.22, 0.38, 0);
+            const rightLeg = new THREE.Mesh(legGeo, legMat);
+            rightLeg.position.set(0.22, 0.38, 0);
+            group.add(leftLeg, rightLeg);
+
+            // 無敵護盾特效球體
+            const shieldSphere = new THREE.Mesh(
+                new THREE.SphereGeometry(1.45, 20, 20),
+                new THREE.MeshBasicMaterial({
+                    color: 0x38bdf8,
+                    transparent: true,
+                    opacity: 0.28,
+                    wireframe: true
+                })
+            );
+            shieldSphere.position.y = 1.1;
+            shieldSphere.visible = false;
+            group.add(shieldSphere);
+
+            return { group, torso, headGroup, leftArm, rightArm, leftLeg, rightLeg, shieldSphere };
+        }
+
+        // 建立追擊玩家的「惡魔神廟守衛 (Demon Monkeys)」
+        function createDemonGuardians() {
+            const pack = new THREE.Group();
+            const offsets = [
+                { x: 0, z: 0, scale: 1.15 },
+                { x: -1.45, z: 0.7, scale: 0.95 },
+                { x: 1.45, z: 0.7, scale: 0.95 }
+            ];
+
+            const monkeys = offsets.map((cfg) => {
+                const m = new THREE.Group();
+                const body = new THREE.Mesh(
+                    new THREE.BoxGeometry(1.1, 1.2, 0.9),
+                    new THREE.MeshStandardMaterial({ color: 0x1a1517, roughness: 0.9 })
+                );
+                body.position.y = 1.0;
+
+                const skullHead = new THREE.Mesh(
+                    new THREE.BoxGeometry(0.75, 0.7, 0.75),
+                    new THREE.MeshStandardMaterial({ color: 0xd6cfc2, roughness: 0.6 })
+                );
+                skullHead.position.set(0, 1.75, -0.2);
+
+                // 發光紅眼
+                const eyeMat = new THREE.MeshBasicMaterial({ color: 0xff1e1e });
+                const leftEye = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.1, 0.1), eyeMat);
+                leftEye.position.set(-0.18, 1.8, -0.58);
+                const rightEye = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.1, 0.1), eyeMat);
+                rightEye.position.set(0.18, 1.8, -0.58);
+
+                const armL = new THREE.Mesh(
+                    new THREE.BoxGeometry(0.32, 1.1, 0.32),
+                    new THREE.MeshStandardMaterial({ color: 0x1a1517 })
+                );
+                armL.position.set(-0.72, 0.85, -0.25);
+                const armR = armL.clone();
+                armR.position.set(0.72, 0.85, -0.25);
+
+                m.add(body, skullHead, leftEye, rightEye, armL, armR);
+                m.position.set(cfg.x, 0, cfg.z);
+                m.scale.setScalar(cfg.scale);
+                pack.add(m);
+                return { mesh: m, armL, armR };
+            });
+
+            scene.add(pack);
+            return { pack, monkeys };
+        }
+
+        const player = createExplorerMesh();
+        scene.add(player.group);
+        const guardians = createDemonGuardians();
+
+        // ==================== 7. 動態神廟路徑與障礙物生成系統 ====================
+        let segments = [];      // 當前存活的路段區塊
+        let collectibles = [];  // 金幣、寶石與道具
+        let particles = [];     // 噴發粒子
+
+        // 路徑生成游標
+        let genPos = new THREE.Vector3(0, 0, 0);
+        let genDir = 0;
+        let straightCount = 0;
+
+        // 建立單一段落
+        function spawnNextSegment() {
+            const forward = DIR_VECTORS[genDir];
+            const right = RIGHT_VECTORS[genDir];
+            const yaw = -genDir * (Math.PI / 2);
+
+            const segGroup = new THREE.Group();
+            segGroup.position.copy(genPos);
+            segGroup.rotation.y = yaw;
+
+            const segmentData = {
+                group: segGroup,
+                center: genPos.clone(),
+                dir: genDir,
+                type: 'NORMAL',      // NORMAL, GAP, TURN_LEFT, TURN_RIGHT, TURN_T
+                turnOptions: [],     // [-1], [1], or [-1, 1]
+                turned: false,
+                obstacles: []        // { lane, kind: 'LOW' | 'HIGH' | 'SIDE_ROOT', zLocal }
+            };
+
+            // 決定是否生成 90 度轉彎路口 (前 6 格安全直線)
+            const canTurn = straightCount >= 6 && Math.random() < 0.26;
+            const isGap = !canTurn && straightCount >= 4 && Math.random() < 0.16;
+
+            if (canTurn) {
+                straightCount = 0;
+                const turnRoll = Math.random();
+                if (turnRoll < 0.4) {
+                    segmentData.type = 'TURN_LEFT';
+                    segmentData.turnOptions = [-1];
+                } else if (turnRoll < 0.8) {
+                    segmentData.type = 'TURN_RIGHT';
+                    segmentData.turnOptions = [1];
+                } else {
+                    segmentData.type = 'TURN_T';
+                    segmentData.turnOptions = [-1, 1];
+                }
+
+                // 轉角平台石板
+                const floor = new THREE.Mesh(
+                    new THREE.BoxGeometry(PATH_WIDTH, 1.2, PATH_WIDTH),
+                    materials.stone
+                );
+                floor.position.y = -0.6;
+                floor.receiveShadow = true;
+                segGroup.add(floor);
+
+                // 轉角處立起發光火炬石柱，清晰引導玩家注意轉彎
+                const addCornerTorch = (x, z) => {
+                    const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.9, 3.2, 0.9), materials.pillar);
+                    pillar.position.set(x, 1.6, z);
+                    const flame = new THREE.Mesh(new THREE.ConeGeometry(0.4, 0.9, 8), materials.fire);
+                    flame.position.set(x, 3.6, z);
+                    segGroup.add(pillar, flame);
+                };
+                addCornerTorch(-PATH_WIDTH / 2 + 0.5, -PATH_WIDTH / 2 + 0.5);
+                addCornerTorch(PATH_WIDTH / 2 - 0.5, -PATH_WIDTH / 2 + 0.5);
+
+                // 決定實際延伸的下一條路方向 (若是 T 字路口則隨機挑一邊延伸，玩家轉對即可)
+                const chosenTurn = segmentData.turnOptions[Math.floor(Math.random() * segmentData.turnOptions.length)];
+                // 若是 T 字路口，同時允許左右轉，玩家選擇的方向會動態接續路徑！
+                segmentData.chosenTurn = chosenTurn;
+                genDir = (genDir + chosenTurn + 4) % 4;
+                genPos.addScaledVector(DIR_VECTORS[genDir], (PATH_WIDTH + TILE_LENGTH) * 0.5);
+
+            } else if (isGap) {
+                // 斷橋深淵 (需要跳躍通過)
+                straightCount++;
+                segmentData.type = 'GAP';
+
+                // 兩端殘破木板邊緣
+                const edgeFront = new THREE.Mesh(new THREE.BoxGeometry(PATH_WIDTH, 1.2, 1.4), materials.wood);
+                edgeFront.position.set(0, -0.6, TILE_LENGTH / 2 - 0.7);
+                const edgeBack = new THREE.Mesh(new THREE.BoxGeometry(PATH_WIDTH, 1.2, 1.4), materials.wood);
+                edgeBack.position.set(0, -0.6, -TILE_LENGTH / 2 + 0.7);
+                segGroup.add(edgeFront, edgeBack);
+
+                // 斷崖上方放置一排引導跳躍的弧形金幣
+                for (let i = -1; i <= 1; i++) {
+                    spawnCoinAt(
+                        genPos.clone().addScaledVector(forward, i * 1.6).add(new THREE.Vector3(0, 2.2 - Math.abs(i) * 0.45, 0))
+                    );
+                }
+
+                genPos.addScaledVector(forward, TILE_LENGTH);
+            } else {
+                // 一般直線石板或木橋路段
+                straightCount++;
+                const isWoodBridge = Math.random() < 0.25;
+                const floor = new THREE.Mesh(
+                    new THREE.BoxGeometry(isWoodBridge ? PATH_WIDTH - 0.6 : PATH_WIDTH, 1.2, TILE_LENGTH),
+                    isWoodBridge ? materials.wood : materials.stone
+                );
+                floor.position.y = -0.6;
+                floor.receiveShadow = true;
+                segGroup.add(floor);
+
+                // 兩側低矮石欄或叢林柱飾
+                if (!isWoodBridge) {
+                    const curbL = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.45, TILE_LENGTH), materials.mossWall);
+                    curbL.position.set(-PATH_WIDTH / 2 + 0.22, 0.22, 0);
+                    const curbR = curbL.clone();
+                    curbR.position.x = PATH_WIDTH / 2 - 0.22;
+                    segGroup.add(curbL, curbR);
+                }
+
+                // 隨機在路旁生成古老石柱或熱帶樹木營造速度感
+                if (Math.random() < 0.65) {
+                    const side = Math.random() < 0.5 ? -1 : 1;
+                    const pillar = new THREE.Mesh(new THREE.BoxGeometry(1.2, 5.5 + Math.random() * 3, 1.2), materials.pillar);
+                    pillar.position.set(side * (PATH_WIDTH / 2 + 2.2), 2.5, 0);
+                    segGroup.add(pillar);
+                }
+
+                // 生成障礙物 (前 4 格不放障礙物)
+                if (straightCount > 4 && Math.random() < 0.52) {
+                    const obsRoll = Math.random();
+                    if (obsRoll < 0.36) {
+                        // 1. 低矮障礙：橫倒巨木 / 火焰陷阱 (需跳躍)
+                        const logMesh = new THREE.Mesh(
+                            new THREE.CylinderGeometry(0.55, 0.55, PATH_WIDTH - 0.8, 12),
+                            materials.wood
+                        );
+                        logMesh.rotation.z = Math.PI / 2;
+                        logMesh.position.set(0, 0.55, 0);
+                        logMesh.castShadow = true;
+                        segGroup.add(logMesh);
+
+                        segmentData.obstacles.push({ kind: 'LOW', lane: 'ALL', zLocal: 0 });
+                    } else if (obsRoll < 0.68) {
+                        // 2. 高處障礙：神廟噴火石拱門 (需滑行通過)
+                        const pillarL = new THREE.Mesh(new THREE.BoxGeometry(0.8, 3.6, 0.9), materials.pillar);
+                        pillarL.position.set(-PATH_WIDTH / 2 + 0.6, 1.8, 0);
+                        const pillarR = pillarL.clone();
+                        pillarR.position.x = PATH_WIDTH / 2 - 0.6;
+                        const lintel = new THREE.Mesh(new THREE.BoxGeometry(PATH_WIDTH, 1.55, 1.1), materials.stone);
+                        lintel.position.set(0, 2.35, 0); // 底部高度約 1.57，站立會撞到，滑行高度 0.8 可安全通過
+                        const fireBar = new THREE.Mesh(new THREE.BoxGeometry(PATH_WIDTH - 1.4, 0.25, 0.3), materials.fireCore);
+                        fireBar.position.set(0, 1.52, 0);
+                        segGroup.add(pillarL, pillarR, lintel, fireBar);
+
+                        segmentData.obstacles.push({ kind: 'HIGH', lane: 'ALL', zLocal: 0 });
+                    } else {
+                        // 3. 單跑道絆腳樹根 / 碎石堆 (擦撞會絆倒並引來惡魔守衛，或切換跑道閃避)
+                        const targetLane = [-1, 0, 1][Math.floor(Math.random() * 3)];
+                        const rootMesh = new THREE.Mesh(
+                            new THREE.DodecahedronGeometry(0.72, 0),
+                            materials.root
+                        );
+                        rootMesh.scale.set(1.3, 0.7, 1.0);
+                        rootMesh.position.set(targetLane * LANE_WIDTH, 0.4, 0);
+                        segGroup.add(rootMesh);
+
+                        segmentData.obstacles.push({ kind: 'STUMBLE', lane: targetLane, zLocal: 0 });
+                    }
+                } else if (straightCount > 2 && Math.random() < 0.72) {
+                    // 在安全路段生成一排金幣或特殊道具
+                    const coinLane = [-1, 0, 1][Math.floor(Math.random() * 3)];
+                    for (let k = -1; k <= 1; k++) {
+                        const itemPos = genPos.clone()
+                            .addScaledVector(right, coinLane * LANE_WIDTH)
+                            .addScaledVector(forward, k * 2.1)
+                            .add(new THREE.Vector3(0, 0.95, 0));
+
+                        if (k === 0 && Math.random() < 0.14) {
+                            // 稀有神廟寶石 / 磁鐵 / 護盾道具
+                            const powerTypes = ['GEM', 'MAGNET', 'SHIELD'];
+                            const pType = powerTypes[Math.floor(Math.random() * powerTypes.length)];
+                            spawnCollectible(itemPos, pType);
+                        } else {
+                            spawnCoinAt(itemPos);
+                        }
+                    }
+                }
+
+                genPos.addScaledVector(forward, TILE_LENGTH);
+            }
+
+            scene.add(segGroup);
+            segments.push(segmentData);
+        }
+
+        // 生成單枚金幣
+        function spawnCoinAt(pos) {
+            spawnCollectible(pos, 'COIN');
+        }
+
+        function spawnCollectible(pos, type) {
+            let mesh;
+            if (type === 'COIN') {
+                mesh = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 0.14, 16), materials.gold);
+                mesh.rotation.x = Math.PI / 2;
+            } else if (type === 'GEM') {
+                mesh = new THREE.Mesh(new THREE.OctahedronGeometry(0.55, 0), materials.gem);
+            } else if (type === 'MAGNET') {
+                mesh = new THREE.Mesh(
+                    new THREE.TorusGeometry(0.45, 0.15, 8, 16, Math.PI),
+                    new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0x7f1d1d })
+                );
+            } else {
+                // SHIELD
+                mesh = new THREE.Mesh(
+                    new THREE.IcosahedronGeometry(0.52, 0),
+                    new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7 })
+                );
+            }
+            mesh.position.copy(pos);
+            scene.add(mesh);
+            collectibles.push({ mesh, type, baseY: pos.y });
+        }
+
+        // 當玩家在 T 字路口選擇了與預設生成相反的方向時，即時重建前方路徑
+        function rebuildFutureSegmentsFrom(turnSeg, chosenTurn) {
+            const idx = segments.indexOf(turnSeg);
+            if (idx === -1) return;
+
+            // 移除該轉角之後的所有舊路段與物件
+            for (let i = idx + 1; i < segments.length; i++) {
+                scene.remove(segments[i].group);
+            }
+            segments = segments.slice(0, idx + 1);
+
+            // 清除過遠的收集物
+            collectibles.forEach(c => scene.remove(c.mesh));
+            collectibles = [];
+
+            // 重新設定生成游標到玩家選擇的新方向
+            genDir = (turnSeg.dir + chosenTurn + 4) % 4;
+            genPos.copy(turnSeg.center).addScaledVector(DIR_VECTORS[genDir], (PATH_WIDTH + TILE_LENGTH) * 0.5);
+            straightCount = 1;
+
+            for (let i = 0; i < 16; i++) {
+                spawnNextSegment();
+            }
+        }
+
+        // ==================== 8. 粒子特效系統 ====================
+        function spawnBurstParticles(pos, colorHex, count = 10) {
+            const mat = new THREE.MeshBasicMaterial({ color: colorHex });
+            const geo = new THREE.BoxGeometry(0.16, 0.16, 0.16);
+            for (let i = 0; i < count; i++) {
+                const m = new THREE.Mesh(geo, mat);
+                m.position.copy(pos);
+                const vel = new THREE.Vector3(
+                    (Math.random() - 0.5) * 7,
+                    Math.random() * 6 + 2,
+                    (Math.random() - 0.5) * 7
+                );
+                scene.add(m);
+                particles.push({ mesh: m, vel, life: 0.45 });
+            }
+        }
+
+        // ==================== 9. 遊戲控制與輸入系統 (鍵盤 + 觸控滑動 + 雙擊) ====================
+        function handleAction(action) {
+            if (gameState.status !== 'PLAYING') return;
+            sound.init();
+
+            if (action === 'LEFT' || action === 'RIGHT') {
+                const turnDir = action === 'LEFT' ? -1 : 1;
+
+                // 檢查是否正處於或即將進入 90 度轉角區間
+                const currentSeg = getCurrentSegment();
+                const nextSeg = getUpcomingTurnSegment();
+                const targetTurnSeg = (currentSeg && currentSeg.type.startsWith('TURN') && !currentSeg.turned)
+                    ? currentSeg
+                    : nextSeg;
+
+                if (targetTurnSeg) {
+                    // 執行 90 度轉彎！
+                    executeTurn(targetTurnSeg, turnDir);
+                } else {
+                    // 一般直線內切換三跑道，同時預存短暫轉彎緩衝 (讓玩家提前 0.25 秒滑動也能順暢轉彎)
+                    gameState.lane = Math.max(-1, Math.min(1, gameState.lane + turnDir));
+                    gameState.queuedTurn = turnDir;
+                    gameState.queuedTurnTimer = 0.28;
+                    sound.playTurn();
+                }
+            } else if (action === 'UP') {
+                if (!gameState.isJumping) {
+                    gameState.isJumping = true;
+                    gameState.isSliding = false;
+                    gameState.velY = JUMP_VELOCITY;
+                    sound.playJump();
+                }
+            } else if (action === 'DOWN') {
+                if (!gameState.isSliding) {
+                    gameState.isSliding = true;
+                    gameState.slideTimer = 0.68;
+                    if (gameState.isJumping) {
+                        gameState.velY = -28; // 空中快速下砸滑行
+                    }
+                    sound.playSlide();
+                }
+            } else if (action === 'POWER') {
+                activateSuperPower();
+            }
+        }
+
+        function executeTurn(turnSeg, turnDir) {
+            // 檢查該路口是否允許往此方向轉彎
+            if (!turnSeg.turnOptions.includes(turnDir)) {
+                // 轉錯方向撞牆！若無護盾則失敗
+                if (gameState.shieldTimer > 0 || gameState.boostTimer > 0) {
+                    const validTurn = turnSeg.turnOptions[0];
+                    turnDir = validTurn; // 護盾自動修正轉向
+                } else {
+                    triggerGameOver('在斷崖路口轉錯了方向，墜入深淵！');
+                    return;
+                }
+            }
+
+            turnSeg.turned = true;
+            // 若是 T 字路口且玩家選了與預設生成不同的邊，動態重建前方道路
+            if (turnSeg.type === 'TURN_T' && turnSeg.chosenTurn !== turnDir) {
+                rebuildFutureSegmentsFrom(turnSeg, turnDir);
+            }
+
+            // 將玩家對齊轉角中心並旋轉 90 度
+            gameState.playerPos.x = turnSeg.center.x;
+            gameState.playerPos.z = turnSeg.center.z;
+            gameState.dirIndex = (gameState.dirIndex + turnDir + 4) % 4;
+            gameState.targetCameraYaw -= turnDir * (Math.PI / 2);
+            gameState.lane = 0;
+            gameState.laneOffset = 0;
+            gameState.queuedTurn = 0;
+            gameState.queuedTurnTimer = 0;
+            sound.playTurn();
+            document.getElementById('turnIndicator').classList.add('hidden');
+        }
+
+        function activateSuperPower() {
+            if (gameState.power < 100 || gameState.status !== 'PLAYING') return;
+            gameState.power = 0;
+            const shieldBonus = (saveData.upgrades.shield - 1) * 1.5;
+            gameState.shieldTimer = Math.max(gameState.shieldTimer, 6.5 + shieldBonus);
+            gameState.boostTimer = 4.5;
+            gameState.stumbleTimer = 0; // 甩開惡魔守衛
+            sound.playPowerUp();
+            spawnBurstParticles(gameState.playerPos.clone().add(new THREE.Vector3(0, 1.2, 0)), 0x38bdf8, 22);
+            showToast('⚡ 神廟聖盾衝刺啟動！無敵自動閃避障礙！');
+        }
+
+        // 鍵盤監聽
+        window.addEventListener('keydown', (e) => {
+            if (gameState.status !== 'PLAYING') return;
+            const key = e.key.toLowerCase();
+            if (key === 'a' || key === 'arrowleft') handleAction('LEFT');
+            else if (key === 'd' || key === 'arrowright') handleAction('RIGHT');
+            else if (key === 'w' || key === 'arrowup' || key === ' ') {
+                e.preventDefault();
+                handleAction('UP');
+            } else if (key === 's' || key === 'arrowdown') {
+                e.preventDefault();
+                handleAction('DOWN');
+            } else if (key === 'e' || key === 'shift') {
+                handleAction('POWER');
+            }
+        });
+
+        // 觸控與滑鼠拖曳滑動手勢偵測 + 雙擊啟動神力
+        let touchStartX = 0;
+        let touchStartY = 0;
+        let isPointerDown = false;
+        let swipeHandled = false;
+        let lastTapTime = 0;
+
+        function onPointerStart(x, y) {
+            if (gameState.status !== 'PLAYING') return;
+            touchStartX = x;
+            touchStartY = y;
+            isPointerDown = true;
+            swipeHandled = false;
+
+            const now = Date.now();
+            if (now - lastTapTime < 280) {
+                handleAction('POWER');
+            }
+            lastTapTime = now;
+        }
+
+        function onPointerMove(x, y) {
+            if (!isPointerDown || swipeHandled || gameState.status !== 'PLAYING') return;
+            const dx = x - touchStartX;
+            const dy = y - touchStartY;
+            const threshold = 28;
+
+            if (Math.abs(dx) > threshold || Math.abs(dy) > threshold) {
+                swipeHandled = true;
+                if (Math.abs(dx) > Math.abs(dy)) {
+                    handleAction(dx < 0 ? 'LEFT' : 'RIGHT');
+                } else {
+                    handleAction(dy < 0 ? 'UP' : 'DOWN');
+                }
+            }
+        }
+
+        window.addEventListener('touchstart', (e) => {
+            if (e.touches.length > 0) onPointerStart(e.touches[0].clientX, e.touches[0].clientY);
+        }, { passive: true });
+        window.addEventListener('touchmove', (e) => {
+            if (e.touches.length > 0) onPointerMove(e.touches[0].clientX, e.touches[0].clientY);
+        }, { passive: true });
+        window.addEventListener('touchend', () => { isPointerDown = false; });
+
+        window.addEventListener('mousedown', (e) => {
+            if (e.target.tagName === 'BUTTON') return;
+            onPointerStart(e.clientX, e.clientY);
+        });
+        window.addEventListener('mousemove', (e) => onPointerMove(e.clientX, e.clientY));
+        window.addEventListener('mouseup', () => { isPointerDown = false; });
+
+        // ==================== 10. 碰撞檢測與路段查詢輔助 ====================
+        function getCurrentSegment() {
+            let bestSeg = null;
+            let bestDist = Infinity;
+            for (const seg of segments) {
+                const d = seg.center.distanceToSquared(gameState.playerPos);
+                if (d < bestDist) {
+                    bestDist = d;
+                    bestSeg = seg;
+                }
+            }
+            return bestDist < (TILE_LENGTH * TILE_LENGTH * 0.75) ? bestSeg : null;
+        }
+
+        function getUpcomingTurnSegment() {
+            const forward = DIR_VECTORS[gameState.dirIndex];
+            for (const seg of segments) {
+                if (seg.type.startsWith('TURN') && !seg.turned) {
+                    const toSeg = new THREE.Vector3().subVectors(seg.center, gameState.playerPos);
+                    const along = toSeg.dot(forward);
+                    const lateral = Math.abs(toSeg.dot(RIGHT_VECTORS[gameState.dirIndex]));
+                    if (along > -2.5 && along < 12.5 && lateral < 4.5) {
+                        return seg;
+                    }
+                }
+            }
+            return null;
+        }
+
+        function triggerStumble(reason) {
+            if (gameState.shieldTimer > 0 || gameState.boostTimer > 0) return;
+
+            if (gameState.stumbleTimer > 0) {
+                // 短時間內第二次絆倒 -> 被惡魔守衛抓住！
+                triggerGameOver(reason || '連續絆倒，被惡魔守衛吞噬了！');
+            } else {
+                // 第一次絆倒 -> 畫面震動、減速、惡魔守衛咆哮逼近
+                gameState.stumbleTimer = 6.5;
+                gameState.speed = Math.max(gameState.baseSpeed * 0.85, gameState.speed - 4.5);
+                gameState.shakeTime = 0.35;
+                gameState.shakeIntensity = 0.45;
+                sound.playRoar();
+                showToast('⚠️ 絆倒了！惡魔守衛正在身後緊追！');
+            }
+        }
+
+        function triggerGameOver(reason) {
+            if (gameState.status === 'GAMEOVER') return;
+            gameState.status = 'GAMEOVER';
+            gameState.shakeTime = 0.5;
+            gameState.shakeIntensity = 0.65;
+            sound.playCrash();
+            sound.playRoar();
+
+            document.getElementById('dangerOverlay').classList.add('hidden');
+            document.getElementById('turnIndicator').classList.add('hidden');
+            document.getElementById('hud').classList.add('hidden');
+
+            const finalScore = Math.floor(gameState.score);
+            const finalDist = Math.floor(gameState.distance);
+            let isNewRecord = false;
+
+            if (finalScore > saveData.highScore) {
+                saveData.highScore = finalScore;
+                isNewRecord = true;
+            }
+            if (finalDist > saveData.highDistance) {
+                saveData.highDistance = finalDist;
+            }
+            saveData.totalCoins += gameState.runCoins;
+            writeSaveData();
+
+            document.getElementById('deathReasonBadge').textContent = reason;
+            document.getElementById('finalScoreText').textContent = finalScore.toLocaleString();
+            document.getElementById('finalDistText').textContent = finalDist.toLocaleString();
+            document.getElementById('finalCoinsText').textContent = gameState.runCoins.toLocaleString();
+            document.getElementById('finalTotalCoinsText').textContent = saveData.totalCoins.toLocaleString();
+            document.getElementById('newRecordBanner').classList.toggle('hidden', !isNewRecord);
+            document.getElementById('gameOverScreen').classList.remove('hidden');
+        }
+
+        // ==================== 11. 主遊戲迴圈 (60FPS 物理、角色動畫、相機追蹤) ====================
+        let lastTime = performance.now();
+
+        function update(dt) {
+            if (gameState.status !== 'PLAYING') return;
+
+            // 速度隨距離逐漸提升
+            const targetSpeed = Math.min(
+                gameState.maxSpeed,
+                gameState.baseSpeed + gameState.distance * 0.014
+            );
+            const activeSpeed = gameState.boostTimer > 0 ? targetSpeed * 1.45 : targetSpeed;
+            gameState.speed += (activeSpeed - gameState.speed) * Math.min(1, dt * 4);
+
+            // 更新道具與狀態計時器
+            if (gameState.stumbleTimer > 0) gameState.stumbleTimer = Math.max(0, gameState.stumbleTimer - dt);
+            if (gameState.magnetTimer > 0) gameState.magnetTimer = Math.max(0, gameState.magnetTimer - dt);
+            if (gameState.shieldTimer > 0) gameState.shieldTimer = Math.max(0, gameState.shieldTimer - dt);
+            if (gameState.boostTimer > 0) gameState.boostTimer = Math.max(0, gameState.boostTimer - dt);
+            if (gameState.queuedTurnTimer > 0) {
+                gameState.queuedTurnTimer -= dt;
+                if (gameState.queuedTurnTimer <= 0) gameState.queuedTurn = 0;
+            }
+
+            // 前進移動
+            const forward = DIR_VECTORS[gameState.dirIndex];
+            const right = RIGHT_VECTORS[gameState.dirIndex];
+            const moveStep = gameState.speed * dt;
+            gameState.playerPos.addScaledVector(forward, moveStep);
+            gameState.distance += moveStep * 0.55;
+
+            // 計算積分 (基礎倍率 + 商店升級)
+            const mult = saveData.upgrades.multiplier + (gameState.boostTimer > 0 ? 2 : 0);
+            gameState.score += moveStep * 2.2 * mult;
+
+            // 左右跑道平滑插值
+            const targetOffset = gameState.lane * LANE_WIDTH;
+            gameState.laneOffset += (targetOffset - gameState.laneOffset) * Math.min(1, dt * 14);
+
+            // 垂直跳躍物理
+            if (gameState.isJumping) {
+                gameState.playerPos.y += gameState.velY * dt;
+                gameState.velY += GRAVITY * dt;
+                if (gameState.playerPos.y <= 0) {
+                    gameState.playerPos.y = 0;
+                    gameState.velY = 0;
+                    gameState.isJumping = false;
+                }
+            }
+
+            // 滑行計時
+            if (gameState.isSliding) {
+                gameState.slideTimer -= dt;
+                if (gameState.slideTimer <= 0) {
+                    gameState.isSliding = false;
+                }
+            }
+
+            // 檢查預存轉彎緩衝是否命中轉角
+            if (gameState.queuedTurn !== 0) {
+                const currentSeg = getCurrentSegment();
+                if (currentSeg && currentSeg.type.startsWith('TURN') && !currentSeg.turned) {
+                    executeTurn(currentSeg, gameState.queuedTurn);
+                }
+            }
+
+            // 檢查當前路段與碰撞
+            const curSeg = getCurrentSegment();
+            if (curSeg) {
+                // 1. 檢查是否衝過轉角未轉彎 (墜落深淵)
+                if (curSeg.type.startsWith('TURN') && !curSeg.turned) {
+                    const pastCenter = new THREE.Vector3().subVectors(gameState.playerPos, curSeg.center).dot(forward);
+                    if (pastCenter > PATH_WIDTH * 0.48) {
+                        if (gameState.boostTimer > 0 || gameState.shieldTimer > 0) {
+                            // 衝刺或護盾狀態自動幫玩家安全轉彎
+                            executeTurn(curSeg, curSeg.turnOptions[0]);
+                        } else {
+                            triggerGameOver('來不及轉彎，衝出神廟斷崖！');
+                            return;
+                        }
+                    }
+                }
+
+                // 2. 檢查斷橋深淵 (GAP)
+                if (curSeg.type === 'GAP') {
+                    const distAlong = Math.abs(new THREE.Vector3().subVectors(gameState.playerPos, curSeg.center).dot(forward));
+                    if (distAlong < (TILE_LENGTH * 0.5 - 1.5) && gameState.playerPos.y < 0.25) {
+                        if (gameState.boostTimer > 0) {
+                            gameState.playerPos.y = 1.5; // 衝刺凌空飛躍
+                        } else {
+                            triggerGameOver('失足墜入無底深淵！');
+                            return;
+                        }
+                    }
+                }
+
+                // 3. 檢查路段上的障礙物
+                for (const obs of curSeg.obstacles) {
+                    if (obs.hit) continue;
+                    const rel = new THREE.Vector3().subVectors(gameState.playerPos, curSeg.center);
+                    const alongDist = Math.abs(rel.dot(forward) - obs.zLocal);
+
+                    if (alongDist < 0.72) {
+                        if (obs.kind === 'LOW') {
+                            // 橫倒巨木：跳躍高度需 > 0.95
+                            if (gameState.playerPos.y < 0.95) {
+                                obs.hit = true;
+                                if (gameState.shieldTimer > 0 || gameState.boostTimer > 0) {
+                                    gameState.shieldTimer = Math.max(0, gameState.shieldTimer - 1.5);
+                                    spawnBurstParticles(player.group.position, 0xffaa00, 14);
+                                } else {
+                                    triggerGameOver('撞上了古老巨木障礙！');
+                                    return;
+                                }
+                            }
+                        } else if (obs.kind === 'HIGH') {
+                            // 噴火石門：必須處於滑行狀態 (或跳得極高)
+                            if (!gameState.isSliding && gameState.playerPos.y < 2.6) {
+                                obs.hit = true;
+                                if (gameState.shieldTimer > 0 || gameState.boostTimer > 0) {
+                                    gameState.shieldTimer = Math.max(0, gameState.shieldTimer - 1.5);
+                                    spawnBurstParticles(player.group.position, 0xff5500, 14);
+                                } else {
+                                    triggerGameOver('撞上了神廟火焰石門！');
+                                    return;
+                                }
+                            }
+                        } else if (obs.kind === 'STUMBLE') {
+                            // 單跑道絆腳樹根
+                            if (Math.abs(gameState.laneOffset - obs.lane * LANE_WIDTH) < 0.85 && gameState.playerPos.y < 0.75) {
+                                obs.hit = true;
+                                spawnBurstParticles(player.group.position, 0x8b5a2b, 10);
+                                triggerStumble('再次絆倒樹根，惡魔守衛撲了上來！');
+                                if (gameState.status === 'GAMEOVER') return;
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 轉彎提示 UI 偵測
+            const upcomingTurn = getUpcomingTurnSegment();
+            const turnInd = document.getElementById('turnIndicator');
+            if (upcomingTurn) {
+                turnInd.classList.remove('hidden');
+                if (upcomingTurn.type === 'TURN_LEFT') {
+                    document.getElementById('turnArrow').textContent = '⬅️';
+                    document.getElementById('turnLabel').textContent = '前方左轉！';
+                } else if (upcomingTurn.type === 'TURN_RIGHT') {
+                    document.getElementById('turnArrow').textContent = '➡️';
+                    document.getElementById('turnLabel').textContent = '前方右轉！';
+                } else {
+                    document.getElementById('turnArrow').textContent = '⬅️ ➡️';
+                    document.getElementById('turnLabel').textContent = 'T字路口！向左或向右轉';
+                }
+            } else {
+                turnInd.classList.add('hidden');
+            }
+
+            // 持續回收身後舊路段並生成前方新路段
+            while (segments.length > 0) {
+                const firstSeg = segments[0];
+                const toPlayer = new THREE.Vector3().subVectors(gameState.playerPos, firstSeg.center);
+                if (toPlayer.dot(DIR_VECTORS[firstSeg.dir]) > TILE_LENGTH * 2.5) {
+                    scene.remove(firstSeg.group);
+                    segments.shift();
+                } else {
+                    break;
+                }
+            }
+            while (segments.length < 18) {
+                spawnNextSegment();
+            }
+
+            // 更新玩家 3D 模型位置與跑步擺動動畫
+            const worldPlayerPos = gameState.playerPos.clone().addScaledVector(right, gameState.laneOffset);
+            player.group.position.copy(worldPlayerPos);
+            player.group.rotation.y = -gameState.dirIndex * (Math.PI / 2);
+
+            // 滑行壓低身軀姿態
+            if (gameState.isSliding) {
+                player.group.scale.set(1.05, 0.48, 1.05);
+                player.torso.rotation.x = 0.65;
+            } else {
+                player.group.scale.set(1, 1, 1);
+                player.torso.rotation.x = 0.12;
+            }
+
+            // 護盾視覺顯示
+            player.shieldSphere.visible = gameState.shieldTimer > 0 || gameState.boostTimer > 0;
+            if (player.shieldSphere.visible) {
+                player.shieldSphere.rotation.y += dt * 3;
+            }
+
+            // 四肢奔跑擺動與腳步聲
+            const runCycle = performance.now() * 0.016 * (gameState.speed / 20);
+            if (!gameState.isJumping && !gameState.isSliding) {
+                player.leftLeg.rotation.x = Math.sin(runCycle) * 0.85;
+                player.rightLeg.rotation.x = -Math.sin(runCycle) * 0.85;
+                player.leftArm.rotation.x = -Math.sin(runCycle) * 0.75;
+                player.rightArm.rotation.x = Math.sin(runCycle) * 0.75;
+                player.torso.position.y = 1.15 + Math.abs(Math.cos(runCycle)) * 0.08;
+
+                sound.stepTimer += dt * (gameState.speed / 22);
+                if (sound.stepTimer >= 0.34) {
+                    sound.stepTimer = 0;
+                    sound.playStep();
+                }
+            } else if (gameState.isJumping) {
+                player.leftLeg.rotation.x = 0.5;
+                player.rightLeg.rotation.x = -0.4;
+                player.leftArm.rotation.x = -0.9;
+                player.rightArm.rotation.x = -0.9;
+            }
+
+            // 更新追擊的惡魔守衛位置
+            const targetMonkeyDist = gameState.stumbleTimer > 0 ? 2.5 : (gameState.distance < 35 ? 4.2 : 11.5);
+            gameState.monkeyDistance += (targetMonkeyDist - gameState.monkeyDistance) * Math.min(1, dt * 3.5);
+            guardians.pack.visible = gameState.monkeyDistance < 10.5;
+            if (guardians.pack.visible) {
+                guardians.pack.position.copy(worldPlayerPos).addScaledVector(forward, -gameState.monkeyDistance);
+                guardians.pack.position.y = 0;
+                guardians.pack.rotation.y = player.group.rotation.y;
+                guardians.monkeys.forEach((m, idx) => {
+                    m.armL.rotation.x = Math.sin(runCycle + idx) * 1.1;
+                    m.armR.rotation.x = -Math.sin(runCycle + idx) * 1.1;
+                    m.mesh.position.y = Math.abs(Math.sin(runCycle * 1.2 + idx)) * 0.35;
+                });
+            }
+            document.getElementById('dangerOverlay').classList.toggle('hidden', gameState.stumbleTimer <= 0);
+
+            // 更新金幣、寶石與道具旋轉及磁鐵吸附
+            for (let i = collectibles.length - 1; i >= 0; i--) {
+                const c = collectibles[i];
+                c.mesh.rotation.y += dt * 3.2;
+                c.mesh.position.y = c.baseY + Math.sin(performance.now() * 0.005 + i) * 0.14;
+
+                const distToPlayer = c.mesh.position.distanceTo(worldPlayerPos.clone().add(new THREE.Vector3(0, 1.0, 0)));
+
+                // 磁鐵吸附效果
+                if ((gameState.magnetTimer > 0 || gameState.boostTimer > 0) && distToPlayer < 13.5) {
+                    c.mesh.position.lerp(worldPlayerPos.clone().add(new THREE.Vector3(0, 1.0, 0)), Math.min(1, dt * 11));
+                }
+
+                // 拾取判定
+                if (distToPlayer < 1.35) {
+                    if (c.type === 'COIN') {
+                        gameState.runCoins += 1;
+                        gameState.coinCombo += 1;
+                        gameState.score += 25 * mult;
+                        gameState.power = Math.min(100, gameState.power + 3.5);
+                        sound.playCoin(gameState.coinCombo);
+                        spawnBurstParticles(c.mesh.position, 0xffd700, 6);
+                    } else if (c.type === 'GEM') {
+                        gameState.score += 150 * mult;
+                        gameState.power = Math.min(100, gameState.power + 35);
+                        sound.playGem();
+                        spawnBurstParticles(c.mesh.position, 0x00f5d4, 14);
+                        showToast('💎 獲得古老能量寶石！能量大幅提升！');
+                    } else if (c.type === 'MAGNET') {
+                        const bonus = (saveData.upgrades.magnet - 1) * 2.0;
+                        gameState.magnetTimer = 9.0 + bonus;
+                        sound.playGem();
+                        spawnBurstParticles(c.mesh.position, 0xef4444, 14);
+                        showToast('🧲 獲得吸金磁鐵！自動吸附周圍金幣！');
+                    } else if (c.type === 'SHIELD') {
+                        const bonus = (saveData.upgrades.shield - 1) * 1.5;
+                        gameState.shieldTimer = 7.5 + bonus;
+                        sound.playGem();
+                        spawnBurstParticles(c.mesh.position, 0x38bdf8, 14);
+                        showToast('🛡️ 獲得神廟護盾！可抵禦一次致命撞擊！');
+                    }
+                    scene.remove(c.mesh);
+                    collectibles.splice(i, 1);
+                } else if (new THREE.Vector3().subVectors(worldPlayerPos, c.mesh.position).dot(forward) > 15) {
+                    // 清除身後未拾取的物品
+                    scene.remove(c.mesh);
+                    collectibles.splice(i, 1);
+                }
+            }
+
+            // 更新粒子特效
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.life -= dt;
+                p.mesh.position.addScaledVector(p.vel, dt);
+                p.vel.y -= 15 * dt;
+                p.mesh.scale.setScalar(Math.max(0.01, p.life * 2));
+                if (p.life <= 0) {
+                    scene.remove(p.mesh);
+                    particles.splice(i, 1);
+                }
+            }
+
+            // 更新相機跟隨與 90 度平滑轉向
+            // 使用最短角度差進行插值，避免跨越 360 度時旋轉一圈
+            let angleDiff = gameState.targetCameraYaw - gameState.cameraYaw;
+            while (angleDiff > Math.PI) angleDiff -= Math.PI * 2;
+            while (angleDiff < -Math.PI) angleDiff += Math.PI * 2;
+            gameState.cameraYaw += angleDiff * Math.min(1, dt * 11);
+
+            const camForward = new THREE.Vector3(-Math.sin(gameState.cameraYaw), 0, -Math.cos(gameState.cameraYaw));
+            const camRight = new THREE.Vector3(Math.cos(gameState.cameraYaw), 0, -Math.sin(gameState.cameraYaw));
+
+            const camDist = gameState.boostTimer > 0 ? 7.8 : 6.6;
+            const camHeight = 4.3 + gameState.playerPos.y * 0.45;
+            const desiredCamPos = worldPlayerPos.clone()
+                .addScaledVector(camForward, -camDist)
+                .addScaledVector(camRight, -gameState.laneOffset * 0.35);
+            desiredCamPos.y = camHeight;
+
+            // 畫面震動效果
+            if (gameState.shakeTime > 0) {
+                gameState.shakeTime -= dt;
+                desiredCamPos.x += (Math.random() - 0.5) * gameState.shakeIntensity;
+                desiredCamPos.y += (Math.random() - 0.5) * gameState.shakeIntensity;
+            }
+
+            camera.position.lerp(desiredCamPos, Math.min(1, dt * 14));
+            const lookTarget = worldPlayerPos.clone()
+                .addScaledVector(camForward, 7.5)
+                .add(new THREE.Vector3(0, 1.5, 0));
+            camera.lookAt(lookTarget);
+
+            // 更新光源跟隨
+            playerTorchLight.position.copy(worldPlayerPos).add(new THREE.Vector3(0, 3.2, 0));
+            dirLight.position.set(worldPlayerPos.x + 25, 45, worldPlayerPos.z + 20);
+            dirLight.target.position.copy(worldPlayerPos);
+            dirLight.target.updateMatrixWorld();
+
+            updateHUD();
+        }
+
+        // ==================== 12. HUD 介面與商店邏輯 ====================
+        let toastTimeout = null;
+        function showToast(msg) {
+            const toast = document.getElementById('tutorialToast');
+            toast.textContent = msg;
+            toast.classList.remove('hidden');
+            clearTimeout(toastTimeout);
+            toastTimeout = setTimeout(() => {
+                toast.classList.add('hidden');
+            }, 2200);
+        }
+
+        function updateHUD() {
+            document.getElementById('scoreText').textContent = Math.floor(gameState.score).toLocaleString();
+            document.getElementById('distanceText').textContent = Math.floor(gameState.distance).toLocaleString();
+            document.getElementById('coinText').textContent = gameState.runCoins.toLocaleString();
+
+            const mult = saveData.upgrades.multiplier + (gameState.boostTimer > 0 ? 2 : 0);
+            document.getElementById('multiplierBadge').textContent = `${mult}x`;
+
+            // 能量條更新
+            const powerPct = Math.floor(gameState.power);
+            document.getElementById('powerBar').style.width = `${powerPct}%`;
+            const activateBtn = document.getElementById('activatePowerBtn');
+            const statusText = document.getElementById('powerStatusText');
+            if (powerPct >= 100) {
+                activateBtn.classList.remove('hidden');
+                statusText.textContent = '已滿載！';
+            } else {
+                activateBtn.classList.add('hidden');
+                statusText.textContent = `${powerPct}%`;
+            }
+
+            // 當前道具計時條
+            const buffsDiv = document.getElementById('activeBuffsContainer');
+            let buffHTML = '';
+            if (gameState.shieldTimer > 0) {
+                buffHTML += `<div class="px-2.5 py-1 rounded-lg bg-sky-950/90 border border-sky-400 text-xs font-bold text-sky-200">🛡️ 神廟護盾：${gameState.shieldTimer.toFixed(1)}s</div>`;
+            }
+            if (gameState.magnetTimer > 0) {
+                buffHTML += `<div class="px-2.5 py-1 rounded-lg bg-red-950/90 border border-red-400 text-xs font-bold text-red-200">🧲 吸金磁鐵：${gameState.magnetTimer.toFixed(1)}s</div>`;
+            }
+            if (gameState.boostTimer > 0) {
+                buffHTML += `<div class="px-2.5 py-1 rounded-lg bg-amber-950/90 border border-amber-400 text-xs font-bold text-amber-200">⚡ 神力衝刺：${gameState.boostTimer.toFixed(1)}s</div>`;
+            }
+            buffsDiv.innerHTML = buffHTML;
+        }
+
+        function updateMenuStats() {
+            document.getElementById('menuHighScore').textContent = saveData.highScore.toLocaleString();
+            document.getElementById('menuHighDist').textContent = `${saveData.highDistance.toLocaleString()}m`;
+            document.getElementById('menuTotalCoins').textContent = saveData.totalCoins.toLocaleString();
+        }
+
+        // 渲染神廟商店升級項目
+        function renderShop() {
+            document.getElementById('shopCoinsDisplay').textContent = saveData.totalCoins.toLocaleString();
+            const container = document.getElementById('shopItemsContainer');
+            const items = [
+                {
+                    key: 'magnet',
+                    icon: '🧲',
+                    name: '吸金磁鐵強化',
+                    desc: '延長磁鐵自動吸附金幣的持續時間 (+2秒/級)',
+                    level: saveData.upgrades.magnet,
+                    cost: saveData.upgrades.magnet * 50
+                },
+                {
+                    key: 'shield',
+                    icon: '🛡️',
+                    name: '神廟護盾強化',
+                    desc: '延長無敵護盾與神力衝刺時間 (+1.5秒/級)',
+                    level: saveData.upgrades.shield,
+                    cost: saveData.upgrades.shield * 60
+                },
+                {
+                    key: 'multiplier',
+                    icon: '👑',
+                    name: '探險家榮耀倍率',
+                    desc: '永久提升基礎積分倍率 (+1x/級)',
+                    level: saveData.upgrades.multiplier,
+                    cost: saveData.upgrades.multiplier * 100
+                }
+            ];
+
+            container.innerHTML = items.map(item => {
+                const isMax = item.level >= 5;
+                const canAfford = !isMax && saveData.totalCoins >= item.cost;
+                return `
+                    <div class="p-3.5 rounded-2xl bg-stone-950/85 border border-amber-500/30 flex items-center justify-between gap-3">
+                        <div class="flex items-center gap-3">
+                            <div class="text-2xl sm:text-3xl">${item.icon}</div>
+                            <div>
+                                <div class="font-bold text-amber-200 text-sm sm:text-base">
+                                    ${item.name} <span class="text-xs text-emerald-400 font-cinzel">LV.${item.level}/5</span>
+                                </div>
+                                <div class="text-xs text-stone-400">${item.desc}</div>
+                            </div>
+                        </div>
+                        <button data-upgrade="${item.key}" data-cost="${item.cost}" ${!canAfford ? 'disabled' : ''}
+                            class="shop-buy-btn temple-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-black whitespace-nowrap">
+                            ${isMax ? '已滿級' : `🪙 ${item.cost}`}
+                        </button>
+                    </div>
+                `;
+            }).join('');
+
+            document.querySelectorAll('.shop-buy-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const key = btn.getAttribute('data-upgrade');
+                    const cost = parseInt(btn.getAttribute('data-cost'), 10);
+                    if (saveData.upgrades[key] < 5 && saveData.totalCoins >= cost) {
+                        saveData.totalCoins -= cost;
+                        saveData.upgrades[key] += 1;
+                        writeSaveData();
+                        sound.playGem();
+                        renderShop();
+                        updateMenuStats();
+                    }
+                });
+            });
+        }
+
+        // ==================== 13. 遊戲啟動與重置流程 ====================
+        function startNewGame() {
+            sound.init();
+            sound.playRoar();
+
+            // 清除舊場景物件
+            segments.forEach(s => scene.remove(s.group));
+            collectibles.forEach(c => scene.remove(c.mesh));
+            particles.forEach(p => scene.remove(p.mesh));
+            segments = [];
+            collectibles = [];
+            particles = [];
+
+            // 重置遊戲狀態
+            gameState.status = 'PLAYING';
+            gameState.score = 0;
+            gameState.distance = 0;
+            gameState.runCoins = 0;
+            gameState.coinCombo = 0;
+            gameState.speed = gameState.baseSpeed;
+            gameState.playerPos.set(0, 0, 0);
+            gameState.dirIndex = 0;
+            gameState.cameraYaw = 0;
+            gameState.targetCameraYaw = 0;
+            gameState.lane = 0;
+            gameState.laneOffset = 0;
+            gameState.velY = 0;
+            gameState.isJumping = false;
+            gameState.isSliding = false;
+            gameState.slideTimer = 0;
+            gameState.stumbleTimer = 0;
+            gameState.monkeyDistance = 4.2;
+            gameState.power = 0;
+            gameState.magnetTimer = 0;
+            gameState.shieldTimer = 0;
+            gameState.boostTimer = 0;
+            gameState.queuedTurn = 0;
+            gameState.queuedTurnTimer = 0;
+
+            // 初始化生成前方神廟道路
+            genPos.set(0, 0, 0);
+            genDir = 0;
+            straightCount = 0;
+            for (let i = 0; i < 18; i++) {
+                spawnNextSegment();
+            }
+
+            // 切換 UI 顯示
+            document.getElementById('startScreen').classList.add('hidden');
+            document.getElementById('gameOverScreen').classList.add('hidden');
+            document.getElementById('pauseScreen').classList.add('hidden');
+            document.getElementById('hud').classList.remove('hidden');
+            showToast('🔥 惡魔守衛正在追趕！快向前奔跑！');
+        }
+
+        // 按鈕事件綁定
+        document.getElementById('startBtn').addEventListener('click', startNewGame);
+        document.getElementById('restartBtn').addEventListener('click', startNewGame);
+        document.getElementById('activatePowerBtn').addEventListener('click', activateSuperPower);
+
+        document.getElementById('muteBtn').addEventListener('click', () => {
+            sound.init();
+            const isMuted = sound.toggleMute();
+            document.getElementById('soundOnIcon').classList.toggle('hidden', isMuted);
+            document.getElementById('soundOffIcon').classList.toggle('hidden', !isMuted);
+        });
+
+        document.getElementById('pauseBtn').addEventListener('click', () => {
+            if (gameState.status === 'PLAYING') {
+                gameState.status = 'PAUSED';
+                document.getElementById('pauseScreen').classList.remove('hidden');
+            }
+        });
+
+        document.getElementById('resumeBtn').addEventListener('click', () => {
+            if (gameState.status === 'PAUSED') {
+                gameState.status = 'PLAYING';
+                lastTime = performance.now();
+                document.getElementById('pauseScreen').classList.add('hidden');
+            }
+        });
+
+        document.getElementById('quitToMenuBtn').addEventListener('click', () => {
+            gameState.status = 'MENU';
+            document.getElementById('pauseScreen').classList.add('hidden');
+            document.getElementById('hud').classList.add('hidden');
+            document.getElementById('dangerOverlay').classList.add('hidden');
+            updateMenuStats();
+            document.getElementById('startScreen').classList.remove('hidden');
+        });
+
+        document.getElementById('openShopBtn').addEventListener('click', () => {
+            renderShop();
+            document.getElementById('shopModal').classList.remove('hidden');
+        });
+        document.getElementById('overShopBtn').addEventListener('click', () => {
+            renderShop();
+            document.getElementById('shopModal').classList.remove('hidden');
+        });
+        document.getElementById('closeShopBtn').addEventListener('click', () => {
+            document.getElementById('shopModal').classList.add('hidden');
+        });
+
+        // 視窗自適應縮放
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        // 主動畫循環 (含主選單背景預覽運鏡)
+        function animate(now) {
+            requestAnimationFrame(animate);
+            const dt = Math.min(0.05, (now - lastTime) / 1000);
+            lastTime = now;
+
+            if (gameState.status === 'PLAYING') {
+                update(dt);
+            } else if (gameState.status === 'MENU') {
+                // 主選單背景緩慢環繞神廟展示
+                const t = now * 0.0004;
+                camera.position.set(Math.sin(t) * 8, 5.2, Math.cos(t) * 8 + 4);
+                camera.lookAt(0, 1.5, -6);
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        // 視窗載入完成後初始化預覽場景並啟動迴圈
+        window.onload = function () {
+            updateMenuStats();
+            genPos.set(0, 0, 0);
+            genDir = 0;
+            for (let i = 0; i < 14; i++) {
+                spawnNextSegment();
+            }
+            lastTime = performance.now();
+            requestAnimationFrame(animate);
+        };
+    </script>
+</body>
+</html>

@@ -1,0 +1,1671 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>打地精大作戰 (Whac-A-Goblin)</title>
+    <style>
+        /* =========================================
+           1. 全域變數與基礎樣式重置
+           ========================================= */
+        :root {
+            --bg-sky-top: #7dd3fc;
+            --bg-sky-bottom: #bae6fd;
+            --grass-light: #4ade80;
+            --grass-mid: #22c55e;
+            --grass-dark: #15803d;
+            --wood-light: #d97706;
+            --wood-mid: #92400e;
+            --wood-dark: #451a03;
+            --gold-color: #facc15;
+            --danger-color: #ef4444;
+            --fever-glow: #f59e0b;
+            --font-main: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans TC", sans-serif;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-touch-callout: none;
+        }
+
+        html, body {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            font-family: var(--font-main);
+            background: linear-gradient(180deg, #1e3a2f 0%, #0f241c 100%);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            touch-action: manipulation;
+        }
+
+        /* =========================================
+           2. 遊戲主容器與響應式設計 (RWD)
+           ========================================= */
+        #game-wrapper {
+            position: relative;
+            width: 100%;
+            max-width: 600px;
+            height: 100%;
+            max-height: 820px;
+            background: linear-gradient(180deg, var(--grass-light) 0%, var(--grass-mid) 40%, var(--grass-dark) 100%);
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6), inset 0 0 0 4px #14532d;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        @media (min-width: 601px) {
+            #game-wrapper {
+                height: 94vh;
+                border-radius: 24px;
+            }
+        }
+
+        /* 誤擊炸彈螢幕劇烈震動特效 */
+        .screen-shake {
+            animation: shakeAnim 0.32s cubic-bezier(.36,.07,.19,.97) both;
+        }
+
+        @keyframes shakeAnim {
+            0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); }
+            15% { transform: translate3d(-12px, 4px, 0) rotate(-1.5deg); }
+            30% { transform: translate3d(11px, -4px, 0) rotate(1.5deg); }
+            45% { transform: translate3d(-9px, -2px, 0) rotate(-1deg); }
+            60% { transform: translate3d(8px, 3px, 0) rotate(1deg); }
+            75% { transform: translate3d(-5px, -1px, 0) rotate(-0.5deg); }
+        }
+
+        /* 狂熱狀態 (Fever) 邊框發光特效 */
+        #game-wrapper.fever-active {
+            box-shadow: 0 0 35px rgba(250, 204, 21, 0.8), inset 0 0 25px rgba(250, 204, 21, 0.7), inset 0 0 0 5px #facc15;
+        }
+
+        /* =========================================
+           3. 頂部 HUD 資訊欄
+           ========================================= */
+        .hud-header {
+            background: linear-gradient(180deg, var(--wood-mid) 0%, var(--wood-dark) 100%);
+            border-bottom: 4px solid #290e02;
+            padding: 10px 14px;
+            color: #fef3c7;
+            z-index: 20;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.4);
+        }
+
+        .hud-top-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 8px;
+        }
+
+        .game-brand {
+            font-size: 1.15rem;
+            font-weight: 900;
+            letter-spacing: 1px;
+            color: #fde047;
+            text-shadow: 0 2px 0 #451a03;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .hud-controls {
+            display: flex;
+            gap: 8px;
+        }
+
+        .icon-btn {
+            background: linear-gradient(180deg, #f59e0b 0%, #b45309 100%);
+            border: 2px solid #fef3c7;
+            border-radius: 10px;
+            color: #fff;
+            font-weight: 800;
+            font-size: 0.85rem;
+            padding: 6px 10px;
+            cursor: pointer;
+            box-shadow: 0 3px 0 #78350f;
+            transition: transform 0.1s, filter 0.1s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            min-width: 38px;
+            min-height: 36px;
+        }
+
+        .icon-btn:active {
+            transform: translateY(2px);
+            box-shadow: 0 1px 0 #78350f;
+        }
+
+        .hud-stats-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 6px;
+        }
+
+        .stat-box {
+            background: rgba(28, 10, 0, 0.55);
+            border: 1.5px solid rgba(254, 243, 199, 0.25);
+            border-radius: 10px;
+            padding: 4px 6px;
+            text-align: center;
+        }
+
+        .stat-label {
+            font-size: 0.7rem;
+            color: #fcd34d;
+            font-weight: 700;
+            opacity: 0.9;
+        }
+
+        .stat-value {
+            font-size: 1.15rem;
+            font-weight: 900;
+            color: #ffffff;
+            line-height: 1.2;
+            font-variant-numeric: tabular-nums;
+        }
+
+        /* 最後 10 秒倒數警告閃爍 */
+        .time-warning {
+            color: #ff4d4d !important;
+            animation: pulseWarning 0.5s infinite alternate;
+        }
+
+        @keyframes pulseWarning {
+            from { transform: scale(1); text-shadow: 0 0 5px rgba(239, 68, 68, 0.5); }
+            to { transform: scale(1.18); text-shadow: 0 0 12px rgba(239, 68, 68, 1); }
+        }
+
+        /* 狂熱狀態徽章 */
+        .fever-badge {
+            display: inline-block;
+            font-size: 0.65rem;
+            background: linear-gradient(90deg, #f59e0b, #ef4444);
+            color: #fff;
+            padding: 1px 5px;
+            border-radius: 6px;
+            margin-left: 2px;
+            vertical-align: middle;
+            animation: bounceBadge 0.4s infinite alternate;
+        }
+
+        @keyframes bounceBadge {
+            from { transform: translateY(0); }
+            to { transform: translateY(-2px); }
+        }
+
+        /* =========================================
+           4. 遊戲草地場地與 3x3 地洞網格
+           ========================================= */
+        #playfield {
+            position: relative;
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            padding: 16px;
+            /* 草地紋理裝飾 */
+            background-image: 
+                radial-gradient(circle at 20% 25%, rgba(255,255,255,0.12) 0%, transparent 18%),
+                radial-gradient(circle at 80% 70%, rgba(255,255,255,0.1) 0%, transparent 22%),
+                radial-gradient(circle at 50% 50%, rgba(20,83,45,0.18) 0%, transparent 60%);
+        }
+
+        /* 桌面版隱藏預設滑鼠指標，啟用自訂木槌 */
+        @media (hover: hover) and (pointer: fine) {
+            #playfield.playing-cursor {
+                cursor: none;
+            }
+        }
+
+        .holes-grid {
+            width: 100%;
+            max-width: 500px;
+            aspect-ratio: 1 / 1.05;
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            grid-template-rows: repeat(3, 1fr);
+            gap: 14px;
+            align-items: end;
+        }
+
+        /* 單一地洞單元 */
+        .hole-cell {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            justify-content: center;
+            align-items: flex-end;
+            overflow: hidden;
+            border-radius: 20px 20px 50% 50% / 20px 20px 28% 28%;
+            padding-bottom: 8%;
+        }
+
+        /* 地洞後方深邃洞口 */
+        .hole-back {
+            position: absolute;
+            bottom: 6%;
+            width: 84%;
+            height: 34%;
+            background: radial-gradient(ellipse at center, #1c0d06 0%, #3e1f10 75%, #5c2e18 100%);
+            border-radius: 50%;
+            box-shadow: inset 0 8px 14px rgba(0,0,0,0.9), 0 3px 0 #14532d;
+            z-index: 1;
+        }
+
+        /* 地精角色容器（從洞口探出與縮回） */
+        .goblin-actor {
+            position: relative;
+            width: 78%;
+            height: 82%;
+            z-index: 2;
+            transform: translateY(105%);
+            transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+            pointer-events: none;
+            display: flex;
+            justify-content: center;
+            align-items: flex-end;
+        }
+
+        .hole-cell.up .goblin-actor {
+            transform: translateY(8%);
+        }
+
+        .hole-cell.whacked .goblin-actor {
+            transform: translateY(25%) scale(0.92, 0.85);
+            transition: transform 0.12s ease-out;
+        }
+
+        /* 暫停時強制隱藏地精防止作弊 */
+        #game-wrapper.is-paused .goblin-actor {
+            opacity: 0 !important;
+            transform: translateY(105%) !important;
+        }
+
+        .goblin-actor svg {
+            width: 100%;
+            height: 100%;
+            overflow: visible;
+            filter: drop-shadow(0 4px 4px rgba(0,0,0,0.35));
+        }
+
+        /* 黃金地精閃爍光環動畫 */
+        .goblin-gold-glow svg {
+            animation: goldPulse 0.45s infinite alternate;
+        }
+
+        @keyframes goldPulse {
+            from { filter: drop-shadow(0 0 4px #facc15) brightness(1); }
+            to { filter: drop-shadow(0 0 14px #fef08a) brightness(1.18); }
+        }
+
+        /* 炸彈引信火花閃爍 */
+        .bomb-spark {
+            animation: sparkFlash 0.15s infinite alternate;
+            transform-origin: center;
+        }
+
+        @keyframes sparkFlash {
+            from { opacity: 0.4; transform: scale(0.8); }
+            to { opacity: 1; transform: scale(1.3); }
+        }
+
+        /* 受擊暈眩星星旋轉 */
+        .stun-stars {
+            animation: spinStars 0.6s linear infinite;
+            transform-origin: 50px 18px;
+        }
+
+        @keyframes spinStars {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+        }
+
+        /* 地洞前方泥土遮罩（遮住地精下半身，營造從洞裡鑽出的立體感） */
+        .hole-front-mound {
+            position: absolute;
+            bottom: 0;
+            width: 92%;
+            height: 22%;
+            background: linear-gradient(180deg, #78350f 0%, #451a03 100%);
+            border-radius: 50% 50% 45% 45% / 35% 35% 65% 65%;
+            border-top: 3px solid #92400e;
+            box-shadow: 0 5px 8px rgba(0,0,0,0.45);
+            z-index: 3;
+            pointer-events: none;
+        }
+
+        /* 草叢點綴 */
+        .hole-grass-tuft {
+            position: absolute;
+            bottom: 3%;
+            width: 96%;
+            height: 14%;
+            z-index: 4;
+            pointer-events: none;
+            display: flex;
+            justify-content: space-between;
+            padding: 0 4px;
+        }
+
+        .tuft {
+            width: 14px;
+            height: 12px;
+            background: #16a34a;
+            border-radius: 50% 50% 0 0;
+            border-top: 2px solid #4ade80;
+        }
+
+        /* =========================================
+           5. 自訂木槌游標與打擊特效 (Juice)
+           ========================================= */
+        #custom-mallet {
+            position: fixed;
+            width: 76px;
+            height: 76px;
+            pointer-events: none;
+            z-index: 100;
+            transform: translate(-25%, -65%) rotate(15deg);
+            transform-origin: 75% 75%;
+            transition: transform 0.06s ease-out;
+            display: none;
+        }
+
+        #custom-mallet.swing {
+            transform: translate(-25%, -65%) rotate(-52deg) scale(1.08);
+        }
+
+        /* 打擊光圈特效 */
+        .hit-ring {
+            position: absolute;
+            width: 60px;
+            height: 60px;
+            border-radius: 50%;
+            border: 4px solid #fef08a;
+            pointer-events: none;
+            z-index: 30;
+            transform: translate(-50%, -50%) scale(0.3);
+            animation: ringExpand 0.35s ease-out forwards;
+        }
+
+        .hit-ring.bomb-ring {
+            border-color: #ef4444;
+            background: radial-gradient(circle, rgba(239,68,68,0.6) 0%, transparent 70%);
+        }
+
+        @keyframes ringExpand {
+            0% { transform: translate(-50%, -50%) scale(0.3); opacity: 1; }
+            100% { transform: translate(-50%, -50%) scale(1.8); opacity: 0; }
+        }
+
+        /* 飄字得分反饋 */
+        .floating-score {
+            position: absolute;
+            font-weight: 900;
+            font-size: 1.35rem;
+            pointer-events: none;
+            z-index: 40;
+            white-space: nowrap;
+            text-shadow: 0 2px 0 #000, -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 1px 1px 0 #000;
+            transform: translate(-50%, -50%);
+            animation: floatUpFade 0.75s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+
+        @keyframes floatUpFade {
+            0% { transform: translate(-50%, -20%) scale(0.6); opacity: 0; }
+            20% { transform: translate(-50%, -60%) scale(1.15); opacity: 1; }
+            100% { transform: translate(-50%, -150%) scale(1); opacity: 0; }
+        }
+
+        /* =========================================
+           6. 遊戲狀態覆蓋層 (Start / Pause / GameOver)
+           ========================================= */
+        .overlay-screen {
+            position: absolute;
+            inset: 0;
+            background: rgba(15, 36, 28, 0.85);
+            backdrop-filter: blur(6px);
+            -webkit-backdrop-filter: blur(6px);
+            z-index: 50;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+            opacity: 1;
+            transition: opacity 0.25s ease;
+        }
+
+        .overlay-screen.hidden {
+            display: none;
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        .modal-card {
+            background: linear-gradient(180deg, #fef3c7 0%, #fde68a 100%);
+            border: 5px solid #78350f;
+            border-radius: 24px;
+            width: 100%;
+            max-width: 440px;
+            padding: 24px 20px;
+            text-align: center;
+            color: #451a03;
+            box-shadow: 0 15px 35px rgba(0, 0, 0, 0.55), inset 0 2px 0 #ffffff;
+            animation: modalPop 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+
+        @keyframes modalPop {
+            from { transform: scale(0.85); opacity: 0; }
+            to { transform: scale(1); opacity: 1; }
+        }
+
+        .modal-title {
+            font-size: 1.85rem;
+            font-weight: 900;
+            color: #78350f;
+            text-shadow: 0 2px 0 rgba(255,255,255,0.8);
+            margin-bottom: 6px;
+        }
+
+        .modal-subtitle {
+            font-size: 0.92rem;
+            color: #92400e;
+            font-weight: 700;
+            margin-bottom: 16px;
+        }
+
+        /* 規則說明卡片網格 */
+        .rules-list {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            margin-bottom: 18px;
+            text-align: left;
+        }
+
+        .rule-item {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            background: rgba(255, 255, 255, 0.75);
+            border: 2px solid #d97706;
+            border-radius: 14px;
+            padding: 8px 12px;
+        }
+
+        .rule-icon {
+            width: 44px;
+            height: 44px;
+            flex-shrink: 0;
+        }
+
+        .rule-info h4 {
+            font-size: 0.95rem;
+            font-weight: 800;
+            color: #451a03;
+        }
+
+        .rule-info p {
+            font-size: 0.8rem;
+            color: #78350f;
+            font-weight: 600;
+        }
+
+        .combo-tip {
+            background: #fef08a;
+            border: 2px dashed #ca8a04;
+            border-radius: 12px;
+            padding: 8px 12px;
+            font-size: 0.82rem;
+            font-weight: 800;
+            color: #854d0e;
+            margin-bottom: 18px;
+        }
+
+        /* 主要行動按鈕 */
+        .primary-btn {
+            width: 100%;
+            background: linear-gradient(180deg, #22c55e 0%, #15803d 100%);
+            border: 3px solid #dcfce7;
+            border-radius: 16px;
+            color: #ffffff;
+            font-size: 1.25rem;
+            font-weight: 900;
+            padding: 14px 20px;
+            cursor: pointer;
+            box-shadow: 0 6px 0 #14532d, 0 10px 20px rgba(0,0,0,0.25);
+            transition: transform 0.1s, box-shadow 0.1s;
+            letter-spacing: 1px;
+        }
+
+        .primary-btn:hover {
+            filter: brightness(1.06);
+        }
+
+        .primary-btn:active {
+            transform: translateY(4px);
+            box-shadow: 0 2px 0 #14532d;
+        }
+
+        .secondary-btn {
+            width: 100%;
+            margin-top: 12px;
+            background: linear-gradient(180deg, #f59e0b 0%, #b45309 100%);
+            border: 3px solid #fef3c7;
+            border-radius: 16px;
+            color: #ffffff;
+            font-size: 1.05rem;
+            font-weight: 800;
+            padding: 11px 18px;
+            cursor: pointer;
+            box-shadow: 0 5px 0 #78350f;
+            transition: transform 0.1s;
+        }
+
+        .secondary-btn:active {
+            transform: translateY(3px);
+            box-shadow: 0 2px 0 #78350f;
+        }
+
+        /* 結算面板數據網格 */
+        .result-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            margin: 16px 0 20px;
+        }
+
+        .result-card {
+            background: rgba(255, 255, 255, 0.8);
+            border: 2px solid #d97706;
+            border-radius: 14px;
+            padding: 10px;
+        }
+
+        .result-card.highlight {
+            grid-column: span 2;
+            background: linear-gradient(180deg, #fffbeb 0%, #fef08a 100%);
+            border: 3px solid #eab308;
+        }
+
+        .result-label {
+            font-size: 0.8rem;
+            font-weight: 800;
+            color: #92400e;
+        }
+
+        .result-val {
+            font-size: 1.5rem;
+            font-weight: 900;
+            color: #451a03;
+        }
+
+        .result-card.highlight .result-val {
+            font-size: 2.2rem;
+            color: #b45309;
+        }
+
+        .new-record-badge {
+            display: inline-block;
+            background: #ef4444;
+            color: #fff;
+            font-size: 0.75rem;
+            font-weight: 900;
+            padding: 2px 8px;
+            border-radius: 20px;
+            margin-left: 6px;
+            vertical-align: middle;
+            animation: pulseWarning 0.5s infinite alternate;
+        }
+    </style>
+</head>
+<body>
+
+<div id="game-wrapper">
+    <!-- 頂部 HUD 狀態列 -->
+    <header class="hud-header">
+        <div class="hud-top-row">
+            <div class="game-brand">
+                <span>🔨 打地精大作戰</span>
+            </div>
+            <div class="hud-controls">
+                <button id="btn-mute" class="icon-btn" title="音效開關" aria-label="音效開關">🔊</button>
+                <button id="btn-pause" class="icon-btn" title="暫停遊戲" aria-label="暫停遊戲">⏸️ 暫停</button>
+            </div>
+        </div>
+        <div class="hud-stats-grid">
+            <div class="stat-box">
+                <div class="stat-label">目前分數</div>
+                <div id="hud-score" class="stat-value">0</div>
+            </div>
+            <div class="stat-box">
+                <div class="stat-label">最高紀錄</div>
+                <div id="hud-highscore" class="stat-value">0</div>
+            </div>
+            <div class="stat-box">
+                <div class="stat-label">剩餘時間</div>
+                <div id="hud-time" class="stat-value">60s</div>
+            </div>
+            <div class="stat-box">
+                <div class="stat-label">連擊 Combo</div>
+                <div id="hud-combo" class="stat-value">0</div>
+            </div>
+        </div>
+    </header>
+
+    <!-- 主遊戲草地網格區 -->
+    <main id="playfield">
+        <div id="holes-grid" class="holes-grid">
+            <!-- 9 個地洞將由 JavaScript 動態初始化生成 -->
+        </div>
+    </main>
+
+    <!-- 1. 開始畫面覆蓋層 (START) -->
+    <div id="screen-start" class="overlay-screen">
+        <div class="modal-card">
+            <h1 class="modal-title">🌲 打地精大作戰 🔨</h1>
+            <p class="modal-subtitle">守護奇幻森林！限時 60 秒考驗你的反應極限</p>
+            
+            <div class="rules-list">
+                <div class="rule-item">
+                    <div class="rule-icon" id="icon-preview-normal"></div>
+                    <div class="rule-info">
+                        <h4>森林綠地精 <span style="color:#16a34a;">+10 分</span></h4>
+                        <p>最常出沒的調皮地精，快速敲擊累積連擊！</p>
+                    </div>
+                </div>
+                <div class="rule-item">
+                    <div class="rule-icon" id="icon-preview-gold"></div>
+                    <div class="rule-info">
+                        <h4>黃金財寶地精 <span style="color:#d97706;">+30 分 ⏰+2秒</span></h4>
+                        <p>動作敏捷的稀有地精，擊中可延長挑戰時間！</p>
+                    </div>
+                </div>
+                <div class="rule-item">
+                    <div class="rule-icon" id="icon-preview-bomb"></div>
+                    <div class="rule-info">
+                        <h4>炸彈爆破地精 <span style="color:#dc2626;">-20 分 💥中斷連擊</span></h4>
+                        <p>懷抱點燃炸彈的危險傢伙，千萬別敲到他！</p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="combo-tip">
+                🔥 連續擊中 5 隻地精進入【狂熱狀態】，所有得分 1.5 倍加成！
+            </div>
+
+            <button id="btn-start" class="primary-btn">開始挑戰！</button>
+        </div>
+    </div>
+
+    <!-- 2. 暫停畫面覆蓋層 (PAUSED) -->
+    <div id="screen-pause" class="overlay-screen hidden">
+        <div class="modal-card">
+            <h2 class="modal-title">⏸️ 遊戲暫停中</h2>
+            <p class="modal-subtitle">地精們已躲回地底休息，準備好隨時繼續！</p>
+            <button id="btn-resume" class="primary-btn">繼續遊戲</button>
+            <button id="btn-restart-pause" class="secondary-btn">重新開始本局</button>
+        </div>
+    </div>
+
+    <!-- 3. 結束結算畫面覆蓋層 (GAME_OVER) -->
+    <div id="screen-gameover" class="overlay-screen hidden">
+        <div class="modal-card">
+            <h2 class="modal-title">🏆 時間到！戰鬥結算</h2>
+            <p class="modal-subtitle" id="gameover-comment">森林恢復了平靜，來看看你的戰績吧！</p>
+            
+            <div class="result-grid">
+                <div class="result-card highlight">
+                    <div class="result-label">本局最終得分 <span id="new-record-tag" class="new-record-badge hidden">新紀錄！</span></div>
+                    <div id="res-score" class="result-val">0</div>
+                </div>
+                <div class="result-card">
+                    <div class="result-label">歷史最高紀錄</div>
+                    <div id="res-highscore" class="result-val">0</div>
+                </div>
+                <div class="result-card">
+                    <div class="result-label">最高連擊數</div>
+                    <div id="res-maxcombo" class="result-val">0</div>
+                </div>
+                <div class="result-card">
+                    <div class="result-label">成功擊中數</div>
+                    <div id="res-hits" class="result-val">0</div>
+                </div>
+                <div class="result-card">
+                    <div class="result-label">揮槌命中率</div>
+                    <div id="res-accuracy" class="result-val">0%</div>
+                </div>
+            </div>
+
+            <button id="btn-play-again" class="primary-btn">再玩一次 🔄</button>
+        </div>
+    </div>
+</div>
+
+<!-- 自訂木槌游標 SVG -->
+<div id="custom-mallet">
+    <svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
+        <!-- 木柄 -->
+        <rect x="44" y="42" width="12" height="52" rx="5" fill="#b45309" stroke="#451a03" stroke-width="3"/>
+        <rect x="47" y="44" width="4" height="48" rx="2" fill="#d97706"/>
+        <!-- 槌頭主體 -->
+        <rect x="16" y="14" width="68" height="34" rx="10" fill="#92400e" stroke="#451a03" stroke-width="3.5"/>
+        <rect x="20" y="17" width="60" height="12" rx="5" fill="#b45309"/>
+        <!-- 槌頭兩端打擊面 -->
+        <ellipse cx="16" cy="31" rx="6" ry="16" fill="#fde68a" stroke="#451a03" stroke-width="3"/>
+        <ellipse cx="84" cy="31" rx="6" ry="16" fill="#fde68a" stroke="#451a03" stroke-width="3"/>
+        <!-- 金屬加固箍 -->
+        <rect x="36" y="13" width="6" height="36" fill="#64748b" stroke="#1e293b" stroke-width="2"/>
+        <rect x="58" y="13" width="6" height="36" fill="#64748b" stroke="#1e293b" stroke-width="2"/>
+    </svg>
+</div>
+
+<script>
+/**
+ * ============================================================================
+ * 1. SVG 角色繪圖工廠 (SVGAssets)
+ *    零外部素材依賴，使用高精細內嵌 SVG 繪製三種地精與受擊暈眩狀態
+ * ============================================================================
+ */
+const SVGAssets = {
+    // 取得對應類型與狀態的 SVG 字串
+    getGoblinSVG(type, isWhacked = false) {
+        if (type === 'gold') {
+            return this.createGoldGoblin(isWhacked);
+        } else if (type === 'bomb') {
+            return this.createBombGoblin(isWhacked);
+        }
+        return this.createNormalGoblin(isWhacked);
+    },
+
+    // 1. 普通森林綠地精
+    createNormalGoblin(isWhacked) {
+        const eyes = isWhacked ? `
+            <!-- 暈眩 XX 眼 -->
+            <g stroke="#1e293b" stroke-width="3.5" stroke-linecap="round">
+                <line x1="33" y1="53" x2="43" y2="63"/><line x1="43" y1="53" x2="33" y2="63"/>
+                <line x1="57" y1="53" x2="67" y2="63"/><line x1="67" y1="53" x2="57" y2="63"/>
+            </g>
+            <!-- 暈眩旋轉星星 -->
+            <g class="stun-stars" fill="#facc15" stroke="#854d0e" stroke-width="1.5">
+                <polygon points="28,16 30,21 35,21 31,24 32,29 28,26 24,29 25,24 21,21 26,21"/>
+                <polygon points="72,16 74,21 79,21 75,24 76,29 72,26 68,29 69,24 65,21 70,21"/>
+            </g>
+        ` : `
+            <!-- 正常大眼睛 -->
+            <circle cx="38" cy="58" r="7" fill="#fff" stroke="#14532d" stroke-width="2"/>
+            <circle cx="39" cy="58" r="3.5" fill="#0f172a"/>
+            <circle cx="40.5" cy="56.5" r="1.2" fill="#fff"/>
+            <circle cx="62" cy="58" r="7" fill="#fff" stroke="#14532d" stroke-width="2"/>
+            <circle cx="61" cy="58" r="3.5" fill="#0f172a"/>
+            <circle cx="62.5" cy="56.5" r="1.2" fill="#fff"/>
+        `;
+
+        const mouth = isWhacked
+            ? `<ellipse cx="50" cy="76" rx="7" ry="6" fill="#7f1d1d" stroke="#14532d" stroke-width="2"/>`
+            : `<path d="M 38 73 Q 50 82 62 73" fill="none" stroke="#14532d" stroke-width="3" stroke-linecap="round"/>
+               <polygon points="42,74 45,79 47,75" fill="#fff"/>
+               <polygon points="58,74 55,79 53,75" fill="#fff"/>`;
+
+        return `
+        <svg viewBox="0 0 100 105" xmlns="http://www.w3.org/2000/svg">
+            <!-- 尖耳朵 -->
+            <polygon points="22,55 4,46 18,68" fill="#4ade80" stroke="#14532d" stroke-width="3" stroke-linejoin="round"/>
+            <polygon points="78,55 96,46 82,68" fill="#4ade80" stroke="#14532d" stroke-width="3" stroke-linejoin="round"/>
+            <!-- 身體與頭部 -->
+            <rect x="24" y="42" width="52" height="58" rx="24" fill="#4ade80" stroke="#14532d" stroke-width="3.5"/>
+            <ellipse cx="50" cy="68" rx="20" ry="15" fill="#86efac" opacity="0.55"/>
+            <!-- 破舊森林尖帽 -->
+            <path d="M 20 45 Q 50 38 80 45 L 62 12 Q 50 6 44 16 Z" fill="#92400e" stroke="#451a03" stroke-width="3" stroke-linejoin="round"/>
+            <path d="M 22 44 Q 50 39 78 44" fill="none" stroke="#f59e0b" stroke-width="4"/>
+            <!-- 濃眉毛 -->
+            <path d="M 30 49 L 44 52" stroke="#14532d" stroke-width="3.5" stroke-linecap="round"/>
+            <path d="M 70 49 L 56 52" stroke="#14532d" stroke-width="3.5" stroke-linecap="round"/>
+            ${eyes}
+            <!-- 大鼻子 -->
+            <ellipse cx="50" cy="65" rx="6" ry="4.5" fill="#22c55e" stroke="#14532d" stroke-width="2"/>
+            ${mouth}
+        </svg>`;
+    },
+
+    // 2. 黃金財寶地精
+    createGoldGoblin(isWhacked) {
+        const eyes = isWhacked ? `
+            <g stroke="#78350f" stroke-width="3.5" stroke-linecap="round">
+                <line x1="33" y1="54" x2="43" y2="64"/><line x1="43" y1="54" x2="33" y2="64"/>
+                <line x1="57" y1="54" x2="67" y2="64"/><line x1="67" y1="54" x2="57" y2="64"/>
+            </g>
+            <g class="stun-stars" fill="#fef08a" stroke="#b45309" stroke-width="1.5">
+                <polygon points="26,14 28,19 33,19 29,22 30,27 26,24 22,27 23,22 19,19 24,19"/>
+                <polygon points="74,14 76,19 81,19 77,22 78,27 74,24 70,27 71,22 67,19 72,19"/>
+            </g>
+        ` : `
+            <!-- 閃亮星星眼 -->
+            <circle cx="38" cy="59" r="7" fill="#fff" stroke="#78350f" stroke-width="2"/>
+            <circle cx="38" cy="59" r="3.5" fill="#b45309"/>
+            <circle cx="39.5" cy="57.5" r="1.5" fill="#fef08a"/>
+            <circle cx="62" cy="59" r="7" fill="#fff" stroke="#78350f" stroke-width="2"/>
+            <circle cx="62" cy="59" r="3.5" fill="#b45309"/>
+            <circle cx="63.5" cy="57.5" r="1.5" fill="#fef08a"/>
+        `;
+
+        return `
+        <svg viewBox="0 0 100 105" xmlns="http://www.w3.org/2000/svg">
+            <!-- 身後鼓鼓的財寶金袋 -->
+            <circle cx="76" cy="76" r="18" fill="#d97706" stroke="#78350f" stroke-width="3"/>
+            <text x="76" y="82" font-size="16" font-weight="900" fill="#fef08a" text-anchor="middle">$</text>
+            <!-- 尖耳朵 -->
+            <polygon points="22,56 4,47 18,69" fill="#facc15" stroke="#78350f" stroke-width="3" stroke-linejoin="round"/>
+            <polygon points="78,56 96,47 82,69" fill="#facc15" stroke="#78350f" stroke-width="3" stroke-linejoin="round"/>
+            <!-- 金色皮膚主體 -->
+            <rect x="24" y="42" width="52" height="58" rx="24" fill="#facc15" stroke="#78350f" stroke-width="3.5"/>
+            <ellipse cx="50" cy="68" rx="20" ry="15" fill="#fef08a" opacity="0.7"/>
+            <!-- 皇家皇冠 -->
+            <polygon points="28,43 26,22 39,33 50,18 61,33 74,22 72,43" fill="#f59e0b" stroke="#78350f" stroke-width="3" stroke-linejoin="round"/>
+            <circle cx="50" cy="34" r="3.5" fill="#ef4444"/>
+            <circle cx="36" cy="36" r="2.5" fill="#3b82f6"/>
+            <circle cx="64" cy="36" r="2.5" fill="#22c55e"/>
+            ${eyes}
+            <ellipse cx="50" cy="66" rx="5.5" ry="4" fill="#eab308" stroke="#78350f" stroke-width="2"/>
+            <path d="M 38 74 Q 50 83 62 74" fill="none" stroke="#78350f" stroke-width="3" stroke-linecap="round"/>
+        </svg>`;
+    },
+
+    // 3. 炸彈爆破地精（危險干擾物）
+    createBombGoblin(isWhacked) {
+        return `
+        <svg viewBox="0 0 100 105" xmlns="http://www.w3.org/2000/svg">
+            <!-- 尖耳朵 -->
+            <polygon points="22,55 4,45 18,67" fill="#94a3b8" stroke="#1e293b" stroke-width="3" stroke-linejoin="round"/>
+            <polygon points="78,55 96,45 82,67" fill="#94a3b8" stroke="#1e293b" stroke-width="3" stroke-linejoin="round"/>
+            <!-- 暗灰紅皮膚主體 -->
+            <rect x="24" y="40" width="52" height="60" rx="24" fill="#64748b" stroke="#0f172a" stroke-width="3.5"/>
+            <!-- 邪惡紅眼與怒眉 -->
+            <path d="M 28 48 L 45 55" stroke="#0f172a" stroke-width="4" stroke-linecap="round"/>
+            <path d="M 72 48 L 55 55" stroke="#0f172a" stroke-width="4" stroke-linecap="round"/>
+            <circle cx="38" cy="57" r="6" fill="#ef4444" stroke="#0f172a" stroke-width="2"/>
+            <circle cx="38" cy="57" r="2" fill="#fef08a"/>
+            <circle cx="62" cy="57" r="6" fill="#ef4444" stroke="#0f172a" stroke-width="2"/>
+            <circle cx="62" cy="57" r="2" fill="#fef08a"/>
+            <!-- 懷抱中的黑色大炸彈 -->
+            <circle cx="50" cy="80" r="19" fill="#1e293b" stroke="#000" stroke-width="3"/>
+            <path d="M 41 73 A 10 10 0 0 1 49 67" fill="none" stroke="#475569" stroke-width="3" stroke-linecap="round"/>
+            <!-- 炸彈骷髏標記 -->
+            <circle cx="50" cy="80" r="5" fill="#ef4444"/>
+            <rect x="47.5" y="83" width="5" height="4" fill="#ef4444"/>
+            <!-- 引信與火花 -->
+            <path d="M 56 62 Q 64 52 72 54" fill="none" stroke="#d97706" stroke-width="3.5" stroke-linecap="round"/>
+            <g class="bomb-spark">
+                <circle cx="74" cy="54" r="6" fill="#ef4444"/>
+                <circle cx="74" cy="54" r="3.5" fill="#fef08a"/>
+            </g>
+        </svg>`;
+    }
+};
+
+/**
+ * ============================================================================
+ * 2. Web Audio API 程式合成音效引擎 (SoundManager)
+ *    無需任何外部音訊檔案，即時合成打擊、連擊升調、金幣與爆炸聲
+ * ============================================================================
+ */
+class SoundManager {
+    constructor() {
+        this.ctx = null;
+        this.muted = false;
+    }
+
+    init() {
+        if (!this.ctx) {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (AudioCtx) {
+                this.ctx = new AudioCtx();
+            }
+        }
+        if (this.ctx && this.ctx.state === 'suspended') {
+            this.ctx.resume();
+        }
+    }
+
+    toggleMute() {
+        this.muted = !this.muted;
+        return this.muted;
+    }
+
+    // 揮槌風切聲（揮空或點擊瞬間）
+    playSwing() {
+        if (this.muted) return;
+        this.init();
+        if (!this.ctx) return;
+
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(220, now);
+        osc.frequency.exponentialRampToValueAtTime(75, now + 0.09);
+
+        gain.gain.setValueAtTime(0.18, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.095);
+    }
+
+    // 擊中普通地精（隨 Combo 升高音調 Pitch，增強連擊爽感）
+    playHitNormal(combo = 1) {
+        if (this.muted) return;
+        this.init();
+        if (!this.ctx) return;
+
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+
+        // 基礎頻率隨連擊數往上攀升（最高限制在 12 連擊內避免過尖銳）
+        const pitchMultiplier = Math.pow(1.055, Math.min(combo, 12));
+        const baseFreq = 320 * pitchMultiplier;
+
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(baseFreq, now);
+        osc.frequency.exponentialRampToValueAtTime(baseFreq * 1.65, now + 0.11);
+
+        gain.gain.setValueAtTime(0.32, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.14);
+    }
+
+    // 擊中黃金財寶地精（明亮雙音階金幣叮噹聲）
+    playHitGold() {
+        if (this.muted) return;
+        this.init();
+        if (!this.ctx) return;
+
+        const now = this.ctx.currentTime;
+        const notes = [987.77, 1318.51]; // B5 -> E6
+
+        notes.forEach((freq, idx) => {
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            const startTime = now + idx * 0.075;
+
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(freq, startTime);
+
+            gain.gain.setValueAtTime(0.28, startTime);
+            gain.gain.exponentialRampToValueAtTime(0.001, startTime + 0.25);
+
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(startTime);
+            osc.stop(startTime + 0.26);
+        });
+    }
+
+    // 誤擊炸彈（低頻雜訊爆炸聲）
+    playBombExplosion() {
+        if (this.muted) return;
+        this.init();
+        if (!this.ctx) return;
+
+        const now = this.ctx.currentTime;
+        const duration = 0.42;
+        const bufferSize = this.ctx.sampleRate * duration;
+        const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+        const data = buffer.getChannelData(0);
+
+        for (let i = 0; i < bufferSize; i++) {
+            data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (this.ctx.sampleRate * 0.12));
+        }
+
+        const noise = this.ctx.createBufferSource();
+        noise.buffer = buffer;
+
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(480, now);
+        filter.frequency.exponentialRampToValueAtTime(60, now + duration);
+
+        const gain = this.ctx.createGain();
+        gain.gain.setValueAtTime(0.55, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+        noise.connect(filter);
+        filter.connect(gain);
+        gain.connect(this.ctx.destination);
+        noise.start(now);
+    }
+
+    // 遊戲結束三音階下行音效
+    playGameOver() {
+        if (this.muted) return;
+        this.init();
+        if (!this.ctx) return;
+
+        const now = this.ctx.currentTime;
+        const notes = [523.25, 440.00, 349.23]; // C5 -> A4 -> F4
+
+        notes.forEach((freq, idx) => {
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            const startTime = now + idx * 0.16;
+
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(freq, startTime);
+
+            gain.gain.setValueAtTime(0.28, startTime);
+            gain.gain.exponentialRampToValueAtTime(0.001, startTime + 0.28);
+
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(startTime);
+            osc.stop(startTime + 0.3);
+        });
+    }
+}
+
+/**
+ * ============================================================================
+ * 3. 核心遊戲引擎與有限狀態機 (WhacAGoblinGame)
+ * ============================================================================
+ */
+class WhacAGoblinGame {
+    constructor() {
+        // 遊戲狀態常數: 'START' | 'PLAYING' | 'PAUSED' | 'GAME_OVER'
+        this.state = 'START';
+
+        // 核心數值狀態
+        this.GAME_DURATION = 60;
+        this.score = 0;
+        this.highScore = this.loadHighScore();
+        this.timeLeft = this.GAME_DURATION;
+        this.combo = 0;
+        this.maxCombo = 0;
+        this.totalSwings = 0;
+        this.successfulHits = 0;
+
+        // 地洞資料陣列（共 9 洞）
+        this.holes = [];
+        this.spawnTimer = 0;
+        this.lastFrameTime = 0;
+        this.rafId = null;
+
+        // 音效系統實例
+        this.sound = new SoundManager();
+
+        // 綁定 DOM 元素
+        this.cacheDOM();
+        this.initPreviewIcons();
+        this.buildHolesGrid();
+        this.bindEvents();
+        this.updateHUD();
+    }
+
+    cacheDOM() {
+        this.wrapperEl = document.getElementById('game-wrapper');
+        this.playfieldEl = document.getElementById('playfield');
+        this.gridEl = document.getElementById('holes-grid');
+        this.malletEl = document.getElementById('custom-mallet');
+
+        // HUD 元素
+        this.hudScoreEl = document.getElementById('hud-score');
+        this.hudHighScoreEl = document.getElementById('hud-highscore');
+        this.hudTimeEl = document.getElementById('hud-time');
+        this.hudComboEl = document.getElementById('hud-combo');
+
+        // 覆蓋層畫面
+        this.screenStart = document.getElementById('screen-start');
+        this.screenPause = document.getElementById('screen-pause');
+        this.screenGameOver = document.getElementById('screen-gameover');
+
+        // 按鈕
+        this.btnStart = document.getElementById('btn-start');
+        this.btnPause = document.getElementById('btn-pause');
+        this.btnMute = document.getElementById('btn-mute');
+        this.btnResume = document.getElementById('btn-resume');
+        this.btnRestartPause = document.getElementById('btn-restart-pause');
+        this.btnPlayAgain = document.getElementById('btn-play-again');
+    }
+
+    initPreviewIcons() {
+        document.getElementById('icon-preview-normal').innerHTML = SVGAssets.getGoblinSVG('normal', false);
+        document.getElementById('icon-preview-gold').innerHTML = SVGAssets.getGoblinSVG('gold', false);
+        document.getElementById('icon-preview-bomb').innerHTML = SVGAssets.getGoblinSVG('bomb', false);
+    }
+
+    // 建立 3x3 地洞 DOM 與狀態物件
+    buildHolesGrid() {
+        this.gridEl.innerHTML = '';
+        this.holes = [];
+
+        for (let i = 0; i < 9; i++) {
+            const cell = document.createElement('div');
+            cell.className = 'hole-cell';
+            cell.dataset.index = i;
+
+            cell.innerHTML = `
+                <div class="hole-back"></div>
+                <div class="goblin-actor"></div>
+                <div class="hole-front-mound"></div>
+                <div class="hole-grass-tuft">
+                    <span class="tuft"></span>
+                    <span class="tuft"></span>
+                    <span class="tuft"></span>
+                </div>
+            `;
+
+            this.gridEl.appendChild(cell);
+
+            this.holes.push({
+                index: i,
+                el: cell,
+                actorEl: cell.querySelector('.goblin-actor'),
+                isUp: false,
+                whacked: false,
+                type: 'normal', // 'normal' | 'gold' | 'bomb'
+                stayTimer: 0    // 剩餘停留時間（秒）
+            });
+        }
+    }
+
+    bindEvents() {
+        // 狀態切換按鈕
+        this.btnStart.addEventListener('click', () => this.startGame());
+        this.btnPlayAgain.addEventListener('click', () => this.startGame());
+        this.btnRestartPause.addEventListener('click', () => this.startGame());
+        this.btnPause.addEventListener('click', () => this.togglePause());
+        this.btnResume.addEventListener('click', () => this.resumeGame());
+
+        // 音效靜音切換
+        this.btnMute.addEventListener('click', () => {
+            const isMuted = this.sound.toggleMute();
+            this.btnMute.textContent = isMuted ? '🔇' : '🔊';
+        });
+
+        // 自訂木槌游標跟隨（僅限滑鼠裝置）
+        this.playfieldEl.addEventListener('pointermove', (e) => {
+            if (e.pointerType === 'mouse' && this.state === 'PLAYING') {
+                this.malletEl.style.display = 'block';
+                this.malletEl.style.left = `${e.clientX}px`;
+                this.malletEl.style.top = `${e.clientY}px`;
+            }
+        });
+
+        this.playfieldEl.addEventListener('pointerleave', () => {
+            this.malletEl.style.display = 'none';
+        });
+
+        // 場地點擊 / 觸控打擊處理（使用 pointerdown 確保零延遲且支援多點快速點擊）
+        this.playfieldEl.addEventListener('pointerdown', (e) => {
+            if (this.state !== 'PLAYING') return;
+
+            // 觸發木槌揮擊動畫
+            if (e.pointerType === 'mouse') {
+                this.malletEl.classList.remove('swing');
+                void this.malletEl.offsetWidth; // 強制重繪觸發動畫
+                this.malletEl.classList.add('swing');
+                setTimeout(() => this.malletEl.classList.remove('swing'), 120);
+            }
+
+            this.handleStrike(e);
+        });
+
+        // 視窗失焦自動暫停保護
+        window.addEventListener('blur', () => {
+            if (this.state === 'PLAYING') {
+                this.pauseGame();
+            }
+        });
+    }
+
+    // 讀取與儲存 localStorage 最高紀錄
+    loadHighScore() {
+        try {
+            return parseInt(localStorage.getItem('whac_a_goblin_highscore') || '0', 10) || 0;
+        } catch (e) {
+            return 0;
+        }
+    }
+
+    saveHighScore(val) {
+        try {
+            localStorage.setItem('whac_a_goblin_highscore', String(val));
+        } catch (e) {
+            // 忽略無痕模式儲存限制
+        }
+    }
+
+    // ========================================================================
+    // 遊戲狀態控制 (START -> PLAYING <-> PAUSED -> GAME_OVER)
+    // ========================================================================
+    startGame() {
+        this.sound.init();
+
+        // 重置所有遊戲變數
+        this.score = 0;
+        this.timeLeft = this.GAME_DURATION;
+        this.combo = 0;
+        this.maxCombo = 0;
+        this.totalSwings = 0;
+        this.successfulHits = 0;
+        this.spawnTimer = 0.25; // 開局 0.25 秒後立即冒出第一批地精
+
+        // 清空所有地洞狀態
+        this.holes.forEach(hole => this.hideHole(hole));
+
+        // 清除殘留特效
+        this.wrapperEl.classList.remove('is-paused', 'fever-active', 'screen-shake');
+        this.playfieldEl.classList.add('playing-cursor');
+
+        // 切換狀態並隱藏所有覆蓋層
+        this.state = 'PLAYING';
+        this.screenStart.classList.add('hidden');
+        this.screenPause.classList.add('hidden');
+        this.screenGameOver.classList.add('hidden');
+
+        this.updateHUD();
+
+        // 啟動主迴圈
+        if (this.rafId) cancelAnimationFrame(this.rafId);
+        this.lastFrameTime = performance.now();
+        this.rafId = requestAnimationFrame((now) => this.gameLoop(now));
+    }
+
+    togglePause() {
+        if (this.state === 'PLAYING') {
+            this.pauseGame();
+        } else if (this.state === 'PAUSED') {
+            this.resumeGame();
+        }
+    }
+
+    pauseGame() {
+        if (this.state !== 'PLAYING') return;
+        this.state = 'PAUSED';
+        this.wrapperEl.classList.add('is-paused');
+        this.playfieldEl.classList.remove('playing-cursor');
+        this.malletEl.style.display = 'none';
+        this.screenPause.classList.remove('hidden');
+
+        if (this.rafId) {
+            cancelAnimationFrame(this.rafId);
+            this.rafId = null;
+        }
+    }
+
+    resumeGame() {
+        if (this.state !== 'PAUSED') return;
+        this.state = 'PLAYING';
+        this.wrapperEl.classList.remove('is-paused');
+        this.playfieldEl.classList.add('playing-cursor');
+        this.screenPause.classList.add('hidden');
+
+        // 重設 lastFrameTime 防止暫停期間的時間差暴衝
+        this.lastFrameTime = performance.now();
+        this.rafId = requestAnimationFrame((now) => this.gameLoop(now));
+    }
+
+    endGame() {
+        this.state = 'GAME_OVER';
+        this.playfieldEl.classList.remove('playing-cursor');
+        this.wrapperEl.classList.remove('fever-active');
+        this.malletEl.style.display = 'none';
+
+        if (this.rafId) {
+            cancelAnimationFrame(this.rafId);
+            this.rafId = null;
+        }
+
+        // 收回所有地精
+        this.holes.forEach(hole => this.hideHole(hole));
+
+        // 播放結束音效
+        this.sound.playGameOver();
+
+        // 檢查是否打破最高紀錄
+        let isNewRecord = false;
+        if (this.score > this.highScore) {
+            this.highScore = this.score;
+            this.saveHighScore(this.highScore);
+            isNewRecord = true;
+        }
+
+        // 計算命中率
+        const accuracy = this.totalSwings > 0
+            ? Math.round((this.successfulHits / this.totalSwings) * 100)
+            : 0;
+
+        // 填入結算面板數據
+        document.getElementById('res-score').textContent = this.score;
+        document.getElementById('res-highscore').textContent = this.highScore;
+        document.getElementById('res-maxcombo').textContent = this.maxCombo;
+        document.getElementById('res-hits').textContent = this.successfulHits;
+        document.getElementById('res-accuracy').textContent = `${accuracy}%`;
+
+        const newRecordTag = document.getElementById('new-record-tag');
+        if (isNewRecord && this.score > 0) {
+            newRecordTag.classList.remove('hidden');
+        } else {
+            newRecordTag.classList.add('hidden');
+        }
+
+        // 根據分數給予評價語
+        const commentEl = document.getElementById('gameover-comment');
+        if (this.score >= 500) {
+            commentEl.textContent = '傳說級地精獵人！你的手速簡直超越光速！';
+        } else if (this.score >= 250) {
+            commentEl.textContent = '太神啦！地精們看到你的木槌都嚇破膽了！';
+        } else if (this.score >= 100) {
+            commentEl.textContent = '表現不錯！再多注意連擊加成就能衝破新高分！';
+        } else {
+            commentEl.textContent = '小心別敲到炸彈地精喔，再來挑戰一次吧！';
+        }
+
+        this.updateHUD();
+        this.screenGameOver.classList.remove('hidden');
+    }
+
+    // ========================================================================
+    // 動態難度曲線與主遊戲迴圈 (DeltaTime Driven)
+    // ========================================================================
+    getDifficultyParams() {
+        const elapsed = this.GAME_DURATION - this.timeLeft;
+        // 每 15 秒提升一個難度階段 (0 ~ 3)
+        const stage = Math.min(3, Math.max(0, Math.floor(elapsed / 15)));
+
+        const configs = [
+            // 階段 0 (60s - 45s): 新手暖身
+            { spawnInterval: 0.95, maxConcurrent: 2, stayNormal: 1.35, stayGold: 0.95, stayBomb: 1.45 },
+            // 階段 1 (45s - 30s): 節奏加快
+            { spawnInterval: 0.78, maxConcurrent: 3, stayNormal: 1.15, stayGold: 0.82, stayBomb: 1.25 },
+            // 階段 2 (30s - 15s): 群魔亂舞
+            { spawnInterval: 0.62, maxConcurrent: 3, stayNormal: 0.98, stayGold: 0.72, stayBomb: 1.10 },
+            // 階段 3 (15s - 0s): 終極狂暴
+            { spawnInterval: 0.48, maxConcurrent: 4, stayNormal: 0.82, stayGold: 0.62, stayBomb: 0.95 }
+        ];
+
+        return configs[stage];
+    }
+
+    gameLoop(now) {
+        if (this.state !== 'PLAYING') return;
+
+        // 計算幀時間差 (限制最大 0.1s 避免切換分頁後時間異常跳躍)
+        const dt = Math.min(0.1, (now - this.lastFrameTime) / 1000);
+        this.lastFrameTime = now;
+
+        // 1. 更新倒數計時
+        this.timeLeft -= dt;
+        if (this.timeLeft <= 0) {
+            this.timeLeft = 0;
+            this.updateHUD();
+            this.endGame();
+            return;
+        }
+
+        // 2. 更新每個地洞內的地精停留時間
+        this.holes.forEach(hole => {
+            if (hole.isUp) {
+                hole.stayTimer -= dt;
+                if (hole.stayTimer <= 0) {
+                    this.hideHole(hole);
+                }
+            }
+        });
+
+        // 3. 檢查是否生成新一波地精
+        const diff = this.getDifficultyParams();
+        this.spawnTimer -= dt;
+        if (this.spawnTimer <= 0) {
+            this.spawnGoblinWave(diff);
+            // 加入隨機浮動間隔，讓節奏更自然
+            this.spawnTimer = diff.spawnInterval * (0.85 + Math.random() * 0.3);
+        }
+
+        this.updateHUD();
+        this.rafId = requestAnimationFrame((t) => this.gameLoop(t));
+    }
+
+    spawnGoblinWave(diff) {
+        const activeCount = this.holes.filter(h => h.isUp).length;
+        if (activeCount >= diff.maxConcurrent) return;
+
+        const emptyHoles = this.holes.filter(h => !h.isUp);
+        if (emptyHoles.length === 0) return;
+
+        // 隨機決定本波要冒出 1 或 2 隻（不超過上限）
+        const slotsAvailable = diff.maxConcurrent - activeCount;
+        const spawnCount = Math.min(slotsAvailable, Math.random() < 0.35 ? 2 : 1);
+
+        // 洗牌空地洞
+        for (let i = emptyHoles.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [emptyHoles[i], emptyHoles[j]] = [emptyHoles[j], emptyHoles[i]];
+        }
+
+        for (let i = 0; i < spawnCount; i++) {
+            const hole = emptyHoles[i];
+            const roll = Math.random();
+            let type = 'normal';
+            let stayDuration = diff.stayNormal;
+
+            // 機率分配：60% 普通地精、15% 黃金地精、25% 炸彈地精
+            if (roll < 0.60) {
+                type = 'normal';
+                stayDuration = diff.stayNormal;
+            } else if (roll < 0.75) {
+                type = 'gold';
+                stayDuration = diff.stayGold;
+            } else {
+                type = 'bomb';
+                stayDuration = diff.stayBomb;
+            }
+
+            this.popUpHole(hole, type, stayDuration);
+        }
+    }
+
+    popUpHole(hole, type, duration) {
+        hole.isUp = true;
+        hole.whacked = false;
+        hole.type = type;
+        hole.stayTimer = duration;
+
+        hole.actorEl.className = 'goblin-actor' + (type === 'gold' ? ' goblin-gold-glow' : '');
+        hole.actorEl.innerHTML = SVGAssets.getGoblinSVG(type, false);
+
+        hole.el.classList.remove('whacked');
+        hole.el.classList.add('up');
+    }
+
+    hideHole(hole) {
+        hole.isUp = false;
+        hole.whacked = false;
+        hole.stayTimer = 0;
+        hole.el.classList.remove('up', 'whacked');
+    }
+
+    // ========================================================================
+    // 玩家點擊打擊判定與反饋 (Juice & Anti-Cheat)
+    // ========================================================================
+    handleStrike(e) {
+        this.totalSwings++;
+
+        // 取得點擊相對於 playfield 的座標（用於顯示特效）
+        const rect = this.playfieldEl.getBoundingClientRect();
+        const fxX = e.clientX - rect.left;
+        const fxY = e.clientY - rect.top;
+
+        // 檢查是否點中某個地洞單元
+        const holeCell = e.target.closest('.hole-cell');
+        if (!holeCell) {
+            // 點擊草地空處：揮空，重置連擊
+            this.resetCombo();
+            this.sound.playSwing();
+            return;
+        }
+
+        const index = parseInt(holeCell.dataset.index, 10);
+        const hole = this.holes[index];
+
+        // 防連點作弊機制：必須處於探頭狀態且尚未被敲中過 (whacked === false)
+        if (!hole || !hole.isUp || hole.whacked) {
+            this.resetCombo();
+            this.sound.playSwing();
+            return;
+        }
+
+        // 標記為已被擊中，鎖定單次探頭週期內的計分資格
+        hole.whacked = true;
+        hole.el.classList.add('whacked');
+
+        // 判斷擊中的地精類型
+        if (hole.type === 'bomb') {
+            // 誤擊炸彈地精！
+            this.sound.playBombExplosion();
+            this.resetCombo();
+
+            const penalty = 20;
+            this.score = Math.max(0, this.score - penalty);
+
+            // 觸發螢幕震動與紅色爆炸特效
+            this.triggerScreenShake();
+            this.spawnHitRing(fxX, fxY, true);
+            this.spawnFloatingText(fxX, fxY, `-${penalty} 💥`, '#ff4d4d');
+
+            // 炸彈立即縮回
+            hole.stayTimer = 0.18;
+        } else {
+            // 成功擊中普通地精或黃金地精！
+            this.successfulHits++;
+            this.combo++;
+            if (this.combo > this.maxCombo) {
+                this.maxCombo = this.combo;
+            }
+
+            // 檢查狂熱狀態 (Combo >= 5 獲得 1.5 倍分數)
+            const isFever = this.combo >= 5;
+            const multiplier = isFever ? 1.5 : 1;
+
+            // 切換為「X X」暈眩表情與旋轉星星
+            hole.actorEl.classList.remove('goblin-gold-glow');
+            hole.actorEl.innerHTML = SVGAssets.getGoblinSVG(hole.type, true);
+
+            // 縮短剩餘停留時間，讓地精顯示 0.24 秒暈眩後快速縮回
+            hole.stayTimer = 0.24;
+
+            if (hole.type === 'gold') {
+                const gained = Math.round(30 * multiplier);
+                this.score += gained;
+                this.timeLeft = Math.min(99, this.timeLeft + 2);
+
+                this.sound.playHitGold();
+                this.spawnHitRing(fxX, fxY, false);
+                this.spawnFloatingText(
+                    fxX,
+                    fxY,
+                    `+${gained} ⏰+2s${isFever ? ' 🔥' : ''}`,
+                    '#fde047'
+                );
+            } else {
+                const gained = Math.round(10 * multiplier);
+                this.score += gained;
+
+                this.sound.playHitNormal(this.combo);
+                this.spawnHitRing(fxX, fxY, false);
+                this.spawnFloatingText(
+                    fxX,
+                    fxY,
+                    `+${gained}${isFever ? ' 🔥' : ''}`,
+                    '#86efac'
+                );
+            }
+        }
+
+        // 即時更新最高分顯示
+        if (this.score > this.highScore) {
+            this.highScore = this.score;
+        }
+
+        this.updateHUD();
+    }
+
+    resetCombo() {
+        this.combo = 0;
+        this.wrapperEl.classList.remove('fever-active');
+    }
+
+    triggerScreenShake() {
+        this.wrapperEl.classList.remove('screen-shake');
+        void this.wrapperEl.offsetWidth;
+        this.wrapperEl.classList.add('screen-shake');
+        setTimeout(() => this.wrapperEl.classList.remove('screen-shake'), 350);
+    }
+
+    spawnHitRing(x, y, isBomb) {
+        const ring = document.createElement('div');
+        ring.className = 'hit-ring' + (isBomb ? ' bomb-ring' : '');
+        ring.style.left = `${x}px`;
+        ring.style.top = `${y}px`;
+        this.playfieldEl.appendChild(ring);
+        setTimeout(() => ring.remove(), 360);
+    }
+
+    spawnFloatingText(x, y, text, color) {
+        const el = document.createElement('div');
+        el.className = 'floating-score';
+        el.textContent = text;
+        el.style.left = `${x}px`;
+        el.style.top = `${y}px`;
+        el.style.color = color;
+        this.playfieldEl.appendChild(el);
+        setTimeout(() => el.remove(), 760);
+    }
+
+    updateHUD() {
+        this.hudScoreEl.textContent = this.score;
+        this.hudHighScoreEl.textContent = this.highScore;
+
+        const displayTime = Math.ceil(this.timeLeft);
+        this.hudTimeEl.textContent = `${displayTime}s`;
+        if (displayTime <= 10 && this.state === 'PLAYING') {
+            this.hudTimeEl.classList.add('time-warning');
+        } else {
+            this.hudTimeEl.classList.remove('time-warning');
+        }
+
+        // 更新連擊數與狂熱狀態視覺
+        if (this.combo >= 5) {
+            this.hudComboEl.innerHTML = `${this.combo}<span class="fever-badge">1.5x</span>`;
+            this.wrapperEl.classList.add('fever-active');
+        } else {
+            this.hudComboEl.textContent = this.combo;
+            this.wrapperEl.classList.remove('fever-active');
+        }
+    }
+}
+
+// 頁面載入完成後啟動遊戲控制器
+window.addEventListener('DOMContentLoaded', () => {
+    window.goblinGame = new WhacAGoblinGame();
+});
+</script>
+</body>
+</html>

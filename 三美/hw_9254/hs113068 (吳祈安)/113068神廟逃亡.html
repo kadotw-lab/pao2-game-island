@@ -1,0 +1,2109 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>神廟逃亡：遺跡狂奔 (Temple Escape)</title>
+  <style>
+    /* ==========================================================================
+       全域與響應式版面樣式 (RWD & Mobile Touch Protection)
+       ========================================================================== */
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100dvh;
+      overflow: hidden;
+      background-color: #0d0806;
+      font-family: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, -apple-system, sans-serif;
+      color: #f8f1e5;
+      touch-action: none; /* 防止手機滑動觸發下拉重整或捲動 */
+    }
+
+    #game-container {
+      position: relative;
+      width: 100%;
+      height: 100dvh;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      overflow: hidden;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* ==========================================================================
+       頂部 HUD 資訊欄
+       ========================================================================== */
+    #hud {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      padding: max(12px, env(safe-area-inset-top)) 16px 12px 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      pointer-events: none;
+      z-index: 10;
+    }
+
+    .hud-stats {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      max-width: 78%;
+    }
+
+    .stat-pill {
+      background: rgba(20, 12, 8, 0.72);
+      border: 1px solid rgba(245, 184, 65, 0.35);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      border-radius: 12px;
+      padding: 6px 12px;
+      display: flex;
+      flex-direction: column;
+      min-width: 76px;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+      transition: transform 0.12s cubic-bezier(0.2, 1.5, 0.4, 1);
+    }
+
+    .stat-pill.pop {
+      transform: scale(1.14);
+      border-color: #ffd54f;
+    }
+
+    .stat-label {
+      font-size: 11px;
+      color: #cbb697;
+      letter-spacing: 0.5px;
+      font-weight: 600;
+    }
+
+    .stat-value {
+      font-size: 18px;
+      font-weight: 800;
+      color: #fff8eb;
+      font-variant-numeric: tabular-nums;
+      line-height: 1.2;
+    }
+
+    .stat-value.gold {
+      color: #ffca28;
+    }
+
+    .hud-controls {
+      display: flex;
+      gap: 8px;
+      pointer-events: auto;
+    }
+
+    .icon-btn {
+      width: 44px;
+      height: 44px;
+      border-radius: 12px;
+      border: 1px solid rgba(245, 184, 65, 0.45);
+      background: rgba(24, 14, 9, 0.8);
+      color: #ffdf8e;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      cursor: pointer;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+      transition: transform 0.15s ease, background 0.15s ease;
+    }
+
+    .icon-btn:hover {
+      background: rgba(48, 28, 16, 0.92);
+      transform: translateY(-1px);
+    }
+
+    .icon-btn:active {
+      transform: scale(0.92);
+    }
+
+    .icon-btn svg {
+      width: 22px;
+      height: 22px;
+      fill: currentColor;
+    }
+
+    /* ==========================================================================
+       道具狀態計時條 (護盾 / 磁鐵)
+       ========================================================================== */
+    #powerup-bars {
+      position: absolute;
+      top: 76px;
+      left: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      pointer-events: none;
+      z-index: 9;
+    }
+
+    .powerup-badge {
+      display: none;
+      align-items: center;
+      gap: 8px;
+      background: rgba(18, 12, 10, 0.78);
+      border-radius: 999px;
+      padding: 5px 12px 5px 8px;
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      font-size: 12px;
+      font-weight: 700;
+      box-shadow: 0 4px 10px rgba(0, 0, 0, 0.4);
+    }
+
+    .powerup-badge.active {
+      display: flex;
+    }
+
+    .powerup-dot {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+    }
+
+    .powerup-bar-track {
+      width: 68px;
+      height: 6px;
+      background: rgba(255, 255, 255, 0.15);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .powerup-bar-fill {
+      height: 100%;
+      width: 100%;
+      border-radius: 999px;
+      transition: width 0.08s linear;
+    }
+
+    /* ==========================================================================
+       全螢幕遊戲狀態覆蓋層 (START / PAUSED / GAME OVER)
+       ========================================================================== */
+    .overlay {
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(circle at center, rgba(22, 12, 7, 0.65) 0%, rgba(10, 5, 3, 0.88) 100%);
+      backdrop-filter: blur(5px);
+      -webkit-backdrop-filter: blur(5px);
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 20px;
+      z-index: 20;
+      transition: opacity 0.25s ease;
+    }
+
+    .overlay.hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .modal-card {
+      width: 100%;
+      max-width: 420px;
+      background: linear-gradient(165deg, rgba(44, 27, 17, 0.94) 0%, rgba(22, 13, 8, 0.97) 100%);
+      border: 2px solid rgba(245, 184, 65, 0.55);
+      border-radius: 24px;
+      padding: 28px 24px;
+      text-align: center;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.75), inset 0 1px 0 rgba(255, 224, 150, 0.25);
+      animation: cardPop 0.32s cubic-bezier(0.2, 1.3, 0.4, 1);
+    }
+
+    @keyframes cardPop {
+      from { transform: scale(0.9) translateY(14px); opacity: 0; }
+      to { transform: scale(1) translateY(0); opacity: 1; }
+    }
+
+    .game-subtitle {
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 3px;
+      color: #f5b841;
+      text-transform: uppercase;
+      margin-bottom: 6px;
+    }
+
+    .game-title {
+      font-size: clamp(26px, 6vw, 34px);
+      font-weight: 900;
+      line-height: 1.2;
+      background: linear-gradient(180deg, #fff5d6 0%, #ffca28 55%, #e67e22 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.6));
+      margin-bottom: 14px;
+    }
+
+    .high-score-banner {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(245, 184, 65, 0.14);
+      border: 1px solid rgba(245, 184, 65, 0.35);
+      border-radius: 999px;
+      padding: 6px 16px;
+      font-size: 14px;
+      font-weight: 700;
+      color: #ffe082;
+      margin-bottom: 20px;
+    }
+
+    .controls-guide {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+      background: rgba(0, 0, 0, 0.32);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 16px;
+      padding: 14px;
+      margin-bottom: 22px;
+      text-align: left;
+    }
+
+    .guide-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 13px;
+      color: #e6d5bc;
+    }
+
+    .key-badge {
+      background: rgba(245, 184, 65, 0.2);
+      border: 1px solid rgba(245, 184, 65, 0.45);
+      color: #ffd54f;
+      font-weight: 800;
+      font-size: 11px;
+      padding: 4px 7px;
+      border-radius: 7px;
+      white-space: nowrap;
+    }
+
+    .primary-btn {
+      width: 100%;
+      padding: 15px 24px;
+      border: none;
+      border-radius: 16px;
+      background: linear-gradient(180deg, #ffca28 0%, #f57c00 100%);
+      color: #231104;
+      font-size: 18px;
+      font-weight: 900;
+      letter-spacing: 1px;
+      cursor: pointer;
+      box-shadow: 0 6px 0 #9e4700, 0 12px 24px rgba(245, 124, 0, 0.4);
+      transition: transform 0.12s ease, filter 0.12s ease;
+    }
+
+    .primary-btn:hover {
+      filter: brightness(1.07);
+      transform: translateY(-2px);
+    }
+
+    .primary-btn:active {
+      transform: translateY(4px);
+      box-shadow: 0 2px 0 #9e4700, 0 6px 12px rgba(245, 124, 0, 0.35);
+    }
+
+    .secondary-btn {
+      width: 100%;
+      margin-top: 12px;
+      padding: 13px 20px;
+      border: 1px solid rgba(245, 184, 65, 0.45);
+      border-radius: 14px;
+      background: rgba(255, 255, 255, 0.06);
+      color: #f8e6c8;
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background 0.15s ease;
+    }
+
+    .secondary-btn:hover {
+      background: rgba(255, 255, 255, 0.14);
+    }
+
+    /* 結算數據網格 */
+    .result-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin: 18px 0 22px 0;
+    }
+
+    .result-box {
+      background: rgba(0, 0, 0, 0.35);
+      border: 1px solid rgba(245, 184, 65, 0.25);
+      border-radius: 14px;
+      padding: 12px 6px;
+    }
+
+    .result-box .r-label {
+      font-size: 11px;
+      color: #bca586;
+      margin-bottom: 4px;
+    }
+
+    .result-box .r-val {
+      font-size: 20px;
+      font-weight: 900;
+      color: #fff6e5;
+    }
+
+    .new-record-badge {
+      display: none;
+      background: linear-gradient(90deg, #ff5252, #ffca28, #ff5252);
+      background-size: 200% auto;
+      color: #1f0c02;
+      font-weight: 900;
+      font-size: 13px;
+      padding: 5px 14px;
+      border-radius: 999px;
+      margin-bottom: 12px;
+      animation: shine 2s linear infinite;
+    }
+
+    .new-record-badge.show {
+      display: inline-block;
+    }
+
+    @keyframes shine {
+      to { background-position: 200% center; }
+    }
+
+    /* 警告提示浮標 */
+    #danger-toast {
+      position: absolute;
+      bottom: 18%;
+      left: 50%;
+      transform: translateX(-50%) scale(0.9);
+      background: rgba(183, 28, 28, 0.88);
+      border: 1px solid #ff8a80;
+      color: #fff;
+      font-weight: 800;
+      font-size: 14px;
+      padding: 8px 18px;
+      border-radius: 999px;
+      pointer-events: none;
+      opacity: 0;
+      z-index: 12;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+      box-shadow: 0 6px 20px rgba(183, 28, 28, 0.6);
+      white-space: nowrap;
+    }
+
+    #danger-toast.show {
+      opacity: 1;
+      transform: translateX(-50%) scale(1);
+    }
+
+    @media (max-width: 480px) {
+      .stat-pill {
+        padding: 5px 9px;
+        min-width: 64px;
+      }
+      .stat-value {
+        font-size: 15px;
+      }
+      .controls-guide {
+        grid-template-columns: 1fr;
+        gap: 8px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div id="game-container">
+    <!-- 主遊戲畫布 -->
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- 頂部資訊 HUD -->
+    <div id="hud">
+      <div class="hud-stats">
+        <div class="stat-pill" id="pill-score">
+          <span class="stat-label">總分</span>
+          <span class="stat-value" id="hud-score">0</span>
+        </div>
+        <div class="stat-pill">
+          <span class="stat-label">奔跑距離</span>
+          <span class="stat-value" id="hud-distance">0m</span>
+        </div>
+        <div class="stat-pill" id="pill-coins">
+          <span class="stat-label">金幣</span>
+          <span class="stat-value gold" id="hud-coins">0</span>
+        </div>
+        <div class="stat-pill">
+          <span class="stat-label">最高紀錄</span>
+          <span class="stat-value" id="hud-best">0</span>
+        </div>
+      </div>
+
+      <div class="hud-controls">
+        <button class="icon-btn" id="btn-mute" title="切換音效" aria-label="切換音效">
+          <!-- 喇叭圖示 (由 JS 動態更新靜音狀態) -->
+          <svg id="icon-sound-on" viewBox="0 0 24 24">
+            <path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/>
+          </svg>
+          <svg id="icon-sound-off" viewBox="0 0 24 24" style="display:none;">
+            <path d="M16.5 12c0-1.77-1.02-3.29-2.5-4.03v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51C20.63 14.91 21 13.5 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3L3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06c1.38-.31 2.63-.95 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4L9.91 6.09 12 8.18V4z"/>
+          </svg>
+        </button>
+        <button class="icon-btn" id="btn-pause" title="暫停遊戲 (P / ESC)" aria-label="暫停遊戲">
+          <svg viewBox="0 0 24 24">
+            <path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- 道具持續時間指示條 -->
+    <div id="powerup-bars">
+      <div class="powerup-badge" id="badge-shield" style="border-color: #4fc3f7; color: #b3e5fc;">
+        <span class="powerup-dot" style="background: #29b6f6; box-shadow: 0 0 8px #29b6f6;"></span>
+        <span>神廟護盾</span>
+        <div class="powerup-bar-track">
+          <div class="powerup-bar-fill" id="bar-shield" style="background: #29b6f6;"></div>
+        </div>
+      </div>
+      <div class="powerup-badge" id="badge-magnet" style="border-color: #ffd54f; color: #ffecb3;">
+        <span class="powerup-dot" style="background: #ffca28; box-shadow: 0 0 8px #ffca28;"></span>
+        <span>金幣磁鐵</span>
+        <div class="powerup-bar-track">
+          <div class="powerup-bar-fill" id="bar-magnet" style="background: #ffca28;"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 守護獸逼近警告提示 -->
+    <div id="danger-toast">⚠️ 護盾碎裂！神廟守護獸正在逼近！</div>
+
+    <!-- 開始畫面 Overlay -->
+    <div class="overlay" id="overlay-start">
+      <div class="modal-card">
+        <div class="game-subtitle">TEMPLE ESCAPE</div>
+        <h1 class="game-title">神廟逃亡：遺跡狂奔</h1>
+        <div class="high-score-banner">
+          <span>🏆 歷史最高紀錄：</span>
+          <span id="start-best-score">0</span>
+        </div>
+
+        <div class="controls-guide">
+          <div class="guide-item">
+            <span class="key-badge">← / → / 滑動</span>
+            <span>左右切換跑道</span>
+          </div>
+          <div class="guide-item">
+            <span class="key-badge">↑ / Space / 上滑</span>
+            <span>跳躍跨過低障</span>
+          </div>
+          <div class="guide-item">
+            <span class="key-badge">↓ / S / 下滑</span>
+            <span>滑鏟穿過橫樑</span>
+          </div>
+          <div class="guide-item">
+            <span class="key-badge">藍盾 / 黃磁</span>
+            <span>抵擋撞擊與吸金</span>
+          </div>
+        </div>
+
+        <button class="primary-btn" id="btn-start">開始逃亡</button>
+      </div>
+    </div>
+
+    <!-- 暫停畫面 Overlay -->
+    <div class="overlay hidden" id="overlay-pause">
+      <div class="modal-card">
+        <div class="game-subtitle">GAME PAUSED</div>
+        <h2 class="game-title">遊戲暫停</h2>
+        <p style="color: #d6c3a5; font-size: 14px; margin-bottom: 22px;">
+          守護獸還在身後緊追不捨，準備好繼續狂奔了嗎？
+        </p>
+        <button class="primary-btn" id="btn-resume">繼續奔跑</button>
+        <button class="secondary-btn" id="btn-pause-restart">重新開始</button>
+      </div>
+    </div>
+
+    <!-- 遊戲結束 Overlay -->
+    <div class="overlay hidden" id="overlay-gameover">
+      <div class="modal-card">
+        <div class="game-subtitle">ESCAPED FAILED</div>
+        <h2 class="game-title">逃亡結束</h2>
+        <div class="new-record-badge" id="new-record-badge">🎉 締造全新最高紀錄！</div>
+
+        <div class="result-grid">
+          <div class="result-box">
+            <div class="r-label">最終總分</div>
+            <div class="r-val" id="end-score" style="color: #ffca28;">0</div>
+          </div>
+          <div class="result-box">
+            <div class="r-label">奔跑距離</div>
+            <div class="r-val" id="end-distance">0m</div>
+          </div>
+          <div class="result-box">
+            <div class="r-label">收集金幣</div>
+            <div class="r-val" id="end-coins" style="color: #ffd54f;">0</div>
+          </div>
+        </div>
+
+        <button class="primary-btn" id="btn-restart">再次挑戰</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * ============================================================================
+     * 神廟逃亡：遺跡狂奔 (Temple Escape) - 單頁完整原生遊戲引擎
+     * 架構包含：
+     * 1. Web Audio API 程式合成音效引擎 (SoundEngine)
+     * 2. 偽 3D 透視投影系統 (Perspective Camera)
+     * 3. 跑道生成器與障礙物防死局演算法 (Track & Obstacle Spawner)
+     * 4. 玩家物理與緩衝狀態機 (Player Physics & Input Buffer)
+     * 5. 畫家演算法 Z 軸排序渲染器 (Painter's Algorithm Renderer)
+     * ============================================================================
+     */
+    (function () {
+      "use strict";
+
+      /* --------------------------------------------------------------------------
+         1. Web Audio API 程式合成音效系統（零外部音檔依賴）
+         -------------------------------------------------------------------------- */
+      class SoundEngine {
+        constructor() {
+          this.ctx = null;
+          this.muted = false;
+          this.comboStep = 0;
+          this.lastCoinTime = 0;
+        }
+
+        init() {
+          if (!this.ctx) {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (AudioCtx) {
+              this.ctx = new AudioCtx();
+            }
+          }
+          if (this.ctx && this.ctx.state === "suspended") {
+            this.ctx.resume().catch(() => {});
+          }
+        }
+
+        toggleMute() {
+          this.muted = !this.muted;
+          return this.muted;
+        }
+
+        // 換道風聲 (Filtered White Noise Whoosh)
+        playLaneSwitch() {
+          if (this.muted) return;
+          this.init();
+          if (!this.ctx) return;
+
+          const now = this.ctx.currentTime;
+          const duration = 0.14;
+          const bufferSize = Math.floor(this.ctx.sampleRate * duration);
+          const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+          const data = buffer.getChannelData(0);
+          for (let i = 0; i < bufferSize; i++) {
+            data[i] = (Math.random() * 2 - 1) * (1 - i / bufferSize);
+          }
+
+          const noise = this.ctx.createBufferSource();
+          noise.buffer = buffer;
+
+          const filter = this.ctx.createBiquadFilter();
+          filter.type = "bandpass";
+          filter.frequency.setValueAtTime(320, now);
+          filter.frequency.exponentialRampToValueAtTime(950, now + duration);
+          filter.Q.value = 1.8;
+
+          const gain = this.ctx.createGain();
+          gain.gain.setValueAtTime(0.22, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+          noise.connect(filter);
+          filter.connect(gain);
+          gain.connect(this.ctx.destination);
+          noise.start(now);
+        }
+
+        // 跳躍向上滑音
+        playJump() {
+          if (this.muted) return;
+          this.init();
+          if (!this.ctx) return;
+
+          const now = this.ctx.currentTime;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+
+          osc.type = "triangle";
+          osc.frequency.setValueAtTime(190, now);
+          osc.frequency.exponentialRampToValueAtTime(540, now + 0.18);
+
+          gain.gain.setValueAtTime(0.24, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.21);
+        }
+
+        // 滑鏟低頻摩擦掃頻
+        playSlide() {
+          if (this.muted) return;
+          this.init();
+          if (!this.ctx) return;
+
+          const now = this.ctx.currentTime;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+
+          osc.type = "sawtooth";
+          osc.frequency.setValueAtTime(240, now);
+          osc.frequency.exponentialRampToValueAtTime(75, now + 0.24);
+
+          const filter = this.ctx.createBiquadFilter();
+          filter.type = "lowpass";
+          filter.frequency.setValueAtTime(600, now);
+
+          gain.gain.setValueAtTime(0.16, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+
+          osc.connect(filter);
+          filter.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.26);
+        }
+
+        // 吃金幣雙音階清脆聲 (連吃音高微升)
+        playCoin() {
+          if (this.muted) return;
+          this.init();
+          if (!this.ctx) return;
+
+          const now = this.ctx.currentTime;
+          if (now - this.lastCoinTime < 0.75) {
+            this.comboStep = Math.min(this.comboStep + 1, 10);
+          } else {
+            this.comboStep = 0;
+          }
+          this.lastCoinTime = now;
+
+          const pitchMult = Math.pow(1.045, this.comboStep);
+          const f1 = 987.77 * pitchMult;  // B5
+          const f2 = 1318.51 * pitchMult; // E6
+
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+
+          osc.type = "sine";
+          osc.frequency.setValueAtTime(f1, now);
+          osc.frequency.setValueAtTime(f2, now + 0.055);
+
+          gain.gain.setValueAtTime(0.18, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.23);
+        }
+
+        // 獲得特殊道具 (護盾/磁鐵) 和弦琶音
+        playPowerup() {
+          if (this.muted) return;
+          this.init();
+          if (!this.ctx) return;
+
+          const now = this.ctx.currentTime;
+          const notes = [523.25, 659.25, 783.99, 1046.5]; // C5 E5 G5 C6
+          notes.forEach((freq, idx) => {
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = "triangle";
+            const t = now + idx * 0.05;
+            osc.frequency.setValueAtTime(freq, t);
+            gain.gain.setValueAtTime(0.16, t);
+            gain.gain.exponentialRampToValueAtTime(0.001, t + 0.25);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(t);
+            osc.stop(t + 0.26);
+          });
+        }
+
+        // 護盾碎裂抵擋碰撞
+        playShieldBreak() {
+          if (this.muted) return;
+          this.init();
+          if (!this.ctx) return;
+
+          const now = this.ctx.currentTime;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = "square";
+          osc.frequency.setValueAtTime(620, now);
+          osc.frequency.exponentialRampToValueAtTime(110, now + 0.35);
+
+          gain.gain.setValueAtTime(0.25, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.36);
+
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.37);
+        }
+
+        // 撞擊與守護獸低吼 (Game Over)
+        playCrash() {
+          if (this.muted) return;
+          this.init();
+          if (!this.ctx) return;
+
+          const now = this.ctx.currentTime;
+          // 重擊低頻
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = "sawtooth";
+          osc.frequency.setValueAtTime(140, now);
+          osc.frequency.exponentialRampToValueAtTime(34, now + 0.55);
+
+          gain.gain.setValueAtTime(0.35, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.58);
+
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.6);
+        }
+      }
+
+      /* --------------------------------------------------------------------------
+         2. 遊戲全域常數與狀態管理
+         -------------------------------------------------------------------------- */
+      const STORAGE_KEY = "temple_escape_best_score_v1";
+
+      const GAME_STATE = {
+        START: "START",
+        PLAYING: "PLAYING",
+        PAUSED: "PAUSED",
+        GAMEOVER: "GAMEOVER"
+      };
+
+      // 偽 3D 透視參數
+      const CAMERA = {
+        fov: 420,           // 焦距
+        height: 3.1,        // 攝影機高度
+        playerZ: 5.5,       // 玩家所在的 Z 軸深度
+        drawDistance: 135,  // 最遠渲染深度
+        laneWidth: 2.35     // 單一跑道世界寬度
+      };
+
+      // DOM 元素快取
+      const canvas = document.getElementById("gameCanvas");
+      const ctx = canvas.getContext("2d");
+
+      const hudScore = document.getElementById("hud-score");
+      const hudDistance = document.getElementById("hud-distance");
+      const hudCoins = document.getElementById("hud-coins");
+      const hudBest = document.getElementById("hud-best");
+      const pillScore = document.getElementById("pill-score");
+      const pillCoins = document.getElementById("pill-coins");
+
+      const badgeShield = document.getElementById("badge-shield");
+      const barShield = document.getElementById("bar-shield");
+      const badgeMagnet = document.getElementById("badge-magnet");
+      const barMagnet = document.getElementById("bar-magnet");
+      const dangerToast = document.getElementById("danger-toast");
+
+      const overlayStart = document.getElementById("overlay-start");
+      const overlayPause = document.getElementById("overlay-pause");
+      const overlayGameOver = document.getElementById("overlay-gameover");
+
+      const startBestScore = document.getElementById("start-best-score");
+      const endScore = document.getElementById("end-score");
+      const endDistance = document.getElementById("end-distance");
+      const endCoins = document.getElementById("end-coins");
+      const newRecordBadge = document.getElementById("new-record-badge");
+
+      const sound = new SoundEngine();
+
+      // 遊戲運行時狀態物件
+      let state = GAME_STATE.START;
+      let width = 0;
+      let height = 0;
+      let dpr = 1;
+      let lastFrameTime = 0;
+
+      // 玩家與世界數據
+      let bestScore = parseInt(localStorage.getItem(STORAGE_KEY) || "0", 10) || 0;
+      let distance = 0;
+      let coins = 0;
+      let bonusScore = 0;
+      let speed = 26; // 世界單位/秒
+      let trackScroll = 0;
+
+      // 畫面視覺特效狀態
+      let shakeTimer = 0;
+      let shakeIntensity = 0;
+      let redFlashAlpha = 0;
+      let guardianChaseTimer = 0; // > 0 時守護獸在畫面下方紅眼逼近
+
+      // 玩家物理狀態
+      const player = {
+        lane: 0,            // 目標跑道: -1 (左), 0 (中), 1 (右)
+        x: 0,               // 當前世界 X 座標
+        y: 0,               // 跳躍高度 (0 = 地面)
+        vy: 0,              // 垂直速度
+        isJumping: false,
+        isSliding: false,
+        slideTimer: 0,
+        slideDuration: 0.65,
+        runCycle: 0,
+        shieldTimer: 0,
+        shieldMax: 12,
+        magnetTimer: 0,
+        magnetMax: 10,
+        invulnTimer: 0      // 護盾破裂後的短暫無敵幀
+      };
+
+      // 實體清單 (障礙物、金幣、道具、粒子、浮動文字、裝飾火把)
+      let obstacles = [];
+      let collectibles = [];
+      let particles = [];
+      let floatingTexts = [];
+      let nextSpawnZ = 38;
+      let spawnRowCount = 0;
+
+      /* --------------------------------------------------------------------------
+         3. 畫布尺寸與 DPR 銳利度自適應
+         -------------------------------------------------------------------------- */
+      function resizeCanvas() {
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        width = window.innerWidth;
+        height = window.innerHeight;
+        canvas.width = Math.floor(width * dpr);
+        canvas.height = Math.floor(height * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+
+      window.addEventListener("resize", resizeCanvas);
+      resizeCanvas();
+
+      // 初始化最高紀錄顯示
+      hudBest.textContent = bestScore.toLocaleString();
+      startBestScore.textContent = bestScore.toLocaleString();
+
+      /* --------------------------------------------------------------------------
+         4. 偽 3D 透視投影數學核心
+         -------------------------------------------------------------------------- */
+      function project3D(wx, wy, wz) {
+        // 避免除零或負深度
+        const safeZ = Math.max(wz, 0.2);
+        // 動態調整 FOV 以適配直式手機與橫式桌機螢幕
+        const responsiveFov = Math.min(width, height * 1.15) * 0.62;
+        const scale = responsiveFov / safeZ;
+
+        // 地平線位置設在螢幕上方約 36% 處
+        const horizonY = height * 0.36;
+        const screenX = width * 0.5 + wx * scale;
+        const screenY = horizonY + (CAMERA.height - wy) * scale;
+
+        return { x: screenX, y: screenY, scale };
+      }
+
+      /* --------------------------------------------------------------------------
+         5. 玩家操作控制 (鍵盤 + 手機四向滑動 + 輸入緩衝)
+         -------------------------------------------------------------------------- */
+      function moveLeft() {
+        if (state !== GAME_STATE.PLAYING) return;
+        if (player.lane > -1) {
+          player.lane -= 1;
+          sound.playLaneSwitch();
+          spawnDustParticles(player.x, 0.2, CAMERA.playerZ, "#d7ccc8", 5);
+        }
+      }
+
+      function moveRight() {
+        if (state !== GAME_STATE.PLAYING) return;
+        if (player.lane < 1) {
+          player.lane += 1;
+          sound.playLaneSwitch();
+          spawnDustParticles(player.x, 0.2, CAMERA.playerZ, "#d7ccc8", 5);
+        }
+      }
+
+      function doJump() {
+        if (state !== GAME_STATE.PLAYING) return;
+        // 若正在滑鏟，立即中斷滑鏟並起跳 (Input Buffering 手感優化)
+        if (player.isSliding) {
+          player.isSliding = false;
+          player.slideTimer = 0;
+        }
+        if (!player.isJumping) {
+          player.isJumping = true;
+          player.vy = 17.5; // 起跳初速度
+          sound.playJump();
+          spawnDustParticles(player.x, 0.1, CAMERA.playerZ, "#ffe082", 8);
+        }
+      }
+
+      function doSlide() {
+        if (state !== GAME_STATE.PLAYING) return;
+        // 若在空中按下滑鏟，快速下墜並接滑鏟
+        if (player.isJumping) {
+          player.vy = -26;
+        }
+        if (!player.isSliding) {
+          sound.playSlide();
+        }
+        player.isSliding = true;
+        player.slideTimer = player.slideDuration;
+      }
+
+      // 鍵盤監聽
+      window.addEventListener("keydown", (e) => {
+        if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(e.code)) {
+          e.preventDefault();
+        }
+
+        if (e.code === "Escape" || e.code === "KeyP") {
+          if (state === GAME_STATE.PLAYING) {
+            pauseGame();
+          } else if (state === GAME_STATE.PAUSED) {
+            resumeGame();
+          }
+          return;
+        }
+
+        if (state === GAME_STATE.START && (e.code === "Space" || e.code === "Enter")) {
+          startNewGame();
+          return;
+        }
+
+        if (state !== GAME_STATE.PLAYING) return;
+
+        switch (e.code) {
+          case "ArrowLeft":
+          case "KeyA":
+            moveLeft();
+            break;
+          case "ArrowRight":
+          case "KeyD":
+            moveRight();
+            break;
+          case "ArrowUp":
+          case "KeyW":
+          case "Space":
+            doJump();
+            break;
+          case "ArrowDown":
+          case "KeyS":
+            doSlide();
+            break;
+        }
+      });
+
+      // 手機觸控滑動偵測 (Touch Swipe)
+      let touchStartX = 0;
+      let touchStartY = 0;
+      let touchHandled = false;
+
+      canvas.addEventListener("touchstart", (e) => {
+        if (e.touches.length > 0) {
+          touchStartX = e.touches[0].clientX;
+          touchStartY = e.touches[0].clientY;
+          touchHandled = false;
+        }
+      }, { passive: true });
+
+      canvas.addEventListener("touchmove", (e) => {
+        if (state !== GAME_STATE.PLAYING || touchHandled || e.touches.length === 0) return;
+
+        const dx = e.touches[0].clientX - touchStartX;
+        const dy = e.touches[0].clientY - touchStartY;
+        const threshold = 26; // 靈敏滑動閾值 (px)
+
+        if (Math.abs(dx) > threshold || Math.abs(dy) > threshold) {
+          touchHandled = true;
+          if (Math.abs(dx) > Math.abs(dy)) {
+            if (dx < 0) moveLeft();
+            else moveRight();
+          } else {
+            if (dy < 0) doJump();
+            else doSlide();
+          }
+        }
+      }, { passive: true });
+
+      // 切換瀏覽器分頁時自動暫停保護
+      document.addEventListener("visibilitychange", () => {
+        if (document.hidden && state === GAME_STATE.PLAYING) {
+          pauseGame();
+        }
+      });
+
+      /* --------------------------------------------------------------------------
+         6. 障礙物與金幣生成演算法 (保證每排至少留有一條生路)
+         -------------------------------------------------------------------------- */
+      function spawnTrackRow(zPos) {
+        spawnRowCount++;
+        const lanes = [-1, 0, 1];
+        // 隨機打亂三條跑道順序
+        for (let i = lanes.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [lanes[i], lanes[j]] = [lanes[j], lanes[i]];
+        }
+
+        // 決定本排要放置幾個障礙物 (1 或 2 個，絕不放 3 個全封死)
+        const difficulty = Math.min(distance / 1500, 1);
+        const blockerCount = Math.random() < (0.38 + difficulty * 0.32) ? 2 : 1;
+
+        const obstacleTypes = ["LOW_SPIKES", "HIGH_BEAM", "FULL_TOTEM", "ABYSS_GAP"];
+
+        // 放置障礙物
+        for (let i = 0; i < blockerCount; i++) {
+          const lane = lanes[i];
+          const type = obstacleTypes[Math.floor(Math.random() * obstacleTypes.length)];
+          obstacles.push({
+            lane,
+            z: zPos,
+            type,
+            passed: false
+          });
+        }
+
+        // 剩下的安全跑道 (lanes[blockerCount]) 放置金幣串或稀有道具
+        const safeLane = lanes[blockerCount];
+        const spawnRoll = Math.random();
+
+        if (spawnRoll < 0.08 && spawnRowCount > 4) {
+          // 生成特殊道具 (護盾或磁鐵)
+          const pType = Math.random() < 0.5 ? "SHIELD" : "MAGNET";
+          collectibles.push({
+            lane: safeLane,
+            x: safeLane * CAMERA.laneWidth,
+            y: 1.1,
+            z: zPos,
+            type: pType,
+            collected: false,
+            bobPhase: Math.random() * Math.PI * 2
+          });
+        } else if (spawnRoll < 0.78) {
+          // 生成一串 3~5 枚金幣
+          const coinCount = 3 + Math.floor(Math.random() * 3);
+          // 若第一排有低障礙，也可以在低障礙上方生成跳躍弧形金幣
+          const archOverLow = (Math.random() < 0.35 && obstacles[obstacles.length - 1]?.type === "LOW_SPIKES");
+          const targetLane = archOverLow ? obstacles[obstacles.length - 1].lane : safeLane;
+
+          for (let c = 0; c < coinCount; c++) {
+            const cz = zPos + c * 2.4;
+            let cy = 0.9;
+            if (archOverLow) {
+              // 拋物線金幣引導玩家跳躍
+              const norm = (c / (coinCount - 1)) * 2 - 1; // -1 to 1
+              cy = 1.0 + (1 - norm * norm) * 1.8;
+            }
+            collectibles.push({
+              lane: targetLane,
+              x: targetLane * CAMERA.laneWidth,
+              y: cy,
+              z: cz,
+              type: "COIN",
+              collected: false,
+              bobPhase: c * 0.5
+            });
+          }
+        }
+      }
+
+      /* --------------------------------------------------------------------------
+         7. 遊戲狀態切換控制 (START / PLAYING / PAUSED / GAMEOVER)
+         -------------------------------------------------------------------------- */
+      function resetGameVariables() {
+        distance = 0;
+        coins = 0;
+        bonusScore = 0;
+        speed = 26;
+        trackScroll = 0;
+
+        shakeTimer = 0;
+        shakeIntensity = 0;
+        redFlashAlpha = 0;
+        guardianChaseTimer = 0;
+
+        player.lane = 0;
+        player.x = 0;
+        player.y = 0;
+        player.vy = 0;
+        player.isJumping = false;
+        player.isSliding = false;
+        player.slideTimer = 0;
+        player.runCycle = 0;
+        player.shieldTimer = 0;
+        player.magnetTimer = 0;
+        player.invulnTimer = 0;
+
+        obstacles = [];
+        collectibles = [];
+        particles = [];
+        floatingTexts = [];
+        spawnRowCount = 0;
+        nextSpawnZ = 42;
+
+        // 預先生成前方跑道障礙物
+        for (let z = 45; z <= CAMERA.drawDistance; z += 22) {
+          spawnTrackRow(z);
+          nextSpawnZ = z + 22;
+        }
+
+        dangerToast.classList.remove("show");
+        updateHUD();
+      }
+
+      function startNewGame() {
+        sound.init();
+        resetGameVariables();
+        state = GAME_STATE.PLAYING;
+        overlayStart.classList.add("hidden");
+        overlayPause.classList.add("hidden");
+        overlayGameOver.classList.add("hidden");
+      }
+
+      function pauseGame() {
+        if (state !== GAME_STATE.PLAYING) return;
+        state = GAME_STATE.PAUSED;
+        overlayPause.classList.remove("hidden");
+      }
+
+      function resumeGame() {
+        if (state !== GAME_STATE.PAUSED) return;
+        state = GAME_STATE.PLAYING;
+        lastFrameTime = performance.now();
+        overlayPause.classList.add("hidden");
+      }
+
+      function triggerGameOver() {
+        state = GAME_STATE.GAMEOVER;
+        sound.playCrash();
+        shakeTimer = 0.45;
+        shakeIntensity = 16;
+        redFlashAlpha = 0.65;
+
+        const finalScore = getTotalScore();
+        const finalDist = Math.floor(distance);
+
+        endScore.textContent = finalScore.toLocaleString();
+        endDistance.textContent = finalDist + "m";
+        endCoins.textContent = coins.toLocaleString();
+
+        if (finalScore > bestScore) {
+          bestScore = finalScore;
+          localStorage.setItem(STORAGE_KEY, String(bestScore));
+          hudBest.textContent = bestScore.toLocaleString();
+          startBestScore.textContent = bestScore.toLocaleString();
+          newRecordBadge.classList.add("show");
+        } else {
+          newRecordBadge.classList.remove("show");
+        }
+
+        overlayGameOver.classList.remove("hidden");
+      }
+
+      // 按鈕事件綁定
+      document.getElementById("btn-start").addEventListener("click", startNewGame);
+      document.getElementById("btn-resume").addEventListener("click", resumeGame);
+      document.getElementById("btn-pause-restart").addEventListener("click", startNewGame);
+      document.getElementById("btn-restart").addEventListener("click", startNewGame);
+
+      document.getElementById("btn-pause").addEventListener("click", () => {
+        if (state === GAME_STATE.PLAYING) pauseGame();
+        else if (state === GAME_STATE.PAUSED) resumeGame();
+      });
+
+      document.getElementById("btn-mute").addEventListener("click", () => {
+        const isMuted = sound.toggleMute();
+        document.getElementById("icon-sound-on").style.display = isMuted ? "none" : "block";
+        document.getElementById("icon-sound-off").style.display = isMuted ? "block" : "none";
+      });
+
+      /* --------------------------------------------------------------------------
+         8. 特效粒子與浮動加分文字工具
+         -------------------------------------------------------------------------- */
+      function spawnDustParticles(wx, wy, wz, color, count) {
+        for (let i = 0; i < count; i++) {
+          particles.push({
+            x: wx + (Math.random() - 0.5) * 0.8,
+            y: wy + Math.random() * 0.4,
+            z: wz + (Math.random() - 0.5) * 0.5,
+            vx: (Math.random() - 0.5) * 4.5,
+            vy: 1.5 + Math.random() * 3.5,
+            vz: (Math.random() - 0.5) * 3,
+            size: 3 + Math.random() * 4,
+            color,
+            life: 0.35 + Math.random() * 0.25,
+            maxLife: 0.6
+          });
+        }
+      }
+
+      function addFloatingText(text, color) {
+        floatingTexts.push({
+          text,
+          color,
+          x: width * 0.5 + (Math.random() - 0.5) * 60,
+          y: height * 0.62,
+          vy: -75,
+          life: 0.85,
+          maxLife: 0.85
+        });
+      }
+
+      function popStatPill(el) {
+        el.classList.remove("pop");
+        void el.offsetWidth; // 強制 reflow 重觸發動畫
+        el.classList.add("pop");
+        setTimeout(() => el.classList.remove("pop"), 140);
+      }
+
+      function getTotalScore() {
+        return Math.floor(distance * 2 + coins * 15 + bonusScore);
+      }
+
+      function updateHUD() {
+        hudScore.textContent = getTotalScore().toLocaleString();
+        hudDistance.textContent = Math.floor(distance) + "m";
+        hudCoins.textContent = coins.toLocaleString();
+
+        if (player.shieldTimer > 0) {
+          badgeShield.classList.add("active");
+          barShield.style.width = `${(player.shieldTimer / player.shieldMax) * 100}%`;
+        } else {
+          badgeShield.classList.remove("active");
+        }
+
+        if (player.magnetTimer > 0) {
+          badgeMagnet.classList.add("active");
+          barMagnet.style.width = `${(player.magnetTimer / player.magnetMax) * 100}%`;
+        } else {
+          badgeMagnet.classList.remove("active");
+        }
+      }
+
+      /* --------------------------------------------------------------------------
+         9. 核心物理與遊戲邏輯更新 (Update Loop)
+         -------------------------------------------------------------------------- */
+      function update(dt) {
+        // 震動與閃紅衰減
+        if (shakeTimer > 0) shakeTimer = Math.max(0, shakeTimer - dt);
+        if (redFlashAlpha > 0) redFlashAlpha = Math.max(0, redFlashAlpha - dt * 1.6);
+
+        // 開始畫面背景自動巡航預覽
+        if (state === GAME_STATE.START) {
+          trackScroll += 16 * dt;
+          player.runCycle += 10 * dt;
+          return;
+        }
+
+        if (state !== GAME_STATE.PLAYING) return;
+
+        // 1. 漸進加速曲線
+        speed = Math.min(54, 26 + distance * 0.014);
+        const dz = speed * dt;
+        distance += dz * 0.45;
+        trackScroll += dz;
+
+        // 2. 玩家橫向換道平滑插值
+        const targetX = player.lane * CAMERA.laneWidth;
+        player.x += (targetX - player.x) * Math.min(1, 16 * dt);
+
+        // 3. 跳躍重力物理
+        if (player.isJumping) {
+          player.y += player.vy * dt;
+          player.vy -= 46 * dt; // 重力加速度
+          if (player.y <= 0) {
+            player.y = 0;
+            player.vy = 0;
+            player.isJumping = false;
+            spawnDustParticles(player.x, 0.1, CAMERA.playerZ, "#bcaaa4", 6);
+          }
+        }
+
+        // 4. 滑鏟計時
+        if (player.isSliding) {
+          player.slideTimer -= dt;
+          if (player.slideTimer <= 0) {
+            player.isSliding = false;
+            player.slideTimer = 0;
+          }
+        }
+
+        // 5. 道具與無敵狀態倒數
+        if (player.shieldTimer > 0) player.shieldTimer = Math.max(0, player.shieldTimer - dt);
+        if (player.magnetTimer > 0) player.magnetTimer = Math.max(0, player.magnetTimer - dt);
+        if (player.invulnTimer > 0) player.invulnTimer = Math.max(0, player.invulnTimer - dt);
+        if (guardianChaseTimer > 0) {
+          guardianChaseTimer = Math.max(0, guardianChaseTimer - dt);
+          if (guardianChaseTimer === 0) dangerToast.classList.remove("show");
+        }
+
+        // 跑步擺臂週期
+        player.runCycle += (speed * 0.42) * dt;
+
+        // 6. 生成新跑道排
+        nextSpawnZ -= dz;
+        const rowSpacing = Math.max(17, 23 - (speed - 26) * 0.18);
+        while (nextSpawnZ <= CAMERA.drawDistance) {
+          spawnTrackRow(nextSpawnZ);
+          nextSpawnZ += rowSpacing;
+        }
+
+        // 7. 障礙物移動與精準碰撞偵測 (Hitbox)
+        const pMinZ = CAMERA.playerZ - 0.55;
+        const pMaxZ = CAMERA.playerZ + 0.55;
+
+        for (let i = obstacles.length - 1; i >= 0; i--) {
+          const obs = obstacles[i];
+          obs.z -= dz;
+
+          // Z 軸重疊區間判定
+          if (obs.z >= pMinZ && obs.z <= pMaxZ && !obs.passed) {
+            const obsWorldX = obs.lane * CAMERA.laneWidth;
+            const lateralDist = Math.abs(player.x - obsWorldX);
+
+            // 橫向進入同一跑道碰撞箱
+            if (lateralDist < 0.95) {
+              let hit = false;
+
+              if (obs.type === "LOW_SPIKES") {
+                // 低障礙：跳躍高度不足 1.15 即撞擊
+                if (player.y < 1.15) hit = true;
+              } else if (obs.type === "HIGH_BEAM") {
+                // 高架橫樑：未處於滑鏟狀態即撞頭
+                if (!player.isSliding) hit = true;
+              } else if (obs.type === "FULL_TOTEM") {
+                // 巨型圖騰柱：完全不可通過
+                hit = true;
+              } else if (obs.type === "ABYSS_GAP") {
+                // 斷裂深淵：未跳起即墜落
+                if (player.y < 0.7) hit = true;
+              }
+
+              if (hit) {
+                obs.passed = true;
+                if (player.invulnTimer > 0) {
+                  // 無敵緩衝期忽略
+                } else if (player.shieldTimer > 0) {
+                  // 護盾抵擋一次致命碰撞！
+                  player.shieldTimer = 0;
+                  player.invulnTimer = 1.2;
+                  guardianChaseTimer = 4.5;
+                  shakeTimer = 0.3;
+                  shakeIntensity = 12;
+                  redFlashAlpha = 0.4;
+                  sound.playShieldBreak();
+                  spawnDustParticles(player.x, 1.2, CAMERA.playerZ, "#4fc3f7", 22);
+                  addFloatingText("護盾抵擋！", "#4fc3f7");
+                  dangerToast.classList.add("show");
+                } else {
+                  // 致命撞擊 -> 遊戲結束
+                  spawnDustParticles(player.x, 1.0, CAMERA.playerZ, "#ff5252", 26);
+                  triggerGameOver();
+                  return;
+                }
+              }
+            }
+          }
+
+          if (obs.z < 0.5) {
+            obstacles.splice(i, 1);
+          }
+        }
+
+        // 8. 金幣與道具移動、磁鐵吸附與拾取
+        for (let i = collectibles.length - 1; i >= 0; i--) {
+          const item = collectibles[i];
+          item.z -= dz;
+          item.bobPhase += 5 * dt;
+
+          // 磁鐵效果：自動將前方一定範圍內的金幣吸向玩家
+          if (item.type === "COIN" && player.magnetTimer > 0 && item.z < 36 && item.z > 2) {
+            item.x += (player.x - item.x) * Math.min(1, 11 * dt);
+            item.y += ((player.y + 0.9) - item.y) * Math.min(1, 11 * dt);
+            item.z += (CAMERA.playerZ - item.z) * Math.min(1, 7 * dt);
+          }
+
+          // 拾取判定
+          const dx = Math.abs(player.x - item.x);
+          const dy = Math.abs((player.y + (player.isSliding ? 0.5 : 1.0)) - item.y);
+          const dzItem = Math.abs(CAMERA.playerZ - item.z);
+
+          if (dx < 1.15 && dy < 1.45 && dzItem < 1.35) {
+            if (item.type === "COIN") {
+              coins += 1;
+              sound.playCoin();
+              spawnDustParticles(item.x, item.y, item.z, "#ffd54f", 8);
+              addFloatingText("+15", "#ffca28");
+              popStatPill(pillCoins);
+              popStatPill(pillScore);
+            } else if (item.type === "SHIELD") {
+              player.shieldTimer = player.shieldMax;
+              bonusScore += 50;
+              sound.playPowerup();
+              spawnDustParticles(item.x, item.y, item.z, "#29b6f6", 16);
+              addFloatingText("獲得神廟護盾！", "#4fc3f7");
+            } else if (item.type === "MAGNET") {
+              player.magnetTimer = player.magnetMax;
+              bonusScore += 50;
+              sound.playPowerup();
+              spawnDustParticles(item.x, item.y, item.z, "#ffca28", 16);
+              addFloatingText("金幣磁鐵啟動！", "#ffe082");
+            }
+            collectibles.splice(i, 1);
+            continue;
+          }
+
+          if (item.z < 0.5) {
+            collectibles.splice(i, 1);
+          }
+        }
+
+        // 9. 更新 3D 粒子
+        for (let i = particles.length - 1; i >= 0; i--) {
+          const p = particles[i];
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+          p.z += p.vz * dt;
+          p.vy -= 12 * dt;
+          p.life -= dt;
+          if (p.life <= 0) particles.splice(i, 1);
+        }
+
+        // 10. 更新 2D 浮動分數文字
+        for (let i = floatingTexts.length - 1; i >= 0; i--) {
+          const ft = floatingTexts[i];
+          ft.y += ft.vy * dt;
+          ft.life -= dt;
+          if (ft.life <= 0) floatingTexts.splice(i, 1);
+        }
+
+        updateHUD();
+      }
+
+      /* --------------------------------------------------------------------------
+         10. 偽 3D 場景、角色與障礙物渲染引擎 (Render Loop)
+         -------------------------------------------------------------------------- */
+      function render() {
+        ctx.save();
+
+        // 畫面震動偏移
+        if (shakeTimer > 0) {
+          const sx = (Math.random() - 0.5) * shakeIntensity;
+          const sy = (Math.random() - 0.5) * shakeIntensity;
+          ctx.translate(sx, sy);
+        }
+
+        const horizonY = height * 0.36;
+
+        // 1. 黃昏神秘叢林天空漸層
+        const skyGrad = ctx.createLinearGradient(0, 0, 0, horizonY);
+        skyGrad.addColorStop(0, "#12091c");
+        skyGrad.addColorStop(0.55, "#4a1c24");
+        skyGrad.addColorStop(1, "#d96b27");
+        ctx.fillStyle = skyGrad;
+        ctx.fillRect(0, 0, width, horizonY + 2);
+
+        // 地平線夕陽與遠景神廟剪影
+        drawDistantTempleAndJungle(horizonY);
+
+        // 2. 深淵叢林地面底色
+        const groundGrad = ctx.createLinearGradient(0, horizonY, 0, height);
+        groundGrad.addColorStop(0, "#141f14");
+        groundGrad.addColorStop(1, "#090d09");
+        ctx.fillStyle = groundGrad;
+        ctx.fillRect(0, horizonY, width, height - horizonY);
+
+        // 3. 繪製三跑道石砌古道與透視磚縫
+        drawRunway();
+
+        // 4. 收集所有需要 Z 軸排序的 3D 物件 (畫家演算法：由遠而近繪製)
+        const renderQueue = [];
+
+        // 加入路邊火把石柱 (隨 trackScroll 循環推進)
+        const pillarSpacing = 14;
+        const offsetZ = trackScroll % pillarSpacing;
+        for (let z = CAMERA.drawDistance; z >= 2; z -= pillarSpacing) {
+          const pz = z - offsetZ;
+          if (pz > 1.2) {
+            renderQueue.push({ z: pz, kind: "PILLAR", side: -1 });
+            renderQueue.push({ z: pz, kind: "PILLAR", side: 1 });
+          }
+        }
+
+        // 加入障礙物
+        for (const obs of obstacles) {
+          renderQueue.push({ z: obs.z, kind: "OBSTACLE", data: obs });
+        }
+
+        // 加入金幣與道具
+        for (const item of collectibles) {
+          renderQueue.push({ z: item.z, kind: "COLLECTIBLE", data: item });
+        }
+
+        // 加入 3D 粒子
+        for (const p of particles) {
+          renderQueue.push({ z: p.z, kind: "PARTICLE", data: p });
+        }
+
+        // 加入玩家角色本身 (位於 CAMERA.playerZ)
+        renderQueue.push({ z: CAMERA.playerZ, kind: "PLAYER" });
+
+        // 依 Z 值由大到小排序 (遠 -> 近)
+        renderQueue.sort((a, b) => b.z - a.z);
+
+        // 依序渲染所有物件
+        for (const entry of renderQueue) {
+          if (entry.kind === "PILLAR") {
+            drawSideTorchPillar(entry.side, entry.z);
+          } else if (entry.kind === "OBSTACLE") {
+            drawObstacle(entry.data);
+          } else if (entry.kind === "COLLECTIBLE") {
+            drawCollectible(entry.data);
+          } else if (entry.kind === "PARTICLE") {
+            drawParticle(entry.data);
+          } else if (entry.kind === "PLAYER") {
+            drawPlayer();
+          }
+        }
+
+        // 5. 高速疾風線特效 (Speed Lines)
+        if (state === GAME_STATE.PLAYING && (speed > 36 || player.magnetTimer > 0)) {
+          drawSpeedLines();
+        }
+
+        // 6. 守護獸逼近紅眼陰影 (當護盾剛碎裂或開始畫面氛圍)
+        if (guardianChaseTimer > 0) {
+          drawGuardianLooming();
+        }
+
+        // 7. 浮動加分文字
+        for (const ft of floatingTexts) {
+          const alpha = Math.min(1, ft.life / (ft.maxLife * 0.5));
+          ctx.save();
+          ctx.globalAlpha = alpha;
+          ctx.font = "900 18px sans-serif";
+          ctx.textAlign = "center";
+          ctx.fillStyle = "#000";
+          ctx.fillText(ft.text, ft.x + 1.5, ft.y + 1.5);
+          ctx.fillStyle = ft.color;
+          ctx.fillText(ft.text, ft.x, ft.y);
+          ctx.restore();
+        }
+
+        // 8. 撞擊紅光閃爍覆蓋層
+        if (redFlashAlpha > 0) {
+          ctx.fillStyle = `rgba(220, 20, 20, ${redFlashAlpha})`;
+          ctx.fillRect(0, 0, width, height);
+        }
+
+        ctx.restore();
+      }
+
+      /* --------------------------------------------------------------------------
+         11. 各類場景與角色繪製子函式
+         -------------------------------------------------------------------------- */
+      function drawDistantTempleAndJungle(horizonY) {
+        const cx = width * 0.5;
+        // 夕陽圓盤
+        const sunGrad = ctx.createRadialGradient(cx, horizonY - 12, 8, cx, horizonY - 12, 110);
+        sunGrad.addColorStop(0, "rgba(255, 236, 179, 0.95)");
+        sunGrad.addColorStop(0.5, "rgba(255, 138, 0, 0.45)");
+        sunGrad.addColorStop(1, "rgba(255, 138, 0, 0)");
+        ctx.fillStyle = sunGrad;
+        ctx.beginPath();
+        ctx.arc(cx, horizonY - 12, 110, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 遠方古老金字塔神廟剪影
+        ctx.fillStyle = "#241118";
+        ctx.beginPath();
+        ctx.moveTo(cx - 130, horizonY);
+        ctx.lineTo(cx - 85, horizonY - 48);
+        ctx.lineTo(cx - 60, horizonY - 48);
+        ctx.lineTo(cx - 42, horizonY - 76);
+        ctx.lineTo(cx + 42, horizonY - 76);
+        ctx.lineTo(cx + 60, horizonY - 48);
+        ctx.lineTo(cx + 85, horizonY - 48);
+        ctx.lineTo(cx + 130, horizonY);
+        ctx.closePath();
+        ctx.fill();
+
+        // 神廟發光祭壇之眼
+        ctx.fillStyle = "#ffca28";
+        ctx.fillRect(cx - 14, horizonY - 62, 28, 6);
+
+        // 兩側遠景叢林山巒剪影
+        ctx.fillStyle = "#180d14";
+        ctx.beginPath();
+        ctx.moveTo(0, horizonY);
+        ctx.lineTo(0, horizonY - 45);
+        ctx.quadraticCurveTo(width * 0.2, horizonY - 70, cx - 100, horizonY);
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.moveTo(width, horizonY);
+        ctx.lineTo(width, horizonY - 50);
+        ctx.quadraticCurveTo(width * 0.8, horizonY - 75, cx + 100, horizonY);
+        ctx.fill();
+      }
+
+      function drawRunway() {
+        const halfRoadW = CAMERA.laneWidth * 1.58;
+        const farZ = CAMERA.drawDistance;
+        const nearZ = 1.0;
+
+        const farL = project3D(-halfRoadW, 0, farZ);
+        const farR = project3D(halfRoadW, 0, farZ);
+        const nearL = project3D(-halfRoadW, 0, nearZ);
+        const nearR = project3D(halfRoadW, 0, nearZ);
+
+        // 跑道石板主體
+        const roadGrad = ctx.createLinearGradient(0, farL.y, 0, nearL.y);
+        roadGrad.addColorStop(0, "#3b2c22");
+        roadGrad.addColorStop(0.5, "#5c4534");
+        roadGrad.addColorStop(1, "#785a43");
+        ctx.fillStyle = roadGrad;
+        ctx.beginPath();
+        ctx.moveTo(farL.x, farL.y);
+        ctx.lineTo(farR.x, farR.y);
+        ctx.lineTo(nearR.x, nearR.y);
+        ctx.lineTo(nearL.x, nearL.y);
+        ctx.closePath();
+        ctx.fill();
+
+        // 跑道兩側黃金石砌護邊
+        const borderW = 0.28;
+        const farOutL = project3D(-halfRoadW - borderW, 0.15, farZ);
+        const nearOutL = project3D(-halfRoadW - borderW, 0.15, nearZ);
+        const farOutR = project3D(halfRoadW + borderW, 0.15, farZ);
+        const nearOutR = project3D(halfRoadW + borderW, 0.15, nearZ);
+
+        ctx.fillStyle = "#9c7844";
+        ctx.beginPath();
+        ctx.moveTo(farOutL.x, farOutL.y);
+        ctx.lineTo(farL.x, farL.y);
+        ctx.lineTo(nearL.x, nearL.y);
+        ctx.lineTo(nearOutL.x, nearOutL.y);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.moveTo(farR.x, farR.y);
+        ctx.lineTo(farOutR.x, farOutR.y);
+        ctx.lineTo(nearOutR.x, nearOutR.y);
+        ctx.lineTo(nearR.x, nearR.y);
+        ctx.closePath();
+        ctx.fill();
+
+        // 橫向石磚滾動線條 (強化速度感)
+        const tileStep = 4.5;
+        const tileOffset = trackScroll % tileStep;
+        ctx.strokeStyle = "rgba(25, 16, 10, 0.45)";
+        ctx.lineWidth = 2;
+        for (let z = farZ; z >= nearZ; z -= tileStep) {
+          const tz = z - tileOffset;
+          if (tz < nearZ) continue;
+          const p1 = project3D(-halfRoadW, 0, tz);
+          const p2 = project3D(halfRoadW, 0, tz);
+          ctx.beginPath();
+          ctx.moveTo(p1.x, p1.y);
+          ctx.lineTo(p2.x, p2.y);
+          ctx.stroke();
+        }
+
+        // 三跑道分隔虛線
+        const div1 = -CAMERA.laneWidth * 0.5;
+        const div2 = CAMERA.laneWidth * 0.5;
+        ctx.strokeStyle = "rgba(255, 213, 79, 0.25)";
+        ctx.lineWidth = 2;
+        [div1, div2].forEach((dx) => {
+          const pFar = project3D(dx, 0, farZ);
+          const pNear = project3D(dx, 0, nearZ);
+          ctx.beginPath();
+          ctx.moveTo(pFar.x, pFar.y);
+          ctx.lineTo(pNear.x, pNear.y);
+          ctx.stroke();
+        });
+      }
+
+      function drawSideTorchPillar(side, z) {
+        const wx = side * (CAMERA.laneWidth * 1.92);
+        const base = project3D(wx, 0, z);
+        const top = project3D(wx, 3.6, z);
+        const w = 0.55 * base.scale;
+        const h = base.y - top.y;
+
+        // 石柱本體
+        ctx.fillStyle = "#2b1e16";
+        ctx.fillRect(base.x - w * 0.5, top.y, w, h);
+
+        // 石柱頂端火盆與跳動火焰
+        const flicker = Math.sin(trackScroll * 0.8 + z) * 0.15 + 1;
+        const flameR = 0.34 * top.scale * flicker;
+        const flameGrad = ctx.createRadialGradient(top.x, top.y - flameR * 0.5, 1, top.x, top.y - flameR * 0.5, flameR * 2.2);
+        flameGrad.addColorStop(0, "#fff9c4");
+        flameGrad.addColorStop(0.4, "#ff9800");
+        flameGrad.addColorStop(1, "rgba(255, 87, 34, 0)");
+
+        ctx.fillStyle = flameGrad;
+        ctx.beginPath();
+        ctx.arc(top.x, top.y - flameR * 0.5, flameR * 2.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      function drawObstacle(obs) {
+        const wx = obs.lane * CAMERA.laneWidth;
+        const base = project3D(wx, 0, obs.z);
+        const s = base.scale;
+
+        if (obs.type === "LOW_SPIKES") {
+          // 低矮障礙：石砌地刺陷阱 (需跳躍)
+          const w = 1.75 * s;
+          const h = 0.85 * s;
+          ctx.fillStyle = "#5d4037";
+          ctx.fillRect(base.x - w * 0.5, base.y - h * 0.5, w, h * 0.5);
+
+          // 銳利金屬地刺
+          ctx.fillStyle = "#cfd8dc";
+          const spikeCount = 4;
+          const sw = w / spikeCount;
+          for (let i = 0; i < spikeCount; i++) {
+            const sx = base.x - w * 0.5 + i * sw;
+            ctx.beginPath();
+            ctx.moveTo(sx, base.y - h * 0.5);
+            ctx.lineTo(sx + sw * 0.5, base.y - h * 1.25);
+            ctx.lineTo(sx + sw, base.y - h * 0.5);
+            ctx.closePath();
+            ctx.fill();
+          }
+        } else if (obs.type === "HIGH_BEAM") {
+          // 高架懸空障礙：燃燒巨木橫樑 (需滑鏟)
+          const topY = project3D(wx, 2.75, obs.z).y;
+          const bottomY = project3D(wx, 1.15, obs.z).y;
+          const w = 2.1 * s;
+          const beamH = bottomY - topY;
+
+          // 兩側支撐石柱
+          ctx.fillStyle = "#3e2723";
+          ctx.fillRect(base.x - w * 0.48, topY, w * 0.14, base.y - topY);
+          ctx.fillRect(base.x + w * 0.34, topY, w * 0.14, base.y - topY);
+
+          // 橫樑本體與警告紅紋
+          ctx.fillStyle = "#8d3b24";
+          ctx.fillRect(base.x - w * 0.5, topY, w, beamH);
+          ctx.strokeStyle = "#ffca28";
+          ctx.lineWidth = Math.max(1.5, 0.08 * s);
+          ctx.strokeRect(base.x - w * 0.5, topY, w, beamH);
+        } else if (obs.type === "FULL_TOTEM") {
+          // 巨型圖騰柱 (不可通過，需左右換道)
+          const topY = project3D(wx, 3.1, obs.z).y;
+          const w = 1.65 * s;
+          const h = base.y - topY;
+
+          const grad = ctx.createLinearGradient(base.x - w * 0.5, topY, base.x + w * 0.5, base.y);
+          grad.addColorStop(0, "#6d4c41");
+          grad.addColorStop(1, "#3e2723");
+          ctx.fillStyle = grad;
+          ctx.fillRect(base.x - w * 0.5, topY, w, h);
+
+          // 圖騰發光怒目雕刻
+          ctx.fillStyle = "#ff5252";
+          ctx.fillRect(base.x - w * 0.28, topY + h * 0.28, w * 0.2, h * 0.1);
+          ctx.fillRect(base.x + w * 0.08, topY + h * 0.28, w * 0.2, h * 0.1);
+          ctx.fillStyle = "#ffca28";
+          ctx.fillRect(base.x - w * 0.25, topY + h * 0.55, w * 0.5, h * 0.12);
+        } else if (obs.type === "ABYSS_GAP") {
+          // 跑道斷裂深淵 (需跳躍)
+          const farGap = project3D(wx, 0, obs.z + 1.4);
+          const nearGap = project3D(wx, 0, Math.max(0.5, obs.z - 1.4));
+          const halfW = 0.95;
+          const p1 = project3D(wx - halfW, 0, obs.z + 1.4);
+          const p2 = project3D(wx + halfW, 0, obs.z + 1.4);
+          const p3 = project3D(wx + halfW, 0, Math.max(0.5, obs.z - 1.4));
+          const p4 = project3D(wx - halfW, 0, Math.max(0.5, obs.z - 1.4));
+
+          ctx.fillStyle = "#070403";
+          ctx.beginPath();
+          ctx.moveTo(p1.x, p1.y);
+          ctx.lineTo(p2.x, p2.y);
+          ctx.lineTo(p3.x, p3.y);
+          ctx.lineTo(p4.x, p4.y);
+          ctx.closePath();
+          ctx.fill();
+
+          // 斷裂邊緣警示線
+          ctx.strokeStyle = "#ff7043";
+          ctx.lineWidth = Math.max(1.5, 0.06 * farGap.scale);
+          ctx.stroke();
+        }
+      }
+
+      function drawCollectible(item) {
+        const bobY = item.y + Math.sin(item.bobPhase) * 0.16;
+        const pos = project3D(item.x, bobY, item.z);
+        const r = 0.42 * pos.scale;
+
+        if (item.type === "COIN") {
+          // 旋轉古文明金幣 (利用 cos 模擬水平自轉寬度變化)
+          const spinWidth = Math.max(0.22, Math.abs(Math.cos(item.bobPhase * 0.8))) * r;
+          ctx.fillStyle = "#ffca28";
+          ctx.beginPath();
+          ctx.ellipse(pos.x, pos.y, spinWidth, r, 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.strokeStyle = "#fff8e1";
+          ctx.lineWidth = Math.max(1, r * 0.18);
+          ctx.stroke();
+        } else if (item.type === "SHIELD") {
+          // 藍色神廟護盾能量球
+          ctx.fillStyle = "rgba(41, 182, 246, 0.35)";
+          ctx.beginPath();
+          ctx.arc(pos.x, pos.y, r * 1.45, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.fillStyle = "#29b6f6";
+          ctx.beginPath();
+          ctx.arc(pos.x, pos.y, r * 0.95, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.fillStyle = "#ffffff";
+          ctx.font = `900 ${Math.max(10, Math.floor(r))}px sans-serif`;
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText("盾", pos.x, pos.y);
+        } else if (item.type === "MAGNET") {
+          // 金色磁鐵道具球
+          ctx.fillStyle = "rgba(255, 202, 40, 0.35)";
+          ctx.beginPath();
+          ctx.arc(pos.x, pos.y, r * 1.45, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.fillStyle = "#ff6f00";
+          ctx.beginPath();
+          ctx.arc(pos.x, pos.y, r * 0.95, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.fillStyle = "#fff8e1";
+          ctx.font = `900 ${Math.max(10, Math.floor(r))}px sans-serif`;
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText("磁", pos.x, pos.y);
+        }
+      }
+
+      function drawParticle(p) {
+        const pos = project3D(p.x, p.y, p.z);
+        const alpha = Math.max(0, p.life / p.maxLife);
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = p.color;
+        const size = (p.size * pos.scale) / 55;
+        ctx.beginPath();
+        ctx.arc(pos.x, pos.y, Math.max(1.5, size), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      function drawPlayer() {
+        // 護盾剛碎裂時的閃爍無敵幀
+        if (player.invulnTimer > 0 && Math.floor(player.invulnTimer * 16) % 2 === 0) {
+          return;
+        }
+
+        const groundPos = project3D(player.x, 0, CAMERA.playerZ);
+        const bodyBase = project3D(player.x, player.y, CAMERA.playerZ);
+        const s = bodyBase.scale;
+
+        // 1. 地面投影陰影 (跳越高影子越小越淡)
+        const shadowScale = Math.max(0.35, 1 - player.y * 0.16);
+        ctx.fillStyle = `rgba(0, 0, 0, ${0.48 * shadowScale})`;
+        ctx.beginPath();
+        ctx.ellipse(groundPos.x, groundPos.y, 0.62 * groundPos.scale * shadowScale, 0.22 * groundPos.scale * shadowScale, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 2. 冒險者角色動態幾何繪製 (背後追視視角)
+        const heightMult = player.isSliding ? 0.52 : 1.0;
+        const swing = player.isJumping ? 0.65 : Math.sin(player.runCycle);
+        const bob = (player.isJumping || player.isSliding) ? 0 : Math.abs(Math.cos(player.runCycle)) * 0.12 * s;
+
+        const charH = 1.95 * s * heightMult;
+        const charW = 0.78 * s;
+        const cx = bodyBase.x;
+        const bottomY = bodyBase.y - bob;
+        const topY = bottomY - charH;
+
+        // 雙腿擺動
+        ctx.strokeStyle = "#3e2723";
+        ctx.lineWidth = Math.max(4, 0.22 * s);
+        ctx.lineCap = "round";
+
+        const legOffset = swing * 0.28 * s;
+        // 左腿
+        ctx.beginPath();
+        ctx.moveTo(cx - charW * 0.22, bottomY - charH * 0.42);
+        ctx.lineTo(cx - charW * 0.24, bottomY - Math.max(0, legOffset));
+        ctx.stroke();
+        // 右腿
+        ctx.beginPath();
+        ctx.moveTo(cx + charW * 0.22, bottomY - charH * 0.42);
+        ctx.lineTo(cx + charW * 0.24, bottomY - Math.max(0, -legOffset));
+        ctx.stroke();
+
+        // 探險者夾克軀幹
+        ctx.fillStyle = "#d84315";
+        ctx.beginPath();
+        ctx.roundRect(cx - charW * 0.42, topY + charH * 0.26, charW * 0.84, charH * 0.44, 6);
+        ctx.fill();
+
+        // 探險者背包
+        ctx.fillStyle = "#8d6e63";
+        ctx.beginPath();
+        ctx.roundRect(cx - charW * 0.3, topY + charH * 0.3, charW * 0.6, charH * 0.32, 5);
+        ctx.fill();
+
+        // 雙臂擺動
+        ctx.strokeStyle = "#ffcc80";
+        ctx.lineWidth = Math.max(3.5, 0.17 * s);
+        const armSwing = -swing * 0.32 * s;
+        ctx.beginPath();
+        ctx.moveTo(cx - charW * 0.46, topY + charH * 0.32);
+        ctx.lineTo(cx - charW * 0.56, topY + charH * 0.58 + armSwing);
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(cx + charW * 0.46, topY + charH * 0.32);
+        ctx.lineTo(cx + charW * 0.56, topY + charH * 0.58 - armSwing);
+        ctx.stroke();
+
+        // 頭部與牛仔探險帽
+        const headR = 0.28 * s;
+        const headY = topY + charH * 0.16;
+        ctx.fillStyle = "#ffe0b2";
+        ctx.beginPath();
+        ctx.arc(cx, headY, headR, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 帽簷與帽冠
+        ctx.fillStyle = "#5d4037";
+        ctx.beginPath();
+        ctx.ellipse(cx, headY - headR * 0.35, headR * 1.45, headR * 0.42, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(cx, headY - headR * 0.45, headR * 0.88, Math.PI, 0);
+        ctx.fill();
+
+        // 3. 啟動中的護盾或磁鐵發光光環
+        if (player.shieldTimer > 0) {
+          ctx.strokeStyle = "rgba(41, 182, 246, 0.85)";
+          ctx.fillStyle = "rgba(41, 182, 246, 0.18)";
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.arc(cx, bottomY - charH * 0.5, charH * 0.72, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+
+        if (player.magnetTimer > 0) {
+          ctx.strokeStyle = "rgba(255, 202, 40, 0.75)";
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.ellipse(cx, bottomY - charH * 0.45, charW * 1.15, charH * 0.35, 0, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+      }
+
+      function drawSpeedLines() {
+        ctx.save();
+        ctx.strokeStyle = "rgba(255, 248, 225, 0.22)";
+        ctx.lineWidth = 2;
+        const cx = width * 0.5;
+        const cy = height * 0.38;
+
+        for (let i = 0; i < 14; i++) {
+          const angle = (i / 14) * Math.PI * 2 + (trackScroll * 0.03);
+          const innerR = Math.min(width, height) * 0.38;
+          const outerR = Math.max(width, height) * 0.75;
+          ctx.beginPath();
+          ctx.moveTo(cx + Math.cos(angle) * innerR, cy + Math.sin(angle) * innerR);
+          ctx.lineTo(cx + Math.cos(angle) * outerR, cy + Math.sin(angle) * outerR);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      function drawGuardianLooming() {
+        // 畫面下方若隱若現的紅眼守護獸黑影
+        const pulse = Math.sin(performance.now() * 0.012) * 8;
+        const baseY = height + 10 - pulse;
+        const cx = width * 0.5 + (player.x * 22);
+
+        const grad = ctx.createRadialGradient(cx, baseY, 10, cx, baseY, 160);
+        grad.addColorStop(0, "rgba(10, 4, 4, 0.92)");
+        grad.addColorStop(1, "rgba(10, 4, 4, 0)");
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(cx, baseY, 160, Math.PI, 0);
+        ctx.fill();
+
+        // 兩雙發光血紅惡魔之眼
+        ctx.fillStyle = "#ff1744";
+        ctx.shadowColor = "#ff1744";
+        ctx.shadowBlur = 12;
+        ctx.beginPath();
+        ctx.ellipse(cx - 26, height - 36 - pulse, 9, 4.5, 0.2, 0, Math.PI * 2);
+        ctx.ellipse(cx + 26, height - 36 - pulse, 9, 4.5, -0.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.shadowBlur = 0;
+      }
+
+      /* --------------------------------------------------------------------------
+         12. 主遊戲迴圈啟動 (requestAnimationFrame + deltaTime 保護)
+         -------------------------------------------------------------------------- */
+      function gameLoop(timestamp) {
+        if (!lastFrameTime) lastFrameTime = timestamp;
+        // 限制最大 dt 為 0.05 秒，防止切換分頁回來時瞬移撞牆
+        const dt = Math.min((timestamp - lastFrameTime) / 1000, 0.05);
+        lastFrameTime = timestamp;
+
+        update(dt);
+        render();
+
+        requestAnimationFrame(gameLoop);
+      }
+
+      // 初始化背景預覽並啟動主迴圈
+      resetGameVariables();
+      requestAnimationFrame(gameLoop);
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,1303 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>WEB CRAFT 2D - 沙盒建造與生存</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Noto+Sans+TC:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        /* 自訂像素風格與遊戲基礎樣式 */
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #1a202c;
+            font-family: 'Noto Sans TC', sans-serif;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        .pixel-font {
+            font-family: 'Press Start 2P', 'Noto Sans TC', monospace;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            image-rendering: pixelated; /* 保持像素銳利 */
+        }
+        /* 麥塊風格立體按鈕 */
+        .mc-btn {
+            background-color: #727272;
+            border-top: 4px solid #a8a8a8;
+            border-left: 4px solid #a8a8a8;
+            border-bottom: 4px solid #484848;
+            border-right: 4px solid #484848;
+            color: #ffffff;
+            text-shadow: 2px 2px 0px #222222;
+            transition: transform 0.05s, filter 0.1s;
+            cursor: pointer;
+        }
+        .mc-btn:hover {
+            filter: brightness(1.15);
+            border-color: #ffffa0;
+        }
+        .mc-btn:active {
+            transform: translateY(2px);
+            border-top: 4px solid #484848;
+            border-left: 4px solid #484848;
+            border-bottom: 4px solid #a8a8a8;
+            border-right: 4px solid #a8a8a8;
+        }
+        /* 快捷欄格子樣式 */
+        .hotbar-slot {
+            background-color: rgba(139, 139, 139, 0.75);
+            border-top: 3px solid #373737;
+            border-left: 3px solid #373737;
+            border-bottom: 3px solid #ffffff;
+            border-right: 3px solid #ffffff;
+            transition: all 0.1s ease;
+        }
+        .hotbar-slot.active {
+            border: 4px solid #ffffff;
+            background-color: rgba(180, 180, 180, 0.9);
+            transform: scale(1.08);
+            box-shadow: 0 0 12px rgba(255, 255, 255, 0.6);
+            z-index: 10;
+        }
+        /* 隱藏捲軸 */
+        ::-webkit-scrollbar {
+            display: none;
+        }
+    </style>
+</head>
+<body class="relative">
+
+    <!-- 遊戲主畫布 -->
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- 遊戲中 HUD (抬頭顯示器) -->
+    <div id="hud" class="hidden pointer-events-none fixed inset-0 flex flex-col justify-between p-3 sm:p-5">
+        <!-- 頂部資訊列 -->
+        <div class="flex justify-between items-start gap-2">
+            <!-- 左上角狀態資訊 -->
+            <div class="bg-black/60 backdrop-blur-sm text-white p-2.5 sm:p-3 rounded-lg border border-white/20 text-xs sm:text-sm space-y-1 shadow-lg">
+                <div class="flex items-center gap-2">
+                    <span id="timeIcon" class="text-base">☀️</span>
+                    <span id="timeText" class="font-bold text-amber-300">第 1 天 - 白天</span>
+                </div>
+                <div class="text-gray-300 font-mono text-xs">
+                    座標: X:<span id="coordX">0</span> Y:<span id="coordY">0</span>
+                </div>
+                <div class="text-emerald-300 text-xs">
+                    已挖掘方塊: <span id="minedCount" class="font-bold">0</span>
+                </div>
+            </div>
+
+            <!-- 右上角控制按鈕與說明 -->
+            <div class="flex flex-col items-end gap-2 pointer-events-auto">
+                <div class="flex gap-2">
+                    <button id="toggleHelpBtn" class="mc-btn px-3 py-1.5 rounded text-xs sm:text-sm font-bold" title="操作說明">
+                        ❓ 說明
+                    </button>
+                    <button id="pauseBtn" class="mc-btn px-3 py-1.5 rounded text-xs sm:text-sm font-bold" title="暫停 (ESC)">
+                        ⏸️ 暫停
+                    </button>
+                </div>
+
+                <!-- 可折疊操作指南 -->
+                <div id="helpPanel" class="bg-black/75 backdrop-blur-md text-white p-3 rounded-lg border border-white/20 text-xs max-w-[230px] shadow-xl transition-all">
+                    <div class="font-bold text-amber-300 mb-1.5 border-b border-white/20 pb-1">🎮 操作指南</div>
+                    <ul class="space-y-1 text-gray-200">
+                        <li><span class="text-yellow-300 font-mono">A / D / ← / →</span> : 左右移動</li>
+                        <li><span class="text-yellow-300 font-mono">W / Space / ↑</span> : 跳躍</li>
+                        <li><span class="text-yellow-300 font-mono">滑鼠左鍵長按</span> : 挖掘方塊</li>
+                        <li><span class="text-yellow-300 font-mono">滑鼠右鍵點擊</span> : 放置方塊</li>
+                        <li><span class="text-yellow-300 font-mono">1~8 / 滾輪</span> : 切換方塊</li>
+                        <li><span class="text-yellow-300 font-mono">ESC</span> : 暫停選單</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+
+        <!-- 底部快捷欄 (Hotbar) & 行動端觸控按鈕 -->
+        <div class="flex flex-col items-center gap-3 w-full">
+            <!-- 行動裝置觸控按鈕 (僅在小螢幕或觸控裝置顯示) -->
+            <div id="mobileControls" class="flex md:hidden justify-between w-full max-w-md pointer-events-auto px-2">
+                <div class="flex gap-2">
+                    <button id="btnLeft" class="mc-btn w-12 h-12 rounded-lg flex items-center justify-center text-xl font-bold active:bg-gray-500">◀</button>
+                    <button id="btnRight" class="mc-btn w-12 h-12 rounded-lg flex items-center justify-center text-xl font-bold active:bg-gray-500">▶</button>
+                </div>
+                <div class="flex gap-2">
+                    <button id="btnMode" class="mc-btn px-3 h-12 rounded-lg flex items-center justify-center text-xs font-bold bg-amber-700">⛏️ 挖掘模式</button>
+                    <button id="btnJump" class="mc-btn w-14 h-12 rounded-lg flex items-center justify-center text-sm font-bold">跳躍</button>
+                </div>
+            </div>
+
+            <!-- 選中方塊名稱提示 -->
+            <div id="selectedBlockName" class="bg-black/60 text-white px-3 py-0.5 rounded-full text-xs font-bold tracking-wider backdrop-blur-sm">
+                草地 (Grass)
+            </div>
+
+            <!-- 8格快捷欄 -->
+            <div id="hotbar" class="pointer-events-auto flex gap-1 sm:gap-1.5 bg-black/50 p-1.5 rounded-xl border-2 border-gray-600 shadow-2xl">
+                <!-- 由 JavaScript 動態生成 8 個格子 -->
+            </div>
+        </div>
+    </div>
+
+    <!-- 開始畫面 (Start Screen) -->
+    <div id="startScreen" class="fixed inset-0 bg-black/65 backdrop-blur-md flex items-center justify-center p-4 z-50">
+        <div class="bg-[#2c2c2c] border-4 border-[#5a5a5a] rounded-xl p-6 sm:p-8 max-w-md w-full text-center shadow-2xl space-y-6">
+            <div class="space-y-2">
+                <h1 class="pixel-font text-2xl sm:text-3xl text-emerald-400 drop-shadow-[0_4px_0_rgba(0,0,0,0.8)] leading-relaxed">
+                    WEB CRAFT 2D
+                </h1>
+                <p class="text-gray-300 text-xs sm:text-sm">網頁版沙盒挖掘、採礦與自由建造</p>
+            </div>
+
+            <!-- 歷史最佳紀錄 -->
+            <div class="bg-black/40 rounded-lg p-3 border border-white/10 flex justify-around text-xs sm:text-sm">
+                <div>
+                    <div class="text-gray-400">最高挖掘紀錄</div>
+                    <div id="bestMinedDisplay" class="text-amber-400 font-bold text-base sm:text-lg mt-0.5">0 方塊</div>
+                </div>
+                <div class="w-px bg-white/10"></div>
+                <div>
+                    <div class="text-gray-400">最長生存天數</div>
+                    <div id="bestDaysDisplay" class="text-sky-400 font-bold text-base sm:text-lg mt-0.5">1 天</div>
+                </div>
+            </div>
+
+            <!-- 種子碼輸入 -->
+            <div class="space-y-2 text-left">
+                <label for="seedInput" class="block text-xs text-gray-300 font-bold">世界種子碼 (選填，留空則隨機生成)：</label>
+                <input type="text" id="seedInput" placeholder="例如: 2026 或 MINECRAFT" 
+                    class="w-full bg-black/60 border-2 border-gray-500 rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:border-emerald-400 transition">
+            </div>
+
+            <!-- 開始按鈕 -->
+            <button id="startBtn" class="mc-btn w-full py-3.5 rounded-lg font-bold text-base sm:text-lg tracking-wider">
+                🌍 進入新世界
+            </button>
+        </div>
+    </div>
+
+    <!-- 暫停選單 (Pause Menu) -->
+    <div id="pauseMenu" class="hidden fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 z-50">
+        <div class="bg-[#2c2c2c] border-4 border-[#5a5a5a] rounded-xl p-6 sm:p-8 max-w-sm w-full text-center shadow-2xl space-y-5">
+            <h2 class="pixel-font text-xl text-white">遊戲已暫停</h2>
+            
+            <div class="text-xs text-gray-300 bg-black/40 p-2.5 rounded-lg">
+                目前世界種子碼: <span id="currentSeedDisplay" class="font-mono text-emerald-300 font-bold"></span>
+            </div>
+
+            <div class="space-y-3">
+                <button id="resumeBtn" class="mc-btn w-full py-3 rounded-lg font-bold text-sm sm:text-base">
+                    ▶️ 繼續遊戲
+                </button>
+                <button id="soundToggleBtn" class="mc-btn w-full py-3 rounded-lg font-bold text-sm sm:text-base">
+                    🔊 音效：開啟
+                </button>
+                <button id="regenerateBtn" class="mc-btn w-full py-3 rounded-lg font-bold text-sm sm:text-base">
+                    🔄 重新生成新世界
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * ============================================================================
+         * WEB CRAFT 2D - 核心遊戲引擎
+         * 包含：Web Audio 8-bit 音效、程序化像素貼圖、地形生成、AABB 物理、粒子系統
+         * ============================================================================
+         */
+
+        // --- 1. 遊戲常數與方塊定義 ---
+        const TILE_SIZE = 32;          // 每個方塊的像素大小
+        const WORLD_WIDTH = 180;       // 世界總寬度 (格)
+        const WORLD_HEIGHT = 80;       // 世界總高度 (格)
+        const GRAVITY = 0.55;          // 重力加速度
+        const TERMINAL_VELOCITY = 14;  // 最大落下速度
+        const REACH_DISTANCE = 4.8;    // 玩家最大挖掘/放置距離 (格)
+        const DAY_LENGTH = 4800;       // 一天的總幀數 (約 80 秒一個完整日夜循環)
+
+        // 方塊 ID 枚舉
+        const BLOCK = {
+            AIR: 0,
+            GRASS: 1,
+            DIRT: 2,
+            STONE: 3,
+            WOOD: 4,
+            LEAVES: 5,
+            COAL_ORE: 6,
+            IRON_ORE: 7,
+            DIAMOND_ORE: 8,
+            BEDROCK: 9
+        };
+
+        // 方塊屬性配置表 (名稱、硬度[挖掘所需幀數]、顏色、是否可作為快捷欄方塊)
+        const BLOCK_DATA = {
+            [BLOCK.AIR]:         { name: '空氣', hardness: 0, solid: false },
+            [BLOCK.GRASS]:       { name: '草地 (Grass)', hardness: 22, solid: true, color: '#589c36', subColor: '#79553a' },
+            [BLOCK.DIRT]:        { name: '泥土 (Dirt)', hardness: 18, solid: true, color: '#79553a', subColor: '#5c3f28' },
+            [BLOCK.STONE]:       { name: '石頭 (Stone)', hardness: 45, solid: true, color: '#7d7d7d', subColor: '#5e5e5e' },
+            [BLOCK.WOOD]:        { name: '原木 (Oak Log)', hardness: 30, solid: true, color: '#6b4c2e', subColor: '#4a331d' },
+            [BLOCK.LEAVES]:      { name: '樹葉 (Leaves)', hardness: 10, solid: true, color: '#3b7a2a', subColor: '#27571b' },
+            [BLOCK.COAL_ORE]:    { name: '煤礦 (Coal Ore)', hardness: 55, solid: true, color: '#7d7d7d', subColor: '#222222' },
+            [BLOCK.IRON_ORE]:    { name: '鐵礦 (Iron Ore)', hardness: 70, solid: true, color: '#7d7d7d', subColor: '#d8af93' },
+            [BLOCK.DIAMOND_ORE]: { name: '鑽石礦 (Diamond)', hardness: 95, solid: true, color: '#7d7d7d', subColor: '#4ee2ec' },
+            [BLOCK.BEDROCK]:     { name: '基岩 (不可破壞)', hardness: Infinity, solid: true, color: '#242424', subColor: '#111111' }
+        };
+
+        // 快捷欄對應的 8 種可持有方塊
+        const HOTBAR_BLOCKS = [
+            BLOCK.GRASS,
+            BLOCK.DIRT,
+            BLOCK.STONE,
+            BLOCK.WOOD,
+            BLOCK.LEAVES,
+            BLOCK.COAL_ORE,
+            BLOCK.IRON_ORE,
+            BLOCK.DIAMOND_ORE
+        ];
+
+        // --- 2. Web Audio API 復古 8-bit 音效合成器 ---
+        class SoundEngine {
+            constructor() {
+                this.enabled = true;
+                this.ctx = null;
+            }
+
+            init() {
+                if (!this.ctx) {
+                    const AudioContext = window.AudioContext || window.webkitAudioContext;
+                    this.ctx = new AudioContext();
+                }
+                if (this.ctx.state === 'suspended') {
+                    this.ctx.resume();
+                }
+            }
+
+            // 挖掘敲擊聲 (低頻短促噪音/方波)
+            playHit() {
+                if (!this.enabled || !this.ctx) return;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(110 + Math.random() * 30, this.ctx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(45, this.ctx.currentTime + 0.06);
+
+                gain.gain.setValueAtTime(0.15, this.ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + 0.06);
+
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start();
+                osc.stop(this.ctx.currentTime + 0.06);
+            }
+
+            // 方塊破壞與拾取音效 (清脆雙音節跳躍波)
+            playBreak() {
+                if (!this.enabled || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(320, now);
+                osc.frequency.setValueAtTime(580, now + 0.05);
+
+                gain.gain.setValueAtTime(0.2, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.14);
+
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.14);
+            }
+
+            // 放置方塊音效 (沉悶厚實撞擊聲)
+            playPlace() {
+                if (!this.enabled || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'square';
+                osc.frequency.setValueAtTime(160, now);
+                osc.frequency.exponentialRampToValueAtTime(60, now + 0.08);
+
+                gain.gain.setValueAtTime(0.12, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.08);
+
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.08);
+            }
+
+            // 角色跳躍音效 (滑音)
+            playJump() {
+                if (!this.enabled || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(180, now);
+                osc.frequency.exponentialRampToValueAtTime(360, now + 0.12);
+
+                gain.gain.setValueAtTime(0.12, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.12);
+
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.12);
+            }
+        }
+
+        const sound = new SoundEngine();
+
+        // --- 3. 程式化像素貼圖生成器 (Offscreen Canvas 預渲染提升效能) ---
+        const textures = {};
+
+        function generateBlockTextures() {
+            Object.keys(BLOCK_DATA).forEach(key => {
+                const id = parseInt(key);
+                if (id === BLOCK.AIR) return;
+
+                const offCanvas = document.createElement('canvas');
+                offCanvas.width = TILE_SIZE;
+                offCanvas.height = TILE_SIZE;
+                const octx = offCanvas.getContext('2d');
+                const data = BLOCK_DATA[id];
+
+                // 基礎底色
+                octx.fillStyle = data.color;
+                octx.fillRect(0, 0, TILE_SIZE, TILE_SIZE);
+
+                // 依據不同方塊繪製細節像素紋理
+                const pSize = 4; // 8x8 像素網格感
+                for (let y = 0; y < TILE_SIZE; y += pSize) {
+                    for (let x = 0; x < TILE_SIZE; x += pSize) {
+                        // 偽隨機雜訊
+                        const hash = Math.sin(x * 12.9898 + y * 78.233 + id * 43.12) * 43758.5453;
+                        const rand = hash - Math.floor(hash);
+
+                        if (id === BLOCK.GRASS) {
+                            if (y < 8) {
+                                // 頂部草皮
+                                octx.fillStyle = rand > 0.5 ? '#6ab840' : '#4a872c';
+                                octx.fillRect(x, y, pSize, pSize);
+                            } else if (y === 8 && rand > 0.4) {
+                                // 草皮垂落邊緣
+                                octx.fillStyle = '#4a872c';
+                                octx.fillRect(x, y, pSize, pSize);
+                            } else {
+                                // 下方泥土
+                                octx.fillStyle = rand > 0.7 ? '#5c3f28' : (rand < 0.2 ? '#8c6547' : '#79553a');
+                                octx.fillRect(x, y, pSize, pSize);
+                            }
+                        } else if (id === BLOCK.DIRT) {
+                            octx.fillStyle = rand > 0.72 ? '#5c3f28' : (rand < 0.2 ? '#8c6547' : '#79553a');
+                            octx.fillRect(x, y, pSize, pSize);
+                        } else if (id === BLOCK.STONE) {
+                            octx.fillStyle = rand > 0.7 ? '#636363' : (rand < 0.25 ? '#949494' : '#7d7d7d');
+                            octx.fillRect(x, y, pSize, pSize);
+                        } else if (id === BLOCK.WOOD) {
+                            // 樹皮垂直紋理
+                            octx.fillStyle = (x % 8 === 0) ? '#4a331d' : (rand > 0.6 ? '#593e24' : '#6b4c2e');
+                            octx.fillRect(x, y, pSize, pSize);
+                        } else if (id === BLOCK.LEAVES) {
+                            // 樹葉深淺交錯
+                            octx.fillStyle = rand > 0.6 ? '#27571b' : (rand < 0.25 ? '#4c9638' : '#3b7a2a');
+                            octx.fillRect(x, y, pSize, pSize);
+                        } else if (id === BLOCK.COAL_ORE || id === BLOCK.IRON_ORE || id === BLOCK.DIAMOND_ORE) {
+                            // 岩石基底 + 礦物斑點
+                            octx.fillStyle = rand > 0.7 ? '#636363' : '#7d7d7d';
+                            octx.fillRect(x, y, pSize, pSize);
+                            if (x > 2 && x < 26 && y > 2 && y < 26 && rand > 0.78) {
+                                octx.fillStyle = data.subColor;
+                                octx.fillRect(x, y, pSize, pSize);
+                            }
+                        } else if (id === BLOCK.BEDROCK) {
+                            octx.fillStyle = rand > 0.5 ? '#141414' : '#383838';
+                            octx.fillRect(x, y, pSize, pSize);
+                        }
+                    }
+                }
+
+                // 加上細微的方塊內陰影邊框，增加立體感
+                octx.strokeStyle = 'rgba(0, 0, 0, 0.15)';
+                octx.lineWidth = 2;
+                octx.strokeRect(1, 1, TILE_SIZE - 2, TILE_SIZE - 2);
+
+                textures[id] = offCanvas;
+            });
+        }
+
+        // --- 4. 遊戲全局狀態與 DOM 元素 ---
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        let gameState = 'START'; // 'START', 'PLAYING', 'PAUSED'
+        let world = [];
+        let seed = 12345;
+        let particles = [];
+        let gameTime = 600;      // 初始為清晨 (0 ~ DAY_LENGTH)
+        let daysSurvived = 1;
+        let blocksMined = 0;
+
+        // 紀錄持久化 (LocalStorage)
+        let stats = {
+            bestMined: parseInt(localStorage.getItem('webcraft_best_mined') || '0'),
+            bestDays: parseInt(localStorage.getItem('webcraft_best_days') || '1')
+        };
+
+        // 玩家物件
+        const player = {
+            x: 0,
+            y: 0,
+            width: 22,
+            height: 46,
+            vx: 0,
+            vy: 0,
+            speed: 4.2,
+            jumpForce: -10.5,
+            grounded: false,
+            facing: 1, // 1: 右, -1: 左
+            walkAnim: 0,
+            selectedSlot: 0,
+            inventory: {
+                [BLOCK.GRASS]: 15,
+                [BLOCK.DIRT]: 20,
+                [BLOCK.STONE]: 10,
+                [BLOCK.WOOD]: 12,
+                [BLOCK.LEAVES]: 8,
+                [BLOCK.COAL_ORE]: 0,
+                [BLOCK.IRON_ORE]: 0,
+                [BLOCK.DIAMOND_ORE]: 0
+            }
+        };
+
+        // 攝影機視角
+        const camera = {
+            x: 0,
+            y: 0
+        };
+
+        // 輸入控制狀態
+        const keys = {};
+        const mouse = {
+            x: 0,
+            y: 0,
+            worldX: 0,
+            worldY: 0,
+            tileX: -1,
+            tileY: -1,
+            leftDown: false,
+            rightDown: false,
+            inRange: false
+        };
+
+        // 觸控模式 ('MINE' 或 'BUILD')
+        let touchActionMode = 'MINE';
+
+        // 挖掘進度追蹤
+        let miningTarget = { x: -1, y: -1, progress: 0 };
+
+        // --- 5. 種子偽隨機數生成器 (Mulberry32) ---
+        function createRNG(seedNum) {
+            return function() {
+                let t = seedNum += 0x6D2B79F5;
+                t = Math.imul(t ^ t >>> 15, t | 1);
+                t ^= t + Math.imul(t ^ t >>> 7, t | 61);
+                return ((t ^ t >>> 14) >>> 0) / 4294967296;
+            };
+        }
+
+        function stringToSeed(str) {
+            if (!str || str.trim() === '') {
+                return Math.floor(Math.random() * 999999) + 1;
+            }
+            let hash = 0;
+            for (let i = 0; i < str.length; i++) {
+                hash = ((hash << 5) - hash) + str.charCodeAt(i);
+                hash |= 0;
+            }
+            return Math.abs(hash) || 12345;
+        }
+
+        // --- 6. 程序化地形生成演算法 ---
+        function generateWorld(customSeedStr) {
+            seed = stringToSeed(customSeedStr);
+            const rng = createRNG(seed);
+            document.getElementById('currentSeedDisplay').textContent = seed;
+
+            // 初始化空世界
+            world = Array.from({ length: WORLD_HEIGHT }, () => Array(WORLD_WIDTH).fill(BLOCK.AIR));
+
+            // 隨機相位用於多層正弦波地形高度計算
+            const phase1 = rng() * Math.PI * 2;
+            const phase2 = rng() * Math.PI * 2;
+            const phase3 = rng() * Math.PI * 2;
+
+            const surfaceHeights = [];
+
+            for (let x = 0; x < WORLD_WIDTH; x++) {
+                // 疊加不同頻率的正弦波創造自然山丘與平原
+                const h1 = Math.sin(x * 0.06 + phase1) * 7;
+                const h2 = Math.sin(x * 0.15 + phase2) * 3;
+                const h3 = Math.cos(x * 0.02 + phase3) * 5;
+                const surfaceY = Math.floor(28 + h1 + h2 + h3);
+                surfaceHeights[x] = surfaceY;
+
+                for (let y = 0; y < WORLD_HEIGHT; y++) {
+                    if (y === WORLD_HEIGHT - 1) {
+                        world[y][x] = BLOCK.BEDROCK;
+                    } else if (y > surfaceY + 4 + Math.floor(rng() * 3)) {
+                        // 深層石頭與礦脈生成
+                        const oreRoll = rng();
+                        if (y > 55 && oreRoll < 0.018) {
+                            world[y][x] = BLOCK.DIAMOND_ORE;
+                        } else if (y > 40 && oreRoll < 0.045) {
+                            world[y][x] = BLOCK.IRON_ORE;
+                        } else if (y > 32 && oreRoll < 0.08) {
+                            world[y][x] = BLOCK.COAL_ORE;
+                        } else {
+                            world[y][x] = BLOCK.STONE;
+                        }
+                    } else if (y > surfaceY) {
+                        world[y][x] = BLOCK.DIRT;
+                    } else if (y === surfaceY) {
+                        world[y][x] = BLOCK.GRASS;
+                    }
+                }
+            }
+
+            // 生成地表樹木 (避開世界最邊緣)
+            for (let x = 6; x < WORLD_WIDTH - 6; x++) {
+                if (rng() < 0.12) {
+                    const sy = surfaceHeights[x];
+                    const treeHeight = 4 + Math.floor(rng() * 3);
+                    
+                    // 樹幹
+                    for (let ty = 1; ty <= treeHeight; ty++) {
+                        if (sy - ty >= 0) world[sy - ty][x] = BLOCK.WOOD;
+                    }
+                    // 樹葉冠
+                    const crownBottom = sy - treeHeight;
+                    for (let ly = crownBottom - 2; ly <= crownBottom + 1; ly++) {
+                        const radius = (ly === crownBottom - 2) ? 1 : 2;
+                        for (let lx = x - radius; lx <= x + radius; lx++) {
+                            if (lx >= 0 && lx < WORLD_WIDTH && ly >= 0 && ly < WORLD_HEIGHT) {
+                                if (world[ly][lx] === BLOCK.AIR) {
+                                    world[ly][lx] = BLOCK.LEAVES;
+                                }
+                            }
+                        }
+                    }
+                    x += 4; // 確保樹木之間有間距
+                }
+            }
+
+            // 將玩家放置在世界中央地表上方
+            const spawnTileX = Math.floor(WORLD_WIDTH / 2);
+            const spawnTileY = surfaceHeights[spawnTileX] - 3;
+            player.x = spawnTileX * TILE_SIZE + (TILE_SIZE - player.width) / 2;
+            player.y = spawnTileY * TILE_SIZE;
+            player.vx = 0;
+            player.vy = 0;
+
+            // 重置遊戲數據
+            gameTime = 600;
+            daysSurvived = 1;
+            blocksMined = 0;
+            particles = [];
+            updateHUD();
+            renderHotbar();
+        }
+
+        // --- 7. 粒子特效系統 ---
+        function spawnParticles(x, y, color, count = 10) {
+            for (let i = 0; i < count; i++) {
+                particles.push({
+                    x: x,
+                    y: y,
+                    vx: (Math.random() - 0.5) * 6,
+                    vy: (Math.random() - 0.8) * 5,
+                    size: 3 + Math.random() * 4,
+                    color: color,
+                    life: 1.0,
+                    decay: 0.025 + Math.random() * 0.02
+                });
+            }
+        }
+
+        function updateParticles() {
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.vy += GRAVITY * 0.4;
+                p.x += p.vx;
+                p.y += p.vy;
+                p.life -= p.decay;
+                if (p.life <= 0) {
+                    particles.splice(i, 1);
+                }
+            }
+        }
+
+        function drawParticles() {
+            particles.forEach(p => {
+                ctx.globalAlpha = Math.max(0, p.life);
+                ctx.fillStyle = p.color;
+                ctx.fillRect(p.x - camera.x, p.y - camera.y, p.size, p.size);
+            });
+            ctx.globalAlpha = 1.0;
+        }
+
+        // --- 8. AABB 物理與碰撞檢測 ---
+        function checkCollision(rectX, rectY, rectW, rectH) {
+            const leftTile = Math.floor(rectX / TILE_SIZE);
+            const rightTile = Math.floor((rectX + rectW - 0.01) / TILE_SIZE);
+            const topTile = Math.floor(rectY / TILE_SIZE);
+            const bottomTile = Math.floor((rectY + rectH - 0.01) / TILE_SIZE);
+
+            for (let y = topTile; y <= bottomTile; y++) {
+                for (let x = leftTile; x <= rightTile; x++) {
+                    if (y >= 0 && y < WORLD_HEIGHT && x >= 0 && x < WORLD_WIDTH) {
+                        const blockId = world[y][x];
+                        if (BLOCK_DATA[blockId] && BLOCK_DATA[blockId].solid) {
+                            return true;
+                        }
+                    } else if (x < 0 || x >= WORLD_WIDTH || y >= WORLD_HEIGHT) {
+                        return true; // 世界左右與底部邊界阻擋
+                    }
+                }
+            }
+            return false;
+        }
+
+        function updatePlayer() {
+            // 水平移動控制
+            let moveDir = 0;
+            if (keys['KeyA'] || keys['ArrowLeft']) moveDir -= 1;
+            if (keys['KeyD'] || keys['ArrowRight']) moveDir += 1;
+
+            if (moveDir !== 0) {
+                player.vx = moveDir * player.speed;
+                player.facing = moveDir;
+                player.walkAnim += 0.22;
+
+                // 行走揚起微塵粒子
+                if (player.grounded && Math.random() < 0.25) {
+                    spawnParticles(player.x + player.width / 2, player.y + player.height, '#a89f91', 1);
+                }
+            } else {
+                player.vx *= 0.75; // 摩擦力減速
+                if (Math.abs(player.vx) < 0.1) player.vx = 0;
+                player.walkAnim = 0;
+            }
+
+            // 跳躍控制
+            if ((keys['KeyW'] || keys['Space'] || keys['ArrowUp']) && player.grounded) {
+                player.vy = player.jumpForce;
+                player.grounded = false;
+                sound.playJump();
+            }
+
+            // 套用重力
+            player.vy = Math.min(player.vy + GRAVITY, TERMINAL_VELOCITY);
+
+            // X 軸移動與碰撞解析
+            player.x += player.vx;
+            if (checkCollision(player.x, player.y, player.width, player.height)) {
+                if (player.vx > 0) {
+                    player.x = Math.floor((player.x + player.width) / TILE_SIZE) * TILE_SIZE - player.width;
+                } else if (player.vx < 0) {
+                    player.x = (Math.floor(player.x / TILE_SIZE) + 1) * TILE_SIZE;
+                }
+                player.vx = 0;
+            }
+
+            // Y 軸移動與碰撞解析
+            player.y += player.vy;
+            player.grounded = false;
+            if (checkCollision(player.x, player.y, player.width, player.height)) {
+                if (player.vy > 0) {
+                    player.y = Math.floor((player.y + player.height) / TILE_SIZE) * TILE_SIZE - player.height;
+                    player.grounded = true;
+                } else if (player.vy < 0) {
+                    player.y = (Math.floor(player.y / TILE_SIZE) + 1) * TILE_SIZE;
+                }
+                player.vy = 0;
+            }
+
+            // 平滑攝影機跟隨
+            const targetCamX = player.x + player.width / 2 - canvas.width / 2;
+            const targetCamY = player.y + player.height / 2 - canvas.height / 2;
+            const maxCamX = WORLD_WIDTH * TILE_SIZE - canvas.width;
+            const maxCamY = WORLD_HEIGHT * TILE_SIZE - canvas.height;
+
+            camera.x += (Math.max(0, Math.min(targetCamX, maxCamX)) - camera.x) * 0.15;
+            camera.y += (Math.max(0, Math.min(targetCamY, maxCamY)) - camera.y) * 0.15;
+        }
+
+        // --- 9. 挖掘與建造互動邏輯 ---
+        function updateInteraction() {
+            // 計算滑鼠在世界中的網格座標
+            mouse.worldX = mouse.x + camera.x;
+            mouse.worldY = mouse.y + camera.y;
+            mouse.tileX = Math.floor(mouse.worldX / TILE_SIZE);
+            mouse.tileY = Math.floor(mouse.worldY / TILE_SIZE);
+
+            // 檢查是否在玩家觸及半徑內
+            const playerCenterX = player.x + player.width / 2;
+            const playerCenterY = player.y + player.height / 2;
+            const tileCenterX = mouse.tileX * TILE_SIZE + TILE_SIZE / 2;
+            const tileCenterY = mouse.tileY * TILE_SIZE + TILE_SIZE / 2;
+            const dist = Math.hypot(playerCenterX - tileCenterX, playerCenterY - tileCenterY);
+
+            mouse.inRange = (
+                dist <= REACH_DISTANCE * TILE_SIZE &&
+                mouse.tileX >= 0 && mouse.tileX < WORLD_WIDTH &&
+                mouse.tileY >= 0 && mouse.tileY < WORLD_HEIGHT
+            );
+
+            // 處理左鍵長按挖掘
+            if (mouse.leftDown && mouse.inRange) {
+                const targetBlock = world[mouse.tileY][mouse.tileX];
+                if (targetBlock !== BLOCK.AIR && targetBlock !== BLOCK.BEDROCK) {
+                    if (miningTarget.x !== mouse.tileX || miningTarget.y !== mouse.tileY) {
+                        miningTarget = { x: mouse.tileX, y: mouse.tileY, progress: 0 };
+                    }
+
+                    miningTarget.progress += 1;
+
+                    // 定期發出敲擊音效與微粒
+                    if (miningTarget.progress % 8 === 1) {
+                        sound.playHit();
+                        const bData = BLOCK_DATA[targetBlock];
+                        spawnParticles(tileCenterX, tileCenterY, bData.color, 3);
+                    }
+
+                    // 挖掘完成
+                    const hardness = BLOCK_DATA[targetBlock].hardness;
+                    if (miningTarget.progress >= hardness) {
+                        world[mouse.tileY][mouse.tileX] = BLOCK.AIR;
+                        sound.playBreak();
+                        const bData = BLOCK_DATA[targetBlock];
+                        spawnParticles(tileCenterX, tileCenterY, bData.color, 12);
+
+                        // 收入背包並更新統計
+                        if (player.inventory[targetBlock] !== undefined) {
+                            player.inventory[targetBlock]++;
+                            renderHotbar();
+                        }
+                        blocksMined++;
+                        checkAndSaveRecords();
+                        miningTarget = { x: -1, y: -1, progress: 0 };
+                    }
+                } else {
+                    miningTarget = { x: -1, y: -1, progress: 0 };
+                }
+            } else {
+                miningTarget = { x: -1, y: -1, progress: 0 };
+            }
+        }
+
+        function tryPlaceBlock() {
+            if (!mouse.inRange) return;
+            const currentBlockId = HOTBAR_BLOCKS[player.selectedSlot];
+            if (!currentBlockId || player.inventory[currentBlockId] <= 0) return;
+
+            // 目標位置必須是空氣
+            if (world[mouse.tileY][mouse.tileX] !== BLOCK.AIR) return;
+
+            // 檢查新放置的方塊是否會與玩家身體重疊
+            const blockRectX = mouse.tileX * TILE_SIZE;
+            const blockRectY = mouse.tileY * TILE_SIZE;
+            const overlap = !(
+                player.x + player.width <= blockRectX ||
+                player.x >= blockRectX + TILE_SIZE ||
+                player.y + player.height <= blockRectY ||
+                player.y >= blockRectY + TILE_SIZE
+            );
+
+            if (!overlap) {
+                world[mouse.tileY][mouse.tileX] = currentBlockId;
+                player.inventory[currentBlockId]--;
+                sound.playPlace();
+                renderHotbar();
+            }
+        }
+
+        // --- 10. 日夜循環與天空渲染 ---
+        function drawSkyAndCelestial() {
+            // dayProgress: 0.0 (午夜) -> 0.25 (日出) -> 0.5 (正午) -> 0.75 (日落) -> 1.0 (午夜)
+            const dayProgress = (gameTime % DAY_LENGTH) / DAY_LENGTH;
+            
+            // 計算白天亮度係數 (0 = 全黑夜晚, 1 = 明亮正午)
+            let daylight = Math.sin(dayProgress * Math.PI);
+            daylight = Math.max(0.08, Math.min(1, daylight * 1.3));
+
+            // 天空漸層色彩插值
+            let topColor, bottomColor;
+            if (dayProgress < 0.15 || dayProgress > 0.85) {
+                // 深夜
+                topColor = '#090d16';
+                bottomColor = '#17223b';
+            } else if (dayProgress < 0.25 || dayProgress > 0.75) {
+                // 黎明與黃昏 (橘紅晚霞)
+                topColor = '#2c3e50';
+                bottomColor = '#e67e22';
+            } else {
+                // 白天蔚藍
+                topColor = '#38bdf8';
+                bottomColor = '#bae6fd';
+            }
+
+            const skyGrad = ctx.createLinearGradient(0, 0, 0, canvas.height);
+            skyGrad.addColorStop(0, topColor);
+            skyGrad.addColorStop(1, bottomColor);
+            ctx.fillStyle = skyGrad;
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // 繪製太陽與月亮軌跡
+            const centerX = canvas.width / 2;
+            const centerY = canvas.height * 0.85;
+            const orbitRadius = Math.min(canvas.width, canvas.height) * 0.65;
+            const angle = dayProgress * Math.PI * 2 - Math.PI;
+
+            // 太陽 (上半圓軌跡)
+            const sunX = centerX + Math.cos(angle) * orbitRadius;
+            const sunY = centerY + Math.sin(angle) * orbitRadius;
+            if (sunY < canvas.height) {
+                ctx.fillStyle = '#fde047';
+                ctx.shadowColor = '#facc15';
+                ctx.shadowBlur = 25;
+                ctx.fillRect(sunX - 20, sunY - 20, 40, 40);
+                ctx.shadowBlur = 0;
+            }
+
+            // 月亮 (對向軌跡)
+            const moonX = centerX + Math.cos(angle + Math.PI) * orbitRadius;
+            const moonY = centerY + Math.sin(angle + Math.PI) * orbitRadius;
+            if (moonY < canvas.height) {
+                ctx.fillStyle = '#f1f5f9';
+                ctx.shadowColor = '#cbd5e1';
+                ctx.shadowBlur = 15;
+                ctx.fillRect(moonX - 16, moonY - 16, 32, 32);
+                ctx.shadowBlur = 0;
+            }
+
+            return daylight;
+        }
+
+        // --- 11. 主畫面渲染迴圈 ---
+        function drawWorld(daylight) {
+            // 僅渲染攝影機視野範圍內的方塊 (Viewport Culling)
+            const startCol = Math.max(0, Math.floor(camera.x / TILE_SIZE));
+            const endCol = Math.min(WORLD_WIDTH - 1, Math.floor((camera.x + canvas.width) / TILE_SIZE) + 1);
+            const startRow = Math.max(0, Math.floor(camera.y / TILE_SIZE));
+            const endRow = Math.min(WORLD_HEIGHT - 1, Math.floor((camera.y + canvas.height) / TILE_SIZE) + 1);
+
+            for (let y = startRow; y <= endRow; y++) {
+                for (let x = startCol; x <= endCol; x++) {
+                    const blockId = world[y][x];
+                    if (blockId !== BLOCK.AIR && textures[blockId]) {
+                        const drawX = Math.floor(x * TILE_SIZE - camera.x);
+                        const drawY = Math.floor(y * TILE_SIZE - camera.y);
+                        ctx.drawImage(textures[blockId], drawX, drawY);
+
+                        // 地下深處或夜晚環境光遮罩
+                        const depthDarkness = Math.max(0, (y - 34) * 0.022);
+                        const nightDarkness = (1 - daylight) * 0.65;
+                        const totalShade = Math.min(0.85, Math.max(depthDarkness, nightDarkness));
+
+                        if (totalShade > 0.02) {
+                            ctx.fillStyle = `rgba(0, 0, 15, ${totalShade})`;
+                            ctx.fillRect(drawX, drawY, TILE_SIZE, TILE_SIZE);
+                        }
+                    }
+                }
+            }
+
+            // 繪製挖掘裂痕動畫
+            if (miningTarget.x !== -1 && miningTarget.progress > 0) {
+                const targetBlock = world[miningTarget.y][miningTarget.x];
+                if (targetBlock !== BLOCK.AIR) {
+                    const ratio = miningTarget.progress / BLOCK_DATA[targetBlock].hardness;
+                    const drawX = Math.floor(miningTarget.x * TILE_SIZE - camera.x);
+                    const drawY = Math.floor(miningTarget.y * TILE_SIZE - camera.y);
+
+                    ctx.strokeStyle = 'rgba(0, 0, 0, 0.85)';
+                    ctx.lineWidth = 2;
+                    ctx.beginPath();
+                    const center = TILE_SIZE / 2;
+                    const lines = Math.floor(ratio * 8) + 1;
+                    for (let i = 0; i < lines; i++) {
+                        const a = (i * Math.PI * 2) / 8;
+                        ctx.moveTo(drawX + center, drawY + center);
+                        ctx.lineTo(drawX + center + Math.cos(a) * (TILE_SIZE * 0.45 * ratio), drawY + center + Math.sin(a) * (TILE_SIZE * 0.45 * ratio));
+                    }
+                    ctx.stroke();
+
+                    // 挖掘進度條
+                    ctx.fillStyle = 'rgba(0,0,0,0.6)';
+                    ctx.fillRect(drawX + 4, drawY + TILE_SIZE - 8, TILE_SIZE - 8, 4);
+                    ctx.fillStyle = '#4ade80';
+                    ctx.fillRect(drawX + 4, drawY + TILE_SIZE - 8, (TILE_SIZE - 8) * ratio, 4);
+                }
+            }
+
+            // 繪製滑鼠選取框
+            if (mouse.inRange && gameState === 'PLAYING') {
+                const selX = Math.floor(mouse.tileX * TILE_SIZE - camera.x);
+                const selY = Math.floor(mouse.tileY * TILE_SIZE - camera.y);
+                ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+                ctx.lineWidth = 2;
+                ctx.strokeRect(selX + 1, selY + 1, TILE_SIZE - 2, TILE_SIZE - 2);
+            }
+        }
+
+        function drawPlayer() {
+            const px = Math.floor(player.x - camera.x);
+            const py = Math.floor(player.y - camera.y);
+
+            ctx.save();
+            // 腿部擺動角度
+            const legSwing = Math.sin(player.walkAnim) * 5;
+
+            // 1. 腿部 (深藍色牛仔褲)
+            ctx.fillStyle = '#2b3a67';
+            ctx.fillRect(px + 5 + legSwing, py + 28, 12, 18);
+            ctx.fillStyle = '#1e294b';
+            ctx.fillRect(px + 5 - legSwing, py + 28, 12, 18);
+
+            // 2. 身體 (青藍色經典上衣)
+            ctx.fillStyle = '#00a8a8';
+            ctx.fillRect(px + 4, py + 14, 14, 15);
+
+            // 3. 手臂 (膚色 + 短袖)
+            ctx.fillStyle = '#d9a077';
+            ctx.fillRect(px + 7 - legSwing * 0.8, py + 15, 8, 13);
+            ctx.fillStyle = '#00a8a8';
+            ctx.fillRect(px + 7 - legSwing * 0.8, py + 15, 8, 5);
+
+            // 4. 頭部 (膚色 + 頭髮 + 眼睛)
+            ctx.fillStyle = '#d9a077';
+            ctx.fillRect(px + 3, py, 16, 14);
+            // 頭髮
+            ctx.fillStyle = '#3b2618';
+            ctx.fillRect(px + 3, py, 16, 4);
+            if (player.facing === 1) {
+                ctx.fillRect(px + 3, py, 4, 8);
+                // 眼睛朝右
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(px + 13, py + 6, 4, 2);
+                ctx.fillStyle = '#3b2618';
+                ctx.fillRect(px + 15, py + 6, 2, 2);
+            } else {
+                ctx.fillRect(px + 15, py, 4, 8);
+                // 眼睛朝左
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(px + 5, py + 6, 4, 2);
+                ctx.fillStyle = '#3b2618';
+                ctx.fillRect(px + 5, py + 6, 2, 2);
+            }
+
+            ctx.restore();
+        }
+
+        // --- 12. UI 更新與快捷欄渲染 ---
+        function renderHotbar() {
+            const hotbarEl = document.getElementById('hotbar');
+            hotbarEl.innerHTML = '';
+
+            HOTBAR_BLOCKS.forEach((blockId, index) => {
+                const slot = document.createElement('div');
+                slot.className = `hotbar-slot relative w-10 h-10 sm:w-12 sm:h-12 rounded-lg flex items-center justify-center cursor-pointer ${index === player.selectedSlot ? 'active' : ''}`;
+                
+                // 快捷鍵編號提示
+                const numBadge = document.createElement('span');
+                numBadge.className = 'absolute top-0.5 left-1 text-[10px] text-white/80 font-mono leading-none';
+                numBadge.textContent = index + 1;
+                slot.appendChild(numBadge);
+
+                // 繪製方塊縮圖
+                const count = player.inventory[blockId] || 0;
+                if (count > 0 && textures[blockId]) {
+                    const iconCanvas = document.createElement('canvas');
+                    iconCanvas.width = 24;
+                    iconCanvas.height = 24;
+                    iconCanvas.getContext('2d').drawImage(textures[blockId], 0, 0, 24, 24);
+                    slot.appendChild(iconCanvas);
+
+                    // 持有數量標籤
+                    const countBadge = document.createElement('span');
+                    countBadge.className = 'absolute bottom-0.5 right-1 text-xs font-bold text-white drop-shadow-[0_1px_1px_rgba(0,0,0,1)] leading-none';
+                    countBadge.textContent = count;
+                    slot.appendChild(countBadge);
+                }
+
+                slot.addEventListener('click', () => {
+                    selectHotbarSlot(index);
+                });
+
+                hotbarEl.appendChild(slot);
+            });
+
+            // 更新選中方塊名稱
+            const currentId = HOTBAR_BLOCKS[player.selectedSlot];
+            document.getElementById('selectedBlockName').textContent = BLOCK_DATA[currentId].name;
+        }
+
+        function selectHotbarSlot(index) {
+            if (index >= 0 && index < HOTBAR_BLOCKS.length) {
+                player.selectedSlot = index;
+                renderHotbar();
+            }
+        }
+
+        function updateHUD() {
+            const tileX = Math.floor(player.x / TILE_SIZE);
+            const tileY = Math.floor(player.y / TILE_SIZE);
+            document.getElementById('coordX').textContent = tileX;
+            document.getElementById('coordY').textContent = WORLD_HEIGHT - tileY; // 高度轉為地表正向計數
+            document.getElementById('minedCount').textContent = blocksMined;
+
+            const dayProgress = (gameTime % DAY_LENGTH) / DAY_LENGTH;
+            let phaseText = '白天';
+            let icon = '☀️';
+            if (dayProgress < 0.15 || dayProgress > 0.85) {
+                phaseText = '深夜';
+                icon = '🌙';
+            } else if (dayProgress < 0.25) {
+                phaseText = '黎明';
+                icon = '🌅';
+            } else if (dayProgress > 0.75) {
+                phaseText = '黃昏';
+                icon = '🌇';
+            }
+
+            document.getElementById('timeIcon').textContent = icon;
+            document.getElementById('timeText').textContent = `第 ${daysSurvived} 天 - ${phaseText}`;
+        }
+
+        function checkAndSaveRecords() {
+            if (blocksMined > stats.bestMined) {
+                stats.bestMined = blocksMined;
+                localStorage.setItem('webcraft_best_mined', stats.bestMined);
+            }
+            if (daysSurvived > stats.bestDays) {
+                stats.bestDays = daysSurvived;
+                localStorage.setItem('webcraft_best_days', stats.bestDays);
+            }
+            updateStartScreenRecords();
+        }
+
+        function updateStartScreenRecords() {
+            document.getElementById('bestMinedDisplay').textContent = `${stats.bestMined} 方塊`;
+            document.getElementById('bestDaysDisplay').textContent = `${stats.bestDays} 天`;
+        }
+
+        // --- 13. 遊戲主迴圈 (Main Loop) ---
+        function gameLoop() {
+            if (gameState === 'PLAYING') {
+                gameTime++;
+                if (gameTime % DAY_LENGTH === 0) {
+                    daysSurvived++;
+                    checkAndSaveRecords();
+                }
+
+                updatePlayer();
+                updateInteraction();
+                updateParticles();
+
+                if (gameTime % 10 === 0) {
+                    updateHUD();
+                }
+            }
+
+            // 渲染階段 (即使在開始或暫停畫面也保持世界背景可見)
+            const daylight = drawSkyAndCelestial();
+            drawWorld(daylight);
+            drawPlayer();
+            drawParticles();
+
+            requestAnimationFrame(gameLoop);
+        }
+
+        // --- 14. 事件監聽器與 RWD 適應 ---
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+        window.addEventListener('resize', resizeCanvas);
+
+        // 鍵盤操作
+        window.addEventListener('keydown', e => {
+            keys[e.code] = true;
+
+            // 數字鍵 1~8 切換快捷欄
+            if (e.code.startsWith('Digit')) {
+                const num = parseInt(e.code.replace('Digit', ''));
+                if (num >= 1 && num <= 8) {
+                    selectHotbarSlot(num - 1);
+                }
+            }
+
+            // ESC 切換暫停狀態
+            if (e.code === 'Escape') {
+                if (gameState === 'PLAYING') {
+                    setPauseState(true);
+                } else if (gameState === 'PAUSED') {
+                    setPauseState(false);
+                }
+            }
+        });
+
+        window.addEventListener('keyup', e => {
+            keys[e.code] = false;
+        });
+
+        // 滑鼠操作
+        canvas.addEventListener('mousemove', e => {
+            const rect = canvas.getBoundingClientRect();
+            mouse.x = e.clientX - rect.left;
+            mouse.y = e.clientY - rect.top;
+        });
+
+        canvas.addEventListener('mousedown', e => {
+            if (gameState !== 'PLAYING') return;
+            sound.init();
+            if (e.button === 0) {
+                mouse.leftDown = true;
+            } else if (e.button === 2) {
+                mouse.rightDown = true;
+                tryPlaceBlock();
+            }
+        });
+
+        window.addEventListener('mouseup', e => {
+            if (e.button === 0) mouse.leftDown = false;
+            if (e.button === 2) mouse.rightDown = false;
+        });
+
+        // 停用畫布右鍵預設選單以利放置方塊
+        canvas.addEventListener('contextmenu', e => e.preventDefault());
+
+        // 滑鼠滾輪切換快捷欄
+        window.addEventListener('wheel', e => {
+            if (gameState !== 'PLAYING') return;
+            if (e.deltaY > 0) {
+                selectHotbarSlot((player.selectedSlot + 1) % HOTBAR_BLOCKS.length);
+            } else if (e.deltaY < 0) {
+                selectHotbarSlot((player.selectedSlot - 1 + HOTBAR_BLOCKS.length) % HOTBAR_BLOCKS.length);
+            }
+        });
+
+        // 行動端觸控操作支援
+        canvas.addEventListener('touchstart', e => {
+            if (gameState !== 'PLAYING') return;
+            sound.init();
+            const touch = e.touches[0];
+            const rect = canvas.getBoundingClientRect();
+            mouse.x = touch.clientX - rect.left;
+            mouse.y = touch.clientY - rect.top;
+            updateInteraction();
+
+            if (touchActionMode === 'MINE') {
+                mouse.leftDown = true;
+            } else {
+                tryPlaceBlock();
+            }
+        }, { passive: true });
+
+        canvas.addEventListener('touchmove', e => {
+            if (gameState !== 'PLAYING') return;
+            const touch = e.touches[0];
+            const rect = canvas.getBoundingClientRect();
+            mouse.x = touch.clientX - rect.left;
+            mouse.y = touch.clientY - rect.top;
+        }, { passive: true });
+
+        canvas.addEventListener('touchend', () => {
+            mouse.leftDown = false;
+        });
+
+        // 行動端虛擬按鍵綁定
+        const bindTouchBtn = (id, keyCode) => {
+            const btn = document.getElementById(id);
+            btn.addEventListener('touchstart', e => { e.preventDefault(); keys[keyCode] = true; });
+            btn.addEventListener('touchend', e => { e.preventDefault(); keys[keyCode] = false; });
+        };
+        bindTouchBtn('btnLeft', 'ArrowLeft');
+        bindTouchBtn('btnRight', 'ArrowRight');
+        bindTouchBtn('btnJump', 'Space');
+
+        document.getElementById('btnMode').addEventListener('click', () => {
+            const btn = document.getElementById('btnMode');
+            if (touchActionMode === 'MINE') {
+                touchActionMode = 'BUILD';
+                btn.textContent = '🧱 建造模式';
+                btn.classList.replace('bg-amber-700', 'bg-emerald-700');
+            } else {
+                touchActionMode = 'MINE';
+                btn.textContent = '⛏️ 挖掘模式';
+                btn.classList.replace('bg-emerald-700', 'bg-amber-700');
+            }
+        });
+
+        // UI 按鈕控制邏輯
+        function setPauseState(paused) {
+            if (paused) {
+                gameState = 'PAUSED';
+                document.getElementById('pauseMenu').classList.remove('hidden');
+            } else {
+                gameState = 'PLAYING';
+                document.getElementById('pauseMenu').classList.add('hidden');
+            }
+        }
+
+        document.getElementById('startBtn').addEventListener('click', () => {
+            sound.init();
+            const customSeed = document.getElementById('seedInput').value;
+            generateWorld(customSeed);
+            document.getElementById('startScreen').classList.add('hidden');
+            document.getElementById('hud').classList.remove('hidden');
+            gameState = 'PLAYING';
+        });
+
+        document.getElementById('pauseBtn').addEventListener('click', () => setPauseState(true));
+        document.getElementById('resumeBtn').addEventListener('click', () => setPauseState(false));
+
+        document.getElementById('soundToggleBtn').addEventListener('click', () => {
+            sound.enabled = !sound.enabled;
+            document.getElementById('soundToggleBtn').textContent = sound.enabled ? '🔊 音效：開啟' : '🔇 音效：關閉';
+        });
+
+        document.getElementById('regenerateBtn').addEventListener('click', () => {
+            generateWorld('');
+            setPauseState(false);
+        });
+
+        document.getElementById('toggleHelpBtn').addEventListener('click', () => {
+            const panel = document.getElementById('helpPanel');
+            panel.classList.toggle('hidden');
+        });
+
+        // --- 15. 遊戲初始化啟動 ---
+        window.onload = function() {
+            resizeCanvas();
+            generateBlockTextures();
+            updateStartScreenRecords();
+            generateWorld(''); // 預先生成一個背景世界作為開始畫面預覽
+            gameLoop();
+        };
+    </script>
+</body>
+</html>

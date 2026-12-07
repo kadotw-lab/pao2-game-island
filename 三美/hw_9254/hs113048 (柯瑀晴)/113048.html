@@ -1,0 +1,1793 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>名偵探柯南：太陽能滑板大冒險</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700;900&display=swap" rel="stylesheet">
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: none;
+        }
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #090d16;
+            font-family: 'Noto Sans TC', sans-serif;
+        }
+        #game-container {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            background: radial-gradient(circle at center, #162238 0%, #090d16 100%);
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            box-shadow: 0 0 40px rgba(0, 0, 0, 0.8);
+        }
+        /* 柯南經典瞄準鏡與紅藍主題按鈕特效 */
+        .conan-btn {
+            background: linear-gradient(135deg, #1d4ed8 0%, #1e3a8a 100%);
+            border: 2px solid #60a5fa;
+            box-shadow: 0 4px 15px rgba(37, 99, 235, 0.5), inset 0 1px 0 rgba(255,255,255,0.3);
+            transition: all 0.15s ease;
+        }
+        .conan-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(59, 130, 246, 0.7);
+            filter: brightness(1.1);
+        }
+        .conan-btn:active {
+            transform: translateY(1px);
+        }
+        .conan-red-btn {
+            background: linear-gradient(135deg, #dc2626 0%, #991b1b 100%);
+            border: 2px solid #f87171;
+            box-shadow: 0 4px 15px rgba(220, 38, 38, 0.5), inset 0 1px 0 rgba(255,255,255,0.3);
+        }
+        .conan-red-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(239, 68, 68, 0.7);
+        }
+        /* 問答視窗瞄準鏡旋轉動畫 */
+        @keyframes spinSlow {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+        }
+        .scope-ring {
+            animation: spinSlow 20s linear infinite;
+        }
+        /* 玻璃擬態卡片 */
+        .glass-panel {
+            background: rgba(15, 23, 42, 0.88);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 2px solid rgba(59, 130, 246, 0.4);
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.7);
+        }
+        /* 受傷紅框閃爍 */
+        #damage-flash {
+            pointer-events: none;
+            transition: opacity 0.2s ease-out;
+        }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <!-- 遊戲主畫布 -->
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- 受傷紅色閃光特效層 -->
+    <div id="damage-flash" class="fixed inset-0 border-[12px] border-red-600 bg-red-600/20 opacity-0 z-10"></div>
+
+    <!-- 頂部 HUD 狀態列 -->
+    <div id="hud" class="fixed top-0 left-0 right-0 p-3 sm:p-5 flex justify-between items-start z-20 pointer-events-none hidden">
+        <!-- 左上：愛心血量與狀態 -->
+        <div class="flex flex-col gap-1 pointer-events-auto">
+            <div id="hp-container" class="flex items-center gap-1.5 bg-slate-900/80 px-3 py-1.5 rounded-full border border-slate-700 shadow-lg">
+                <!-- 愛心由 JS 動態生成 -->
+            </div>
+            <div class="text-xs text-blue-300 font-bold tracking-wider pl-2 drop-shadow">
+                太陽能電力：<span id="speed-level" class="text-yellow-400">LV.1</span>
+            </div>
+        </div>
+
+        <!-- 中上：分數與最高紀錄 -->
+        <div class="flex flex-col items-center bg-slate-900/85 px-4 sm:px-6 py-1.5 rounded-2xl border border-blue-500/40 shadow-lg">
+            <div class="text-[11px] sm:text-xs text-blue-300 font-bold tracking-widest">推理積分</div>
+            <div id="score-display" class="text-2xl sm:text-3xl font-black text-white tracking-wider">0</div>
+            <div class="text-[10px] sm:text-xs text-slate-400">最高紀錄: <span id="best-score-hud" class="text-yellow-400 font-bold">0</span></div>
+        </div>
+
+        <!-- 右上：功能按鈕 -->
+        <div class="flex items-center gap-2 pointer-events-auto">
+            <button id="sound-btn" class="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-slate-900/85 border border-slate-600 text-white flex items-center justify-center hover:bg-slate-800 active:scale-95 shadow-lg text-lg" title="切換音效">
+                🔊
+            </button>
+            <button id="pause-btn" class="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-slate-900/85 border border-slate-600 text-white flex items-center justify-center hover:bg-slate-800 active:scale-95 shadow-lg text-lg" title="暫停遊戲">
+                ⏸️
+            </button>
+        </div>
+    </div>
+
+    <!-- 行動端與滑鼠虛擬觸控按鈕 (遊玩時顯示) -->
+    <div id="mobile-controls" class="fixed bottom-4 left-4 right-4 flex justify-between items-end z-20 pointer-events-none hidden">
+        <button id="btn-slide" class="pointer-events-auto w-24 h-24 sm:w-28 sm:h-28 rounded-full bg-blue-600/40 active:bg-blue-500/70 border-2 border-blue-400/70 backdrop-blur-sm flex flex-col items-center justify-center text-white shadow-xl transition-transform active:scale-95">
+            <span class="text-2xl sm:text-3xl">⬇️</span>
+            <span class="text-xs sm:text-sm font-bold mt-1">俯身滑行</span>
+        </button>
+        <button id="btn-jump" class="pointer-events-auto w-24 h-24 sm:w-28 sm:h-28 rounded-full bg-red-600/40 active:bg-red-500/70 border-2 border-red-400/70 backdrop-blur-sm flex flex-col items-center justify-center text-white shadow-xl transition-transform active:scale-95">
+            <span class="text-2xl sm:text-3xl">⬆️</span>
+            <span class="text-xs sm:text-sm font-bold mt-1">跳躍 (二段)</span>
+        </button>
+    </div>
+
+    <!-- 1. 開始畫面 (START OVERLAY) -->
+    <div id="start-screen" class="fixed inset-0 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4 z-30">
+        <div class="glass-panel max-w-lg w-full rounded-3xl p-6 sm:p-8 text-center relative overflow-hidden">
+            <!-- 裝飾性柯南蝴蝶結標誌 -->
+            <div class="inline-flex items-center justify-center w-16 h-16 rounded-full bg-red-600/20 border-2 border-red-500 mb-3 shadow-inner">
+                <span class="text-3xl">🎀</span>
+            </div>
+            <div class="text-xs sm:text-sm font-bold text-blue-400 tracking-[0.2em] mb-1">DETECTIVE CONAN PARKOUR</div>
+            <h1 class="text-2xl sm:text-4xl font-black text-white mb-2 tracking-tight">
+                名偵探柯南<br><span class="text-transparent bg-clip-text bg-gradient-to-r from-blue-400 via-cyan-300 to-red-400">太陽能滑板大冒險</span>
+            </h1>
+            <p class="text-slate-300 text-xs sm:text-sm mb-5">
+                踩上阿笠博士的噴射滑板穿梭米花町！閃避黑衣組織、收集道具，並解開推理謎題！
+            </p>
+
+            <!-- 遊戲規則說明卡片 -->
+            <div class="bg-slate-900/90 rounded-2xl p-4 mb-6 text-left border border-slate-700/80 space-y-2.5 text-xs sm:text-sm">
+                <div class="flex items-center gap-2.5 text-slate-200">
+                    <span class="bg-blue-600 text-white px-2 py-0.5 rounded font-bold text-xs shrink-0">操作</span>
+                    <span><b>空白鍵 / ⬆️ / 點擊右側</b>：跳躍（支援二段跳）<br><b>⬇️鍵 / 長按左側</b>：俯身滑行閃避高空障礙</span>
+                </div>
+                <div class="flex items-center gap-2.5 text-slate-200">
+                    <span class="bg-emerald-600 text-white px-2 py-0.5 rounded font-bold text-xs shrink-0">道具</span>
+                    <span>🥧 檸檬派：<b class="text-emerald-400">+1 生命值</b> ｜ 🕵️ 黑衣人/💣 炸彈：<b class="text-red-400">-1 生命值</b></span>
+                </div>
+                <div class="flex items-center gap-2.5 text-slate-200">
+                    <span class="bg-amber-500 text-slate-950 px-2 py-0.5 rounded font-bold text-xs shrink-0">推理</span>
+                    <span>觸碰 <b class="text-yellow-300">🔍 真相問號箱</b> 觸發柯南問答！<br><span class="text-yellow-300">答對 +200 分</span>，答錯不扣分也不加分！</span>
+                </div>
+            </div>
+
+            <button id="start-btn" class="conan-btn w-full py-3.5 sm:py-4 rounded-2xl text-white font-black text-lg sm:text-xl tracking-wider cursor-pointer">
+                真相只有一個！出發 🚀
+            </button>
+        </div>
+    </div>
+
+    <!-- 2. 柯南推理問答視窗 (QUIZ MODAL) -->
+    <div id="quiz-modal" class="fixed inset-0 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4 z-40 hidden">
+        <div class="glass-panel max-w-lg w-full rounded-3xl p-5 sm:p-7 relative border-2 border-red-500/70">
+            <!-- 頂部瞄準鏡裝飾 -->
+            <div class="flex items-center justify-between border-b border-slate-700 pb-3 mb-4">
+                <div class="flex items-center gap-2">
+                    <span class="inline-block w-3 h-3 rounded-full bg-red-500 animate-ping"></span>
+                    <span class="text-red-400 font-black tracking-wider text-sm sm:text-base">🔍 推理事件發生！</span>
+                </div>
+                <span class="bg-yellow-500/20 text-yellow-300 border border-yellow-500/50 text-xs font-bold px-2.5 py-1 rounded-full">
+                    答對 +200 分 / 答錯不扣分
+                </span>
+            </div>
+
+            <!-- 題目文字 -->
+            <div id="quiz-question" class="text-white font-bold text-base sm:text-xl leading-relaxed mb-5 min-h-[3.5rem]">
+                題目載入中...
+            </div>
+
+            <!-- 選項按鈕容器 -->
+            <div id="quiz-options" class="space-y-2.5">
+                <!-- 選項由 JS 動態生成 -->
+            </div>
+
+            <!-- 作答結果回饋區 -->
+            <div id="quiz-feedback" class="mt-4 p-3.5 rounded-xl text-center font-bold text-sm sm:text-base hidden">
+                <!-- 回饋文字 -->
+            </div>
+        </div>
+    </div>
+
+    <!-- 3. 暫停視窗 (PAUSE OVERLAY) -->
+    <div id="pause-screen" class="fixed inset-0 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4 z-30 hidden">
+        <div class="glass-panel max-w-sm w-full rounded-3xl p-6 text-center">
+            <div class="text-4xl mb-2">👓</div>
+            <h2 class="text-2xl font-black text-white mb-2">調查暫停中</h2>
+            <p class="text-slate-400 text-sm mb-6">休息一下，整理手邊的線索吧！</p>
+            <div class="space-y-3">
+                <button id="resume-btn" class="conan-btn w-full py-3 rounded-xl text-white font-bold text-base cursor-pointer">
+                    繼續前進
+                </button>
+                <button id="restart-from-pause-btn" class="w-full py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-base border border-slate-600 cursor-pointer">
+                    重新開始
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 4. 遊戲結束畫面 (GAME OVER OVERLAY) -->
+    <div id="gameover-screen" class="fixed inset-0 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4 z-30 hidden">
+        <div class="glass-panel max-w-md w-full rounded-3xl p-6 sm:p-8 text-center border-2 border-slate-600">
+            <div id="new-record-badge" class="hidden inline-block bg-gradient-to-r from-yellow-500 to-amber-500 text-slate-950 font-black text-xs px-3 py-1 rounded-full mb-2 animate-bounce">
+                🏆 名偵探誕生！刷新最高紀錄！
+            </div>
+            <div class="text-4xl sm:text-5xl mb-2">🚨</div>
+            <h2 class="text-2xl sm:text-3xl font-black text-white mb-1">滑板電力耗盡！</h2>
+            <p class="text-slate-400 text-xs sm:text-sm mb-5">黑衣組織暫時逃脫了，下次一定能抓住他們！</p>
+
+            <!-- 成績統計面板 -->
+            <div class="grid grid-cols-2 gap-3 bg-slate-900/90 p-4 rounded-2xl border border-slate-700 mb-6">
+                <div class="text-center border-r border-slate-700">
+                    <div class="text-xs text-slate-400 mb-1">本局最終積分</div>
+                    <div id="final-score" class="text-2xl sm:text-3xl font-black text-blue-400">0</div>
+                </div>
+                <div class="text-center">
+                    <div class="text-xs text-slate-400 mb-1">歷史最高紀錄</div>
+                    <div id="final-best" class="text-2xl sm:text-3xl font-black text-yellow-400">0</div>
+                </div>
+                <div class="col-span-2 pt-2 border-t border-slate-800 flex justify-around text-xs sm:text-sm text-slate-300">
+                    <span>推理答對：<b id="final-quiz-correct" class="text-emerald-400">0</b> 題</span>
+                    <span>奔馳距離：<b id="final-distance" class="text-cyan-400">0</b> m</span>
+                </div>
+            </div>
+
+            <button id="restart-btn" class="conan-red-btn w-full py-3.5 rounded-2xl text-white font-black text-lg tracking-wider cursor-pointer">
+                再次挑戰 🔄
+            </button>
+        </div>
+    </div>
+</div>
+
+<script>
+/**
+ * ============================================================================
+ * 1. 《名偵探柯南》精選推理問答題庫 (共 18 題)
+ * 規則：答對 +200 分，答錯不扣分也不加分
+ * ============================================================================
+ */
+const CONAN_QUIZ_BANK = [
+    {
+        q: "讓高中生偵探工藤新一身體變小的神秘毒藥代號是什麼？",
+        options: ["APTX-4869", "APTX-4689", "DNA-4869", "X-4869"],
+        answer: 0,
+        note: "正確答案是 APTX-4869（Apoptoxin 4869），由灰原哀（宮野志保）所研發。"
+    },
+    {
+        q: "江戶川柯南的名字是結合了哪兩位推理小說家的名字？",
+        options: ["江戶川亂步 ＋ 亞瑟·柯南·道爾", "江戶川亂步 ＋ 阿嘉莎·克莉絲蒂", "橫溝正史 ＋ 亞瑟·柯南·道爾", "東野圭吾 ＋ 莫里斯·盧布朗"],
+        answer: 0,
+        note: "新一在書架前急中生智，結合了「江戶川亂步」與「柯南·道爾」！ "
+    },
+    {
+        q: "阿笠博士為柯南發明的「太陽能噴射滑板」，最初的弱點是什麼？",
+        options: ["太陽下山後無法充電使用", "遇到水就會漏電", "無法在柏油路上行駛", "只能直線前進不能轉彎"],
+        answer: 0,
+        note: "早期滑板沒有內建蓄電池，只要太陽下山沒陽光就會失去動力（後來博士加裝了備用電池）。"
+    },
+    {
+        q: "毛利蘭最擅長的武術是什麼，甚至得過關東地區大賽冠軍？",
+        options: ["空手道", "柔道", "跆拳道", "合氣道"],
+        answer: 0,
+        note: "小蘭是帝丹高中空手道社的主將，實力連電線桿都能一拳打裂！"
+    },
+    {
+        q: "在黑衣組織中，代號為「琴酒（Gin）」的幹部最常開的愛車是哪一款？",
+        options: ["保時捷 356A", "法拉利 F40", "馬自達 RX-7", "福斯金龜車"],
+        answer: 0,
+        note: "黑色的保時捷 356A 是琴酒的經典座駕！"
+    },
+    {
+        q: "怪盜基德的真實身份是誰？",
+        options: ["黑羽快斗", "白馬探", "服部平次", "京極真"],
+        answer: 0,
+        note: "第二代怪盜基德是熱愛魔術的高中生「黑羽快斗」。"
+    },
+    {
+        q: "工藤新一（柯南）的生日是每年的幾月幾日？",
+        options: ["5月4日", "10月10日", "4月1日", "12月25日"],
+        answer: 0,
+        note: "5月4日也是福爾摩斯與莫里亞蒂教授在萊辛巴赫瀑布決戰的日子。"
+    },
+    {
+        q: "來自大阪的高中生偵探「服部平次」，他的父親在大阪府警擔任什麼職位？",
+        options: ["警視監（本部長）", "警視總監", "警部", "巡查部長"],
+        answer: 0,
+        note: "服部平藏是大阪府警本部長（警視監），推理能力極強。"
+    },
+    {
+        q: "安室透除了在波羅咖啡廳打工與擔任公安警察外，他在黑衣組織的代號是什麼？",
+        options: ["波本（Bourbon）", "苦艾酒（Vermouth）", "基爾（Kir）", "萊伊（Rye）"],
+        answer: 0,
+        note: "安室透（降谷零）在組織中的代號是「波本」，擅長情報蒐集。"
+    },
+    {
+        q: "阿笠博士開的黃色老爺車是哪一個品牌的經典車款？",
+        options: ["福斯金龜車（Volkswagen Beetle）", "迷你奧斯汀（Mini）", "飛雅特 500", "雪鐵龍 2CV"],
+        answer: 0,
+        note: "博士的黃色金龜車經常帶著少年偵探團去露營（然後常常半路拋錨）。"
+    },
+    {
+        q: "工藤新一最討厭的食物是什麼？",
+        options: ["葡萄乾", "檸檬派", "咖哩飯", "拉麵"],
+        answer: 0,
+        note: "新一最喜歡小蘭做的檸檬派，但非常討厭吃葡萄乾！"
+    },
+    {
+        q: "柯南使用的「手錶型麻醉槍」裡面最多只能裝幾根麻醉針？",
+        options: ["1 根", "3 根", "5 根", "10 根"],
+        answer: 0,
+        note: "手錶型麻醉槍每次只能發射 1 根麻醉針，射完必須重新裝填，所以絕對不能射偏！"
+    },
+    {
+        q: "少年偵探團的成員「不包含」以下哪一位？",
+        options: ["鈴木園子", "吉田步美", "圓谷光彥", "小嶋元太"],
+        answer: 0,
+        note: "鈴木園子是小蘭的同班閨蜜，有時會被柯南拿來當作「推理女王」替身。"
+    },
+    {
+        q: "FBI 搜查官「赤井秀一」在黑衣組織臥底時的代號是什麼？",
+        options: ["萊伊（Rye）", "波本（Bourbon）", "蘇格蘭（Scotch）", "伏特加（Vodka）"],
+        answer: 0,
+        note: "赤井秀一的組織代號為「萊伊（黑麥威士忌）」，狙擊能力高達 700 碼以上。"
+    },
+    {
+        q: "名偵探柯南最經典的開場白與破案名言是什麼？",
+        options: ["真相永遠只有一個！", "賭上爺爺的名義！", "一切盡在掌握之中！", "我已經看穿你的手法了！"],
+        answer: 0,
+        note: "「外表看似小孩，智慧卻過於常人，名偵探柯南——真相永遠只有一個！」"
+    },
+    {
+        q: "灰原哀最喜歡的高級時尚精品品牌是什麼？",
+        options: ["芙紗繪（FUSAE）", "香奈兒（CHANEL）", "普拉達（PRADA）", "愛馬仕（HERMES）"],
+        answer: 0,
+        note: "灰原哀非常喜歡銀杏葉標誌的「芙紗繪（FUSAE）」限量包包。"
+    },
+    {
+        q: "在《名偵探柯南》中，柯南是「音癡」，但他卻擁有哪一種驚人的音樂天賦？",
+        options: ["絕對音感", "精通小提琴演奏", "會寫交響曲", "完美口技"],
+        answer: 0,
+        note: "柯南雖然唱歌五音不全，但擁有能精準聽出任何音符頻率的「絕對音感」（甚至能聽出按鍵音號碼）。"
+    },
+    {
+        q: "被稱為「沉睡的小五郎」的毛利小五郎，在成為私家偵探前原本的職業是什麼？",
+        options: ["刑警（搜查一課）", "律師", "檢察官", "大學教授"],
+        answer: 0,
+        note: "毛利小五郎曾是警視廳搜查一課的刑警，與目暮警官是舊識，且槍法極準。"
+    }
+];
+
+/**
+ * ============================================================================
+ * 2. Web Audio API 程序化音效引擎 (無需外部音檔，純 JS 合成)
+ * ============================================================================
+ */
+class SoundEngine {
+    constructor() {
+        this.ctx = null;
+        this.muted = false;
+    }
+
+    init() {
+        if (!this.ctx) {
+            const AudioContext = window.AudioContext || window.webkitAudioContext;
+            this.ctx = new AudioContext();
+        }
+        if (this.ctx.state === 'suspended') {
+            this.ctx.resume();
+        }
+    }
+
+    toggleMute() {
+        this.muted = !this.muted;
+        return this.muted;
+    }
+
+    // 滑板跳躍音效
+    playJump(isDouble = false) {
+        if (this.muted || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = isDouble ? 'triangle' : 'sine';
+        const baseFreq = isDouble ? 380 : 240;
+        osc.frequency.setValueAtTime(baseFreq, now);
+        osc.frequency.exponentialRampToValueAtTime(baseFreq * 2.2, now + 0.16);
+
+        gain.gain.setValueAtTime(0.2, now);
+        gain.gain.exponentialRampToValueAtTime(0.01, now + 0.16);
+
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.16);
+    }
+
+    // 俯身滑行風切聲
+    playSlide() {
+        if (this.muted || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(180, now);
+        osc.frequency.exponentialRampToValueAtTime(70, now + 0.2);
+
+        gain.gain.setValueAtTime(0.12, now);
+        gain.gain.exponentialRampToValueAtTime(0.01, now + 0.2);
+
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.2);
+    }
+
+    // 吃到加分道具音效
+    playCoin() {
+        if (this.muted || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(880, now);
+        osc.frequency.setValueAtTime(1318.5, now + 0.07);
+
+        gain.gain.setValueAtTime(0.18, now);
+        gain.gain.exponentialRampToValueAtTime(0.01, now + 0.22);
+
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.22);
+    }
+
+    // 吃到補血道具音效
+    playHeal() {
+        if (this.muted || !this.ctx) return;
+        const notes = [523.25, 659.25, 783.99, 1046.50]; // C5 E5 G5 C6
+        notes.forEach((freq, idx) => {
+            const now = this.ctx.currentTime + idx * 0.06;
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(freq, now);
+            gain.gain.setValueAtTime(0.2, now);
+            gain.gain.exponentialRampToValueAtTime(0.01, now + 0.18);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now);
+            osc.stop(now + 0.18);
+        });
+    }
+
+    // 碰撞扣血音效
+    playDamage() {
+        if (this.muted || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(160, now);
+        osc.frequency.linearRampToValueAtTime(55, now + 0.35);
+
+        gain.gain.setValueAtTime(0.35, now);
+        gain.gain.exponentialRampToValueAtTime(0.01, now + 0.35);
+
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.35);
+    }
+
+    // 觸發推理問答事件（經典懸疑登登登音效）
+    playQuizTrigger() {
+        if (this.muted || !this.ctx) return;
+        const notes = [440, 415.3, 392, 370]; // 半音下降懸疑感
+        notes.forEach((freq, idx) => {
+            const now = this.ctx.currentTime + idx * 0.11;
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(freq, now);
+            gain.gain.setValueAtTime(0.25, now);
+            gain.gain.exponentialRampToValueAtTime(0.01, now + 0.25);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now);
+            osc.stop(now + 0.25);
+        });
+    }
+
+    // 問答答對音效
+    playQuizCorrect() {
+        if (this.muted || !this.ctx) return;
+        const notes = [587.33, 739.99, 880, 1174.66]; // D大調上行
+        notes.forEach((freq, idx) => {
+            const now = this.ctx.currentTime + idx * 0.08;
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(freq, now);
+            gain.gain.setValueAtTime(0.25, now);
+            gain.gain.exponentialRampToValueAtTime(0.01, now + 0.3);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now);
+            osc.stop(now + 0.3);
+        });
+    }
+
+    // 問答答錯音效（柔和提示，不刺耳）
+    playQuizWrong() {
+        if (this.muted || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(240, now);
+        osc.frequency.linearRampToValueAtTime(190, now + 0.28);
+        gain.gain.setValueAtTime(0.2, now);
+        gain.gain.exponentialRampToValueAtTime(0.01, now + 0.28);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.28);
+    }
+
+    // 遊戲結束音效
+    playGameOver() {
+        if (this.muted || !this.ctx) return;
+        const notes = [392, 349.23, 329.63, 261.63];
+        notes.forEach((freq, idx) => {
+            const now = this.ctx.currentTime + idx * 0.18;
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(freq, now);
+            gain.gain.setValueAtTime(0.2, now);
+            gain.gain.exponentialRampToValueAtTime(0.01, now + 0.35);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now);
+            osc.stop(now + 0.35);
+        });
+    }
+}
+
+/**
+ * ============================================================================
+ * 3. 視覺粒子與漂浮文字系統 (Game Juice)
+ * ============================================================================
+ */
+class Particle {
+    constructor(x, y, color, vx, vy, size, life) {
+        this.x = x;
+        this.y = y;
+        this.color = color;
+        this.vx = vx;
+        this.vy = vy;
+        this.size = size;
+        this.life = life;
+        this.maxLife = life;
+    }
+    update(dt) {
+        this.x += this.vx * dt;
+        this.y += this.vy * dt;
+        this.life -= dt;
+    }
+    draw(ctx) {
+        const alpha = Math.max(0, this.life / this.maxLife);
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = this.color;
+        ctx.beginPath();
+        ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+    }
+}
+
+class FloatingText {
+    constructor(x, y, text, color) {
+        this.x = x;
+        this.y = y;
+        this.text = text;
+        this.color = color;
+        this.life = 1.1;
+        this.maxLife = 1.1;
+    }
+    update(dt) {
+        this.y -= 65 * dt;
+        this.life -= dt;
+    }
+    draw(ctx) {
+        const alpha = Math.max(0, this.life / this.maxLife);
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.font = '900 20px "Noto Sans TC", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.strokeStyle = '#090d16';
+        ctx.lineWidth = 4;
+        ctx.strokeText(this.text, this.x, this.y);
+        ctx.fillStyle = this.color;
+        ctx.fillText(this.text, this.x, this.y);
+        ctx.restore();
+    }
+}
+
+/**
+ * ============================================================================
+ * 4. 主角類別：江戶川柯南 (踩著太陽能噴射滑板)
+ * ============================================================================
+ */
+class Player {
+    constructor(groundY) {
+        this.x = 110;
+        this.standWidth = 46;
+        this.standHeight = 76;
+        this.slideWidth = 68;
+        this.slideHeight = 42;
+
+        this.width = this.standWidth;
+        this.height = this.standHeight;
+        this.groundY = groundY;
+        this.y = groundY - this.height;
+
+        this.vy = 0;
+        this.gravity = 2400;
+        this.jumpForce = -840;
+        this.doubleJumpForce = -740;
+        this.jumpCount = 0;
+        this.maxJumps = 2;
+
+        this.isSliding = false;
+        this.slideTimer = 0;
+
+        // 血量設定
+        this.maxHp = 5;
+        this.hp = 3;
+        this.invincibleTimer = 0;
+
+        // 動畫計時器
+        this.animTime = 0;
+    }
+
+    reset(groundY) {
+        this.groundY = groundY;
+        this.width = this.standWidth;
+        this.height = this.standHeight;
+        this.y = groundY - this.height;
+        this.vy = 0;
+        this.jumpCount = 0;
+        this.isSliding = false;
+        this.hp = 3;
+        this.invincibleTimer = 0;
+    }
+
+    jump(sound) {
+        if (this.jumpCount < this.maxJumps) {
+            this.endSlide();
+            const isDouble = this.jumpCount === 1;
+            this.vy = isDouble ? this.doubleJumpForce : this.jumpForce;
+            this.jumpCount++;
+            sound.playJump(isDouble);
+            return true;
+        }
+        return false;
+    }
+
+    startSlide(sound) {
+        // 如果在空中按滑行，快速俯衝落地
+        if (this.y + this.height < this.groundY - 5) {
+            this.vy = 1100;
+        }
+        if (!this.isSliding) {
+            this.isSliding = true;
+            const bottom = this.y + this.height;
+            this.width = this.slideWidth;
+            this.height = this.slideHeight;
+            this.y = bottom - this.height;
+            sound.playSlide();
+        }
+    }
+
+    endSlide() {
+        if (this.isSliding) {
+            this.isSliding = false;
+            const bottom = this.y + this.height;
+            this.width = this.standWidth;
+            this.height = this.standHeight;
+            this.y = bottom - this.height;
+        }
+    }
+
+    update(dt, groundY) {
+        this.groundY = groundY;
+        this.animTime += dt;
+
+        if (this.invincibleTimer > 0) {
+            this.invincibleTimer -= dt;
+        }
+
+        // 重力與垂直位移
+        this.vy += this.gravity * dt;
+        this.y += this.vy * dt;
+
+        // 地面碰撞檢查
+        if (this.y + this.height >= this.groundY) {
+            this.y = this.groundY - this.height;
+            this.vy = 0;
+            this.jumpCount = 0;
+        }
+    }
+
+    // 取得精準碰撞箱（稍微內縮讓手感更友善）
+    getHitbox() {
+        return {
+            x: this.x + 6,
+            y: this.y + 6,
+            width: this.width - 12,
+            height: this.height - 10
+        };
+    }
+
+    draw(ctx) {
+        // 無敵閃爍效果
+        if (this.invincibleTimer > 0 && Math.floor(this.invincibleTimer * 16) % 2 === 0) {
+            return;
+        }
+
+        ctx.save();
+        const bob = (this.jumpCount === 0 && !this.isSliding) ? Math.sin(this.animTime * 18) * 2.5 : 0;
+
+        if (this.isSliding) {
+            // === 俯身滑行姿態 ===
+            const bx = this.x;
+            const by = this.y;
+
+            // 太陽能滑板（底部）
+            this.drawSkateboard(ctx, bx - 4, by + this.height - 10, this.width + 12);
+
+            // 柯南前傾身體（藍色西裝）
+            ctx.fillStyle = '#1d4ed8';
+            ctx.beginPath();
+            ctx.roundRect(bx + 8, by + 12, 36, 18, 8);
+            ctx.fill();
+
+            // 紅色蝴蝶結領結
+            ctx.fillStyle = '#ef4444';
+            ctx.beginPath();
+            ctx.moveTo(bx + 42, by + 22);
+            ctx.lineTo(bx + 36, by + 18);
+            ctx.lineTo(bx + 36, by + 26);
+            ctx.closePath();
+            ctx.fill();
+
+            // 頭部（前傾）
+            ctx.fillStyle = '#fde68a';
+            ctx.beginPath();
+            ctx.arc(bx + 50, by + 16, 13, 0, Math.PI * 2);
+            ctx.fill();
+
+            // 頭髮（棕黑色與經典呆毛）
+            ctx.fillStyle = '#1e1b18';
+            ctx.beginPath();
+            ctx.arc(bx + 47, by + 13, 13.5, Math.PI * 0.8, Math.PI * 2.1);
+            ctx.fill();
+
+            // 眼鏡反光
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(bx + 53, by + 13, 8, 5);
+            ctx.strokeStyle = '#1e293b';
+            ctx.lineWidth = 1.5;
+            ctx.strokeRect(bx + 53, by + 13, 8, 5);
+
+        } else {
+            // === 站立 / 跳躍姿態 ===
+            const bx = this.x;
+            const by = this.y + bob;
+
+            // 1. 太陽能噴射滑板
+            this.drawSkateboard(ctx, bx - 8, this.y + this.height - 10, this.width + 18);
+
+            // 2. 雙腿（灰色短褲與白鞋）
+            ctx.fillStyle = '#64748b';
+            ctx.fillRect(bx + 12, by + 46, 10, 12);
+            ctx.fillRect(bx + 25, by + 46, 10, 12);
+            // 增強腳力鞋（紅色）
+            ctx.fillStyle = '#dc2626';
+            ctx.beginPath();
+            ctx.roundRect(bx + 10, by + 56, 13, 9, 4);
+            ctx.roundRect(bx + 25, by + 56, 13, 9, 4);
+            ctx.fill();
+
+            // 3. 藍色西裝外套與白襯衫
+            ctx.fillStyle = '#1d4ed8';
+            ctx.beginPath();
+            ctx.roundRect(bx + 9, by + 25, 28, 24, 6);
+            ctx.fill();
+            // 白襯衫領口
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.moveTo(bx + 20, by + 25);
+            ctx.lineTo(bx + 28, by + 25);
+            ctx.lineTo(bx + 24, by + 35);
+            ctx.closePath();
+            ctx.fill();
+
+            // 4. 經典紅色蝴蝶結變聲器
+            ctx.fillStyle = '#ef4444';
+            ctx.beginPath();
+            ctx.moveTo(bx + 24, by + 31);
+            ctx.lineTo(bx + 17, by + 27);
+            ctx.lineTo(bx + 17, by + 35);
+            ctx.closePath();
+            ctx.fill();
+            ctx.beginPath();
+            ctx.moveTo(bx + 24, by + 31);
+            ctx.lineTo(bx + 31, by + 27);
+            ctx.lineTo(bx + 31, by + 35);
+            ctx.closePath();
+            ctx.fill();
+
+            // 5. 頭部與臉龐
+            ctx.fillStyle = '#fde68a';
+            ctx.beginPath();
+            ctx.arc(bx + 24, by + 15, 14, 0, Math.PI * 2);
+            ctx.fill();
+
+            // 6. 柯南髮型（深棕黑＋右側翹起呆毛）
+            ctx.fillStyle = '#1c1917';
+            ctx.beginPath();
+            ctx.arc(bx + 23, by + 13, 14.5, Math.PI * 0.9, Math.PI * 2.15);
+            ctx.fill();
+            // 劉海與後腦勺翹髮
+            ctx.beginPath();
+            ctx.moveTo(bx + 10, by + 12);
+            ctx.lineTo(bx + 5, by + 6);
+            ctx.lineTo(bx + 14, by + 7);
+            ctx.lineTo(bx + 22, by + 2);
+            ctx.lineTo(bx + 26, by + 7);
+            ctx.closePath();
+            ctx.fill();
+
+            // 7. 追蹤眼鏡（經典反光效果）
+            const glint = Math.sin(this.animTime * 4) > 0.7;
+            ctx.fillStyle = glint ? '#e0f2fe' : '#ffffff';
+            ctx.beginPath();
+            ctx.roundRect(bx + 23, by + 11, 11, 7, 2);
+            ctx.fill();
+            ctx.strokeStyle = '#0f172a';
+            ctx.lineWidth = 1.8;
+            ctx.stroke();
+
+            // 眼鏡反光斜線
+            if (glint) {
+                ctx.strokeStyle = '#38bdf8';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.moveTo(bx + 25, by + 17);
+                ctx.lineTo(bx + 31, by + 12);
+                ctx.stroke();
+            }
+        }
+
+        ctx.restore();
+    }
+
+    drawSkateboard(ctx, x, y, w) {
+        // 滑板噴射火焰
+        const flameLen = 14 + Math.random() * 12;
+        const grad = ctx.createLinearGradient(x - flameLen, y + 4, x, y + 4);
+        grad.addColorStop(0, 'rgba(56, 189, 248, 0)');
+        grad.addColorStop(0.5, '#38bdf8');
+        grad.addColorStop(1, '#facc15');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.moveTo(x, y + 1);
+        ctx.lineTo(x - flameLen, y + 4);
+        ctx.lineTo(x, y + 7);
+        ctx.closePath();
+        ctx.fill();
+
+        // 滑板板身（黃藍配色太陽能板）
+        ctx.fillStyle = '#eab308';
+        ctx.beginPath();
+        ctx.roundRect(x, y, w, 7, 4);
+        ctx.fill();
+        ctx.fillStyle = '#2563eb';
+        ctx.fillRect(x + 8, y + 1, w - 16, 3);
+
+        // 輪子
+        ctx.fillStyle = '#ef4444';
+        ctx.beginPath();
+        ctx.arc(x + 10, y + 8, 4, 0, Math.PI * 2);
+        ctx.arc(x + w - 10, y + 8, 4, 0, Math.PI * 2);
+        ctx.fill();
+    }
+}
+
+/**
+ * ============================================================================
+ * 5. 遊戲主控制器 (Game Engine)
+ * ============================================================================
+ */
+class ConanParkourGame {
+    constructor() {
+        this.canvas = document.getElementById('gameCanvas');
+        this.ctx = this.canvas.getContext('2d');
+        this.sound = new SoundEngine();
+
+        // 遊戲狀態: START, PLAYING, QUIZ, PAUSED, GAME_OVER
+        this.state = 'START';
+
+        // 尺寸與地面基準線
+        this.width = window.innerWidth;
+        this.height = window.innerHeight;
+        this.groundY = this.height * 0.78;
+
+        this.player = new Player(this.groundY);
+
+        // 遊戲數值
+        this.score = 0;
+        this.bestScore = parseInt(localStorage.getItem('conan_parkour_best') || '0', 10);
+        this.distance = 0;
+        this.quizCorrectCount = 0;
+        this.baseSpeed = 420;
+        this.currentSpeed = this.baseSpeed;
+
+        // 物件池
+        this.entities = []; // 障礙物、補血道具、加分道具、問答箱
+        this.particles = [];
+        this.floatingTexts = [];
+
+        // 生成計時器
+        this.spawnTimer = 0;
+        this.quizSpawnCounter = 0; // 控制每隔幾個物件必定出現一次問答箱
+
+        // 題庫洗牌池（確保題目不重複出現）
+        this.availableQuizzes = [];
+
+        // 視差背景偏移量
+        this.bgFarX = 0;
+        this.bgMidX = 0;
+        this.bgRoadX = 0;
+
+        // 螢幕震動
+        this.shakeTimer = 0;
+        this.shakeIntensity = 0;
+
+        this.lastTime = 0;
+
+        this.initResize();
+        this.bindEvents();
+        this.updateHud();
+        this.loop = this.loop.bind(this);
+        requestAnimationFrame(this.loop);
+    }
+
+    initResize() {
+        const resize = () => {
+            this.width = window.innerWidth;
+            this.height = window.innerHeight;
+            this.canvas.width = this.width;
+            this.canvas.height = this.height;
+            this.groundY = Math.min(this.height - 90, this.height * 0.78);
+            if (this.player) {
+                this.player.groundY = this.groundY;
+                if (this.player.y + this.player.height > this.groundY) {
+                    this.player.y = this.groundY - this.player.height;
+                }
+            }
+        };
+        window.addEventListener('resize', resize);
+        resize();
+    }
+
+    bindEvents() {
+        // 開始按鈕
+        document.getElementById('start-btn').addEventListener('click', () => {
+            this.sound.init();
+            this.startGame();
+        });
+
+        // 重新開始按鈕
+        document.getElementById('restart-btn').addEventListener('click', () => {
+            this.sound.init();
+            this.startGame();
+        });
+
+        document.getElementById('restart-from-pause-btn').addEventListener('click', () => {
+            document.getElementById('pause-screen').classList.add('hidden');
+            this.startGame();
+        });
+
+        // 暫停與繼續
+        document.getElementById('pause-btn').addEventListener('click', () => {
+            if (this.state === 'PLAYING') {
+                this.state = 'PAUSED';
+                document.getElementById('pause-screen').classList.remove('hidden');
+            }
+        });
+
+        document.getElementById('resume-btn').addEventListener('click', () => {
+            if (this.state === 'PAUSED') {
+                this.state = 'PLAYING';
+                this.lastTime = performance.now();
+                document.getElementById('pause-screen').classList.add('hidden');
+            }
+        });
+
+        // 音效開關
+        document.getElementById('sound-btn').addEventListener('click', (e) => {
+            this.sound.init();
+            const isMuted = this.sound.toggleMute();
+            e.currentTarget.textContent = isMuted ? '🔇' : '🔊';
+        });
+
+        // 鍵盤控制
+        window.addEventListener('keydown', (e) => {
+            if (this.state === 'PLAYING') {
+                if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') {
+                    e.preventDefault();
+                    if (this.player.jump(this.sound)) {
+                        this.spawnJumpParticles();
+                    }
+                } else if (e.code === 'ArrowDown' || e.code === 'KeyS') {
+                    e.preventDefault();
+                    this.player.startSlide(this.sound);
+                } else if (e.code === 'KeyP' || e.code === 'Escape') {
+                    this.state = 'PAUSED';
+                    document.getElementById('pause-screen').classList.remove('hidden');
+                }
+            } else if (this.state === 'QUIZ') {
+                // 支援數字鍵 1~4 快速作答
+                const num = parseInt(e.key, 10);
+                if (num >= 1 && num <= 4) {
+                    const btns = document.querySelectorAll('#quiz-options button');
+                    if (btns[num - 1] && !btns[num - 1].disabled) {
+                        btns[num - 1].click();
+                    }
+                }
+            }
+        });
+
+        window.addEventListener('keyup', (e) => {
+            if (e.code === 'ArrowDown' || e.code === 'KeyS') {
+                this.player.endSlide();
+            }
+        });
+
+        // 虛擬按鈕觸控與滑鼠支援
+        const btnJump = document.getElementById('btn-jump');
+        const btnSlide = document.getElementById('btn-slide');
+
+        const handleJumpPress = (e) => {
+            e.preventDefault();
+            if (this.state === 'PLAYING') {
+                if (this.player.jump(this.sound)) {
+                    this.spawnJumpParticles();
+                }
+            }
+        };
+
+        const handleSlideStart = (e) => {
+            e.preventDefault();
+            if (this.state === 'PLAYING') {
+                this.player.startSlide(this.sound);
+            }
+        };
+
+        const handleSlideEnd = (e) => {
+            e.preventDefault();
+            this.player.endSlide();
+        };
+
+        btnJump.addEventListener('touchstart', handleJumpPress);
+        btnJump.addEventListener('mousedown', handleJumpPress);
+
+        btnSlide.addEventListener('touchstart', handleSlideStart);
+        btnSlide.addEventListener('mousedown', handleSlideStart);
+        btnSlide.addEventListener('touchend', handleSlideEnd);
+        btnSlide.addEventListener('mouseup', handleSlideEnd);
+        btnSlide.addEventListener('mouseleave', handleSlideEnd);
+
+        // 畫布滑動手勢支援（上滑跳躍、下滑滑行）
+        let touchStartY = 0;
+        this.canvas.addEventListener('touchstart', (e) => {
+            if (this.state !== 'PLAYING') return;
+            touchStartY = e.touches[0].clientY;
+        }, { passive: true });
+
+        this.canvas.addEventListener('touchmove', (e) => {
+            if (this.state !== 'PLAYING') return;
+            const dy = e.touches[0].clientY - touchStartY;
+            if (dy < -30) {
+                if (this.player.jump(this.sound)) {
+                    this.spawnJumpParticles();
+                }
+                touchStartY = e.touches[0].clientY;
+            } else if (dy > 30) {
+                this.player.startSlide(this.sound);
+            }
+        }, { passive: true });
+
+        this.canvas.addEventListener('touchend', () => {
+            this.player.endSlide();
+        });
+    }
+
+    startGame() {
+        this.state = 'PLAYING';
+        this.score = 0;
+        this.distance = 0;
+        this.quizCorrectCount = 0;
+        this.currentSpeed = this.baseSpeed;
+        this.entities = [];
+        this.particles = [];
+        this.floatingTexts = [];
+        this.spawnTimer = 1.0;
+        this.quizSpawnCounter = 0;
+        this.availableQuizzes = [...CONAN_QUIZ_BANK].sort(() => Math.random() - 0.5);
+
+        this.player.reset(this.groundY);
+
+        // 切換 UI 顯示
+        document.getElementById('start-screen').classList.add('hidden');
+        document.getElementById('gameover-screen').classList.add('hidden');
+        document.getElementById('hud').classList.remove('hidden');
+        document.getElementById('mobile-controls').classList.remove('hidden');
+
+        this.updateHud();
+        this.lastTime = performance.now();
+    }
+
+    updateHud() {
+        // 更新愛心血量
+        const hpContainer = document.getElementById('hp-container');
+        hpContainer.innerHTML = '';
+        for (let i = 0; i < this.player.maxHp; i++) {
+            const span = document.createElement('span');
+            span.className = 'text-base sm:text-xl transition-transform duration-200';
+            if (i < this.player.hp) {
+                span.textContent = '❤️';
+            } else {
+                span.textContent = '🖤';
+                span.style.opacity = '0.45';
+            }
+            hpContainer.appendChild(span);
+        }
+
+        // 更新分數與等級
+        document.getElementById('score-display').textContent = Math.floor(this.score);
+        document.getElementById('best-score-hud').textContent = this.bestScore;
+
+        const lv = Math.min(10, Math.floor((this.currentSpeed - this.baseSpeed) / 45) + 1);
+        document.getElementById('speed-level').textContent = `LV.${lv}`;
+    }
+
+    spawnJumpParticles() {
+        for (let i = 0; i < 10; i++) {
+            this.particles.push(new Particle(
+                this.player.x + 15,
+                this.player.y + this.player.height,
+                i % 2 === 0 ? '#38bdf8' : '#facc15',
+                (Math.random() - 0.8) * 180,
+                (Math.random() - 0.2) * 140,
+                3 + Math.random() * 3,
+                0.35 + Math.random() * 0.2
+            ));
+        }
+    }
+
+    spawnBurstParticles(x, y, color, count = 16) {
+        for (let i = 0; i < count; i++) {
+            const angle = (Math.PI * 2 * i) / count + Math.random() * 0.3;
+            const speed = 80 + Math.random() * 180;
+            this.particles.push(new Particle(
+                x, y, color,
+                Math.cos(angle) * speed,
+                Math.sin(angle) * speed,
+                3 + Math.random() * 4,
+                0.45 + Math.random() * 0.25
+            ));
+        }
+    }
+
+    // 生成障礙物、道具與柯南推理問答箱
+    spawnEntity() {
+        this.quizSpawnCounter++;
+        const spawnX = this.width + 60;
+
+        // 每生成 5~6 個物件，必定出現一個「🔍 柯南推理問答箱」
+        if (this.quizSpawnCounter >= 5) {
+            this.quizSpawnCounter = 0;
+            this.entities.push({
+                type: 'QUIZ',
+                x: spawnX,
+                y: this.groundY - 95,
+                width: 52,
+                height: 52,
+                label: '🔍',
+                subLabel: '推理問答',
+                bobOffset: Math.random() * Math.PI * 2
+            });
+            return;
+        }
+
+        const rand = Math.random();
+
+        if (rand < 0.28) {
+            // 地面障礙物 1：黑衣組織成員（需跳躍閃避）
+            this.entities.push({
+                type: 'DAMAGE_GROUND',
+                subType: 'MIB',
+                x: spawnX,
+                y: this.groundY - 68,
+                width: 44,
+                height: 68
+            });
+        } else if (rand < 0.48) {
+            // 地面障礙物 2：定時炸彈包裹（需跳躍閃避）
+            this.entities.push({
+                type: 'DAMAGE_GROUND',
+                subType: 'BOMB',
+                x: spawnX,
+                y: this.groundY - 46,
+                width: 44,
+                height: 46
+            });
+        } else if (rand < 0.68) {
+            // 空中障礙物：監視無人機 / 黑衣烏鴉（需俯身滑行或二段跳）
+            this.entities.push({
+                type: 'DAMAGE_AIR',
+                x: spawnX,
+                y: this.groundY - 92, // 站立會撞到，滑行剛好通過！
+                width: 54,
+                height: 36
+            });
+        } else if (rand < 0.83) {
+            // 加血道具：小蘭特製檸檬派（恢復 1 點愛心）
+            const high = Math.random() > 0.5;
+            this.entities.push({
+                type: 'HEAL',
+                x: spawnX,
+                y: high ? this.groundY - 135 : this.groundY - 52,
+                width: 42,
+                height: 42,
+                bobOffset: Math.random() * Math.PI * 2
+            });
+        } else {
+            // 普通加分道具：偵探徽章 / 蝴蝶結（+30 分）
+            const high = Math.random() > 0.4;
+            this.entities.push({
+                type: 'BONUS',
+                x: spawnX,
+                y: high ? this.groundY - 125 : this.groundY - 50,
+                width: 38,
+                height: 38,
+                bobOffset: Math.random() * Math.PI * 2
+            });
+        }
+    }
+
+    // 觸發柯南推理問答視窗
+    triggerQuizModal() {
+        this.state = 'QUIZ';
+        this.sound.playQuizTrigger();
+        this.player.endSlide();
+
+        // 從題庫抽一題不重複題目
+        if (this.availableQuizzes.length === 0) {
+            this.availableQuizzes = [...CONAN_QUIZ_BANK].sort(() => Math.random() - 0.5);
+        }
+        const quizData = this.availableQuizzes.pop();
+
+        const modal = document.getElementById('quiz-modal');
+        const qEl = document.getElementById('quiz-question');
+        const optsEl = document.getElementById('quiz-options');
+        const fbEl = document.getElementById('quiz-feedback');
+
+        qEl.textContent = quizData.q;
+        optsEl.innerHTML = '';
+        fbEl.classList.add('hidden');
+        fbEl.className = 'mt-4 p-3.5 rounded-xl text-center font-bold text-sm sm:text-base hidden';
+
+        const optionLabels = ['A', 'B', 'C', 'D'];
+        quizData.options.forEach((optText, idx) => {
+            const btn = document.createElement('button');
+            btn.className = 'w-full text-left px-4 py-3 rounded-xl bg-slate-800/90 hover:bg-blue-900/70 border border-slate-600 hover:border-blue-400 text-white font-bold text-sm sm:text-base transition-all flex items-center gap-3 cursor-pointer';
+            btn.innerHTML = `
+                <span class="w-7 h-7 rounded-full bg-blue-600/40 border border-blue-400 text-blue-200 flex items-center justify-center text-xs shrink-0">${optionLabels[idx]}</span>
+                <span>${optText}</span>
+            `;
+
+            btn.addEventListener('click', () => {
+                // 鎖定所有按鈕防止重複點擊
+                const allBtns = optsEl.querySelectorAll('button');
+                allBtns.forEach(b => b.disabled = true);
+
+                const isCorrect = idx === quizData.answer;
+                if (isCorrect) {
+                    // 答對：加 200 分
+                    this.score += 200;
+                    this.quizCorrectCount++;
+                    this.sound.playQuizCorrect();
+                    btn.classList.remove('bg-slate-800/90', 'border-slate-600');
+                    btn.classList.add('bg-emerald-600/80', 'border-emerald-300');
+
+                    fbEl.innerHTML = `🎉 真相只有一個！答對了 <span class="text-yellow-300">+200 分</span>！<div class="text-xs font-normal text-emerald-100 mt-1">${quizData.note}</div>`;
+                    fbEl.classList.add('bg-emerald-950/90', 'border', 'border-emerald-500', 'text-emerald-300');
+                    fbEl.classList.remove('hidden');
+
+                    this.spawnBurstParticles(this.player.x + 25, this.player.y + 20, '#facc15', 25);
+                    this.floatingTexts.push(new FloatingText(this.player.x + 40, this.player.y - 20, '+200 真相大白!', '#facc15'));
+                } else {
+                    // 答錯：嚴格執行「不扣分也不加分」
+                    this.sound.playQuizWrong();
+                    btn.classList.remove('bg-slate-800/90', 'border-slate-600');
+                    btn.classList.add('bg-red-600/70', 'border-red-400');
+                    // 標示出正確答案
+                    allBtns[quizData.answer].classList.add('bg-emerald-600/60', 'border-emerald-400');
+
+                    fbEl.innerHTML = `💡 差一點點！本題不扣分也不加分。<div class="text-xs font-normal text-slate-200 mt-1">${quizData.note}</div>`;
+                    fbEl.classList.add('bg-slate-900', 'border', 'border-slate-500', 'text-amber-300');
+                    fbEl.classList.remove('hidden');
+
+                    this.floatingTexts.push(new FloatingText(this.player.x + 40, this.player.y - 20, '不扣分！繼續前進', '#94a3b8'));
+                }
+
+                this.updateHud();
+
+                // 1.7 秒後平滑恢復跑酷
+                setTimeout(() => {
+                    modal.classList.add('hidden');
+                    if (this.state === 'QUIZ') {
+                        this.state = 'PLAYING';
+                        this.lastTime = performance.now();
+                    }
+                }, 1700);
+            });
+
+            optsEl.appendChild(btn);
+        });
+
+        modal.classList.remove('hidden');
+    }
+
+    triggerDamage() {
+        if (this.player.invincibleTimer > 0) return;
+
+        this.player.hp--;
+        this.player.invincibleTimer = 1.4; // 1.4 秒無敵閃爍保護
+        this.sound.playDamage();
+        this.shakeTimer = 0.35;
+        this.shakeIntensity = 12;
+
+        // 紅色邊框閃爍
+        const flash = document.getElementById('damage-flash');
+        flash.style.opacity = '1';
+        setTimeout(() => { flash.style.opacity = '0'; }, 180);
+
+        this.spawnBurstParticles(this.player.x + 25, this.player.y + 35, '#ef4444', 18);
+        this.floatingTexts.push(new FloatingText(this.player.x + 25, this.player.y - 10, '-1 HP!', '#ef4444'));
+        this.updateHud();
+
+        if (this.player.hp <= 0) {
+            this.gameOver();
+        }
+    }
+
+    gameOver() {
+        this.state = 'GAME_OVER';
+        this.sound.playGameOver();
+
+        const finalScoreInt = Math.floor(this.score);
+        let isNewRecord = false;
+        if (finalScoreInt > this.bestScore) {
+            this.bestScore = finalScoreInt;
+            localStorage.setItem('conan_parkour_best', this.bestScore.toString());
+            isNewRecord = true;
+        }
+
+        document.getElementById('final-score').textContent = finalScoreInt;
+        document.getElementById('final-best').textContent = this.bestScore;
+        document.getElementById('final-quiz-correct').textContent = this.quizCorrectCount;
+        document.getElementById('final-distance').textContent = Math.floor(this.distance);
+
+        const badge = document.getElementById('new-record-badge');
+        if (isNewRecord && finalScoreInt > 0) {
+            badge.classList.remove('hidden');
+        } else {
+            badge.classList.add('hidden');
+        }
+
+        document.getElementById('mobile-controls').classList.add('hidden');
+        document.getElementById('gameover-screen').classList.remove('hidden');
+    }
+
+    checkAABB(a, b) {
+        return (
+            a.x < b.x + b.width &&
+            a.x + a.width > b.x &&
+            a.y < b.y + b.height &&
+            a.y + a.height > b.y
+        );
+    }
+
+    update(dt) {
+        if (this.state !== 'PLAYING') return;
+
+        // 速度隨時間平滑提升
+        this.currentSpeed = Math.min(820, this.baseSpeed + this.distance * 0.14);
+
+        // 更新距離與基礎跑酷分數
+        const moveDist = this.currentSpeed * dt;
+        this.distance += moveDist * 0.05;
+        this.score += moveDist * 0.03;
+
+        // 視差背景滾動
+        this.bgFarX = (this.bgFarX - this.currentSpeed * 0.12 * dt) % this.width;
+        this.bgMidX = (this.bgMidX - this.currentSpeed * 0.35 * dt) % 600;
+        this.bgRoadX = (this.bgRoadX - this.currentSpeed * dt) % 120;
+
+        // 更新主角
+        this.player.update(dt, this.groundY);
+
+        // 滑板尾焰粒子
+        if (Math.random() < 0.45) {
+            this.particles.push(new Particle(
+                this.player.x - 6,
+                this.player.y + this.player.height - 6,
+                Math.random() > 0.5 ? '#38bdf8' : '#fbbf24',
+                -120 - Math.random() * 80,
+                (Math.random() - 0.5) * 30,
+                2.5,
+                0.25
+            ));
+        }
+
+        // 生成障礙物與道具
+        this.spawnTimer -= dt;
+        if (this.spawnTimer <= 0) {
+            this.spawnEntity();
+            // 根據速度動態調整生成間隔，保證有足夠反應時間
+            const minGap = Math.max(0.85, 1.45 - (this.currentSpeed - this.baseSpeed) / 700);
+            this.spawnTimer = minGap + Math.random() * 0.55;
+        }
+
+        // 更新物件與碰撞偵測
+        const pBox = this.player.getHitbox();
+
+        for (let i = this.entities.length - 1; i >= 0; i--) {
+            const ent = this.entities[i];
+            ent.x -= this.currentSpeed * dt;
+
+            // 道具上下漂浮動畫
+            let renderY = ent.y;
+            if (ent.bobOffset !== undefined) {
+                ent.bobOffset += dt * 4;
+                renderY += Math.sin(ent.bobOffset) * 6;
+            }
+
+            const eBox = {
+                x: ent.x + 4,
+                y: renderY + 4,
+                width: ent.width - 8,
+                height: ent.height - 8
+            };
+
+            if (this.checkAABB(pBox, eBox)) {
+                if (ent.type === 'DAMAGE_GROUND' || ent.type === 'DAMAGE_AIR') {
+                    this.triggerDamage();
+                    this.entities.splice(i, 1);
+                    continue;
+                } else if (ent.type === 'HEAL') {
+                    this.sound.playHeal();
+                    if (this.player.hp < this.player.maxHp) {
+                        this.player.hp++;
+                        this.floatingTexts.push(new FloatingText(ent.x, renderY, '+1 HP 檸檬派!', '#34d399'));
+                    } else {
+                        this.score += 50;
+                        this.floatingTexts.push(new FloatingText(ent.x, renderY, '滿血 +50 分!', '#34d399'));
+                    }
+                    this.spawnBurstParticles(ent.x + 20, renderY + 20, '#34d399', 15);
+                    this.entities.splice(i, 1);
+                    this.updateHud();
+                    continue;
+                } else if (ent.type === 'BONUS') {
+                    this.sound.playCoin();
+                    this.score += 30;
+                    this.spawnBurstParticles(ent.x + 18, renderY + 18, '#60a5fa', 12);
+                    this.floatingTexts.push(new FloatingText(ent.x, renderY, '+30 分', '#60a5fa'));
+                    this.entities.splice(i, 1);
+                    this.updateHud();
+                    continue;
+                } else if (ent.type === 'QUIZ') {
+                    this.entities.splice(i, 1);
+                    this.triggerQuizModal();
+                    return;
+                }
+            }
+
+            // 移除超出左側螢幕的物件
+            if (ent.x + ent.width < -80) {
+                this.entities.splice(i, 1);
+            }
+        }
+
+        // 更新粒子與漂浮文字
+        for (let i = this.particles.length - 1; i >= 0; i--) {
+            this.particles[i].update(dt);
+            if (this.particles[i].life <= 0) this.particles.splice(i, 1);
+        }
+        for (let i = this.floatingTexts.length - 1; i >= 0; i--) {
+            this.floatingTexts[i].update(dt);
+            if (this.floatingTexts[i].life <= 0) this.floatingTexts.splice(i, 1);
+        }
+
+        if (this.shakeTimer > 0) {
+            this.shakeTimer -= dt;
+        }
+
+        this.updateHud();
+    }
+
+    // 繪製米花町夜色視差背景
+    drawBackground() {
+        const ctx = this.ctx;
+        const w = this.width;
+        const h = this.height;
+
+        // 1. 深藍懸疑夜空漸層
+        const skyGrad = ctx.createLinearGradient(0, 0, 0, this.groundY);
+        skyGrad.addColorStop(0, '#060a14');
+        skyGrad.addColorStop(0.55, '#0f1c36');
+        skyGrad.addColorStop(1, '#1e3a5f');
+        ctx.fillStyle = skyGrad;
+        ctx.fillRect(0, 0, w, this.groundY);
+
+        // 2. 一輪明月（帶光暈）
+        const moonX = w * 0.82;
+        const moonY = h * 0.18;
+        const moonGlow = ctx.createRadialGradient(moonX, moonY, 10, moonX, moonY, 95);
+        moonGlow.addColorStop(0, 'rgba(254, 249, 195, 0.95)');
+        moonGlow.addColorStop(0.35, 'rgba(254, 240, 138, 0.3)');
+        moonGlow.addColorStop(1, 'rgba(254, 240, 138, 0)');
+        ctx.fillStyle = moonGlow;
+        ctx.beginPath();
+        ctx.arc(moonX, moonY, 95, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#fef9c3';
+        ctx.beginPath();
+        ctx.arc(moonX, moonY, 34, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 3. 遠景：東都鐵塔與鈴木雙子摩天大樓剪影
+        ctx.fillStyle = '#0b1324';
+        for (let offset = 0; offset < w + 800; offset += 800) {
+            const bx = this.bgFarX + offset;
+            // 雙子大樓
+            ctx.fillRect(bx + 120, this.groundY - 260, 75, 260);
+            ctx.fillRect(bx + 210, this.groundY - 280, 75, 280);
+            // 連接天橋
+            ctx.fillRect(bx + 195, this.groundY - 190, 15, 14);
+
+            // 東都鐵塔剪影
+            ctx.beginPath();
+            ctx.moveTo(bx + 520, this.groundY);
+            ctx.lineTo(bx + 555, this.groundY - 310);
+            ctx.lineTo(bx + 565, this.groundY - 310);
+            ctx.lineTo(bx + 600, this.groundY);
+            ctx.closePath();
+            ctx.fill();
+            // 塔尖紅燈
+            ctx.fillStyle = '#ef4444';
+            ctx.beginPath();
+            ctx.arc(bx + 560, this.groundY - 314, 3, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#0b1324';
+        }
+
+        // 4. 中景：米花町建築群與溫暖燈火窗戶
+        for (let offset = 0; offset < w + 600; offset += 600) {
+            const mx = this.bgMidX + offset;
+            const buildings = [
+                { x: 0, w: 110, h: 150 },
+                { x: 120, w: 130, h: 195 }, // 類似毛利偵探事務所三層樓建築
+                { x: 265, w: 100, h: 130 },
+                { x: 380, w: 140, h: 175 },
+                { x: 530, w: 65, h: 110 }
+            ];
+            buildings.forEach(b => {
+                ctx.fillStyle = '#13203b';
+                ctx.fillRect(mx + b.x, this.groundY - b.h, b.w, b.h);
+                // 窗戶燈光
+                ctx.fillStyle = 'rgba(250, 204, 21, 0.35)';
+                for (let wy = this.groundY - b.h + 18; wy < this.groundY - 25; wy += 28) {
+                    for (let wx = mx + b.x + 14; wx < mx + b.x + b.w - 20; wx += 26) {
+                        ctx.fillRect(wx, wy, 12, 16);
+                    }
+                }
+            });
+        }
+
+        // 5. 地面：米花町柏油道路與動態標線
+        ctx.fillStyle = '#1e293b';
+        ctx.fillRect(0, this.groundY, w, h - this.groundY);
+
+        // 人行道緣石（藍白相間警示色）
+        ctx.fillStyle = '#334155';
+        ctx.fillRect(0, this.groundY, w, 12);
+        for (let rx = this.bgRoadX; rx < w + 120; rx += 120) {
+            ctx.fillStyle = '#3b82f6';
+            ctx.fillRect(rx, this.groundY + 2, 55, 6);
+            // 馬路中央白色虛線
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.45)';
+            ctx.fillRect(rx + 15, this.groundY + 42, 65, 6);
+        }
+    }
+
+    drawEntities() {
+        const ctx = this.ctx;
+
+        this.entities.forEach(ent => {
+            let drawY = ent.y;
+            if (ent.bobOffset !== undefined) {
+                drawY += Math.sin(ent.bobOffset) * 6;
+            }
+
+            ctx.save();
+            if (ent.type === 'DAMAGE_GROUND') {
+                if (ent.subType === 'MIB') {
+                    // 黑衣組織成員剪影（黑帽＋黑大衣＋墨鏡）
+                    ctx.fillStyle = '#090d16';
+                    ctx.beginPath();
+                    ctx.roundRect(ent.x + 6, drawY + 20, 32, 48, 6);
+                    ctx.fill();
+                    // 頭部與禮帽
+                    ctx.beginPath();
+                    ctx.arc(ent.x + 22, drawY + 14, 11, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.fillRect(ent.x + 4, drawY + 7, 36, 4);
+                    ctx.fillRect(ent.x + 11, drawY, 22, 8);
+                    // 紅色危險光眼
+                    ctx.fillStyle = '#ef4444';
+                    ctx.fillRect(ent.x + 13, drawY + 13, 7, 3);
+                    ctx.fillRect(ent.x + 23, drawY + 13, 7, 3);
+                } else {
+                    // 定時炸彈包裹
+                    ctx.font = '38px sans-serif';
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    ctx.fillText('💣', ent.x + ent.width / 2, drawY + ent.height / 2);
+                }
+            } else if (ent.type === 'DAMAGE_AIR') {
+                // 空中偵察無人機 / 黑衣烏鴉（提示滑行閃避）
+                ctx.fillStyle = 'rgba(239, 68, 68, 0.25)';
+                ctx.beginPath();
+                ctx.ellipse(ent.x + ent.width / 2, drawY + ent.height / 2, 30, 18, 0, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.font = '34px sans-serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText('🦅', ent.x + ent.width / 2, drawY + ent.height / 2);
+            } else if (ent.type === 'HEAL') {
+                // 小蘭特製檸檬派（補血 +1 HP）
+                const glow = ctx.createRadialGradient(ent.x + 21, drawY + 21, 4, ent.x + 21, drawY + 21, 28);
+                glow.addColorStop(0, 'rgba(52, 211, 153, 0.7)');
+                glow.addColorStop(1, 'rgba(52, 211, 153, 0)');
+                ctx.fillStyle = glow;
+                ctx.beginPath();
+                ctx.arc(ent.x + 21, drawY + 21, 28, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.font = '34px sans-serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText('🥧', ent.x + 21, drawY + 21);
+
+                ctx.font = 'bold 11px "Noto Sans TC"';
+                ctx.fillStyle = '#6ee7b7';
+                ctx.fillText('+1 HP', ent.x + 21, drawY - 6);
+            } else if (ent.type === 'BONUS') {
+                // 少年偵探團徽章（+30 分）
+                ctx.font = '32px sans-serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText('🏅', ent.x + 19, drawY + 19);
+            } else if (ent.type === 'QUIZ') {
+                // 閃耀柯南推理問答箱
+                const cx = ent.x + ent.width / 2;
+                const cy = drawY + ent.height / 2;
+
+                const glow = ctx.createRadialGradient(cx, cy, 6, cx, cy, 42);
+                glow.addColorStop(0, 'rgba(250, 204, 21, 0.85)');
+                glow.addColorStop(1, 'rgba(250, 204, 21, 0)');
+                ctx.fillStyle = glow;
+                ctx.beginPath();
+                ctx.arc(cx, cy, 42, 0, Math.PI * 2);
+                ctx.fill();
+
+                // 瞄準鏡外框
+                ctx.strokeStyle = '#ef4444';
+                ctx.lineWidth = 3;
+                ctx.beginPath();
+                ctx.arc(cx, cy, 24, 0, Math.PI * 2);
+                ctx.stroke();
+
+                ctx.fillStyle = '#1e3a8a';
+                ctx.beginPath();
+                ctx.arc(cx, cy, 21, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.font = '26px sans-serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText('🔍', cx, cy);
+
+                ctx.font = '900 12px "Noto Sans TC"';
+                ctx.fillStyle = '#fde047';
+                ctx.fillText('推理問答', cx, drawY - 10);
+            }
+            ctx.restore();
+        });
+    }
+
+    draw() {
+        const ctx = this.ctx;
+        ctx.save();
+
+        // 受傷時的螢幕震動效果
+        if (this.shakeTimer > 0) {
+            const dx = (Math.random() - 0.5) * this.shakeIntensity;
+            const dy = (Math.random() - 0.5) * this.shakeIntensity;
+            ctx.translate(dx, dy);
+        }
+
+        this.drawBackground();
+        this.drawEntities();
+        this.player.draw(ctx);
+
+        // 繪製粒子與漂浮文字
+        this.particles.forEach(p => p.draw(ctx));
+        this.floatingTexts.forEach(ft => ft.draw(ctx));
+
+        ctx.restore();
+    }
+
+    loop(timestamp) {
+        if (!this.lastTime) this.lastTime = timestamp;
+        const dt = Math.min(0.05, (timestamp - this.lastTime) / 1000);
+        this.lastTime = timestamp;
+
+        this.update(dt);
+        this.draw();
+
+        requestAnimationFrame(this.loop);
+    }
+}
+
+// 確保 DOM 載入完成後啟動遊戲
+window.addEventListener('DOMContentLoaded', () => {
+    window.conanGame = new ConanParkourGame();
+});
+</script>
+</body>
+</html>

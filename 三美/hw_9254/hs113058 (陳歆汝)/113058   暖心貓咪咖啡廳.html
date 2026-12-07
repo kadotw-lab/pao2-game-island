@@ -1,0 +1,2183 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>暖心貓咪咖啡廳 Purrfect Healing Cafe</title>
+  <style>
+    :root {
+      --bg-cream: #FFF8E7;
+      --wood-dark: #6D4C41;
+      --wood-med: #8D6E63;
+      --wood-light: #D7CCC8;
+      --accent-orange: #FFB74D;
+      --accent-pink: #F48FB1;
+      --accent-green: #81C784;
+      --text-main: #4E342E;
+      --glass-bg: rgba(255, 248, 231, 0.88);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+      font-family: "PingFang TC", "Microsoft JhengHei", "Segoe UI", sans-serif;
+    }
+
+    body {
+      background-color: #3E2723;
+      color: var(--text-main);
+      overflow: hidden;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      height: 100vh;
+      width: 100vw;
+    }
+
+    #game-container {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      max-width: 1024px;
+      max-height: 768px;
+      background: var(--bg-cream);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
+      overflow: hidden;
+      border-radius: 16px;
+    }
+
+    @media (max-width: 1024px) {
+      #game-container {
+        border-radius: 0;
+        max-width: 100%;
+        max-height: 100%;
+      }
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+
+    /* HUD 頂部資訊欄 */
+    #hud-top {
+      position: absolute;
+      top: 16px;
+      left: 16px;
+      right: 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      pointer-events: none;
+      z-index: 10;
+    }
+
+    .hud-group {
+      display: flex;
+      gap: 10px;
+      pointer-events: auto;
+    }
+
+    .badge {
+      background: var(--glass-bg);
+      border: 2px solid var(--wood-med);
+      border-radius: 24px;
+      padding: 8px 16px;
+      font-weight: bold;
+      font-size: 16px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      box-shadow: 0 4px 10px rgba(78, 52, 46, 0.15);
+      backdrop-filter: blur(6px);
+    }
+
+    .btn-icon {
+      background: var(--glass-bg);
+      border: 2px solid var(--wood-med);
+      border-radius: 50%;
+      width: 44px;
+      height: 44px;
+      font-size: 20px;
+      cursor: pointer;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      box-shadow: 0 4px 10px rgba(78, 52, 46, 0.15);
+      transition: transform 0.15s, background-color 0.15s;
+    }
+
+    .btn-icon:hover {
+      transform: scale(1.08);
+      background: #FFF;
+    }
+
+    .btn-icon:active {
+      transform: scale(0.95);
+    }
+
+    /* 選中貓咪狀態卡片 */
+    #cat-info-card {
+      position: absolute;
+      top: 74px;
+      left: 16px;
+      background: var(--glass-bg);
+      border: 2px solid var(--accent-pink);
+      border-radius: 16px;
+      padding: 12px 16px;
+      width: 220px;
+      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.12);
+      backdrop-filter: blur(6px);
+      z-index: 10;
+      transition: opacity 0.3s, transform 0.3s;
+      pointer-events: none;
+    }
+
+    #cat-info-card.hidden {
+      opacity: 0;
+      transform: translateY(-10px);
+    }
+
+    .cat-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 6px;
+    }
+
+    .cat-name {
+      font-weight: bold;
+      font-size: 16px;
+      color: var(--wood-dark);
+    }
+
+    .cat-state-tag {
+      font-size: 12px;
+      background: var(--accent-orange);
+      color: #FFF;
+      padding: 2px 8px;
+      border-radius: 10px;
+      font-weight: bold;
+    }
+
+    .progress-bar-bg {
+      width: 100%;
+      height: 10px;
+      background: #EFEBE9;
+      border-radius: 5px;
+      overflow: hidden;
+      margin-top: 4px;
+    }
+
+    .progress-bar-fill {
+      height: 100%;
+      background: linear-gradient(90deg, var(--accent-pink), #FF7043);
+      width: 50%;
+      transition: width 0.2s;
+    }
+
+    /* 底部工具列 */
+    #toolbar {
+      position: absolute;
+      bottom: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      gap: 8px;
+      background: var(--glass-bg);
+      padding: 8px 14px;
+      border-radius: 36px;
+      border: 2px solid var(--wood-med);
+      box-shadow: 0 8px 24px rgba(78, 52, 46, 0.2);
+      backdrop-filter: blur(8px);
+      z-index: 10;
+      max-width: 96vw;
+      overflow-x: auto;
+    }
+
+    .tool-btn {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-width: 62px;
+      width: 64px;
+      height: 60px;
+      border-radius: 18px;
+      border: 2px solid transparent;
+      background: rgba(255, 255, 255, 0.6);
+      cursor: pointer;
+      transition: all 0.2s;
+      flex-shrink: 0;
+    }
+
+    .tool-btn {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      width: 72px;
+      height: 64px;
+      border-radius: 20px;
+      border: 2px solid transparent;
+      background: rgba(255, 255, 255, 0.6);
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .tool-btn:hover {
+      background: #FFF;
+      transform: translateY(-3px);
+    }
+
+    .tool-btn.active {
+      background: #FFF;
+      border-color: var(--accent-orange);
+      box-shadow: 0 4px 12px rgba(255, 183, 77, 0.4);
+      transform: translateY(-4px);
+    }
+
+    .tool-icon {
+      font-size: 26px;
+      margin-bottom: 2px;
+    }
+
+    .tool-label {
+      font-size: 12px;
+      font-weight: bold;
+      color: var(--wood-dark);
+    }
+
+    /* 彈窗遮罩層 */
+    .overlay {
+      position: absolute;
+      inset: 0;
+      background: rgba(62, 39, 35, 0.6);
+      backdrop-filter: blur(6px);
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      z-index: 30;
+      transition: opacity 0.3s;
+    }
+
+    .overlay.hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .modal {
+      background: var(--bg-cream);
+      border: 3px solid var(--wood-med);
+      border-radius: 24px;
+      padding: 28px;
+      width: 90%;
+      max-width: 480px;
+      max-height: 85vh;
+      overflow-y: auto;
+      text-align: center;
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.35);
+    }
+
+    .modal h1 {
+      font-size: 28px;
+      color: var(--wood-dark);
+      margin-bottom: 8px;
+    }
+
+    .modal h2 {
+      font-size: 22px;
+      color: var(--wood-dark);
+      margin-bottom: 16px;
+    }
+
+    .modal p {
+      font-size: 15px;
+      line-height: 1.6;
+      color: #6D4C41;
+      margin-bottom: 20px;
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, var(--accent-orange), #FFA726);
+      color: #FFF;
+      border: none;
+      border-radius: 28px;
+      padding: 12px 32px;
+      font-size: 18px;
+      font-weight: bold;
+      cursor: pointer;
+      box-shadow: 0 6px 15px rgba(255, 167, 38, 0.4);
+      transition: transform 0.15s, box-shadow 0.15s;
+      margin: 6px;
+    }
+
+    .btn-primary:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 8px 20px rgba(255, 167, 38, 0.5);
+    }
+
+    .btn-secondary {
+      background: #EFEBE9;
+      color: var(--wood-dark);
+      border: 2px solid var(--wood-med);
+      border-radius: 24px;
+      padding: 10px 24px;
+      font-size: 15px;
+      font-weight: bold;
+      cursor: pointer;
+      margin: 6px;
+      transition: background 0.15s;
+    }
+
+    .btn-secondary:hover {
+      background: #D7CCC8;
+    }
+
+    /* 商店列表 */
+    .shop-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin-bottom: 20px;
+      text-align: left;
+    }
+
+    .shop-item {
+      background: #FFF;
+      border: 2px solid var(--wood-light);
+      border-radius: 16px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    .shop-item.unlocked {
+      border-color: var(--accent-green);
+      background: #F1F8E9;
+    }
+
+    .shop-item-title {
+      font-weight: bold;
+      font-size: 15px;
+      margin-bottom: 4px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .shop-item-desc {
+      font-size: 12px;
+      color: #795548;
+      margin-bottom: 10px;
+    }
+
+    .btn-buy {
+      background: var(--accent-pink);
+      color: #FFF;
+      border: none;
+      border-radius: 12px;
+      padding: 6px 12px;
+      font-weight: bold;
+      font-size: 13px;
+      cursor: pointer;
+      width: 100%;
+    }
+
+    .btn-buy:disabled {
+      background: #CFD8DC;
+      color: #78909C;
+      cursor: not-allowed;
+    }
+
+    .btn-buy.owned {
+      background: var(--accent-green);
+      cursor: default;
+    }
+
+    .instruction-list {
+      text-align: left;
+      background: rgba(255, 255, 255, 0.7);
+      padding: 14px 18px;
+      border-radius: 16px;
+      margin-bottom: 20px;
+      font-size: 14px;
+      line-height: 1.8;
+    }
+  </style>
+</head>
+<body>
+
+<div id="game-container">
+  <canvas id="gameCanvas"></canvas>
+
+  <!-- 頂部 HUD -->
+  <div id="hud-top">
+    <div class="hud-group">
+      <div class="badge">❤️ <span id="heart-count">0</span></div>
+      <div class="badge">✨ 療癒等級 Lv.<span id="cafe-level">1</span></div>
+    </div>
+    <div class="hud-group">
+      <button class="btn-icon" id="btn-shop" title="咖啡廳商店">🛍️</button>
+      <button class="btn-icon" id="btn-mute" title="音效開關">🔊</button>
+      <button class="btn-icon" id="btn-pause" title="暫停與設定">⏸️</button>
+    </div>
+  </div>
+
+  <!-- 選中貓咪狀態卡 -->
+  <div id="cat-info-card" class="hidden">
+    <div class="cat-header">
+      <span class="cat-name" id="info-cat-name">阿橘</span>
+      <span class="cat-state-tag" id="info-cat-state">發呆中</span>
+    </div>
+    <div style="font-size: 12px; color: #795548; display: flex; justify-content: space-between;">
+      <span>療癒心情值</span>
+      <span id="info-cat-mood-text">50/100</span>
+    </div>
+    <div class="progress-bar-bg">
+      <div class="progress-bar-fill" id="info-cat-mood-bar"></div>
+    </div>
+  </div>
+
+  <!-- 底部互動工具列 -->
+  <div id="toolbar">
+    <button class="tool-btn active" data-tool="pet">
+      <span class="tool-icon">✋</span>
+      <span class="tool-label">撫摸</span>
+    </button>
+    <button class="tool-btn" data-tool="brush">
+      <span class="tool-icon">🪮</span>
+      <span class="tool-label">梳毛</span>
+    </button>
+    <button class="tool-btn" data-tool="feed">
+      <span class="tool-icon">🐟</span>
+      <span class="tool-label">餵食</span>
+    </button>
+    <button class="tool-btn" data-tool="catnip">
+      <span class="tool-icon">🌿</span>
+      <span class="tool-label">貓草球</span>
+    </button>
+    <button class="tool-btn" data-tool="play">
+      <span class="tool-icon">🪄</span>
+      <span class="tool-label">逗貓棒</span>
+    </button>
+    <button class="tool-btn" data-tool="laser">
+      <span class="tool-icon">🔴</span>
+      <span class="tool-label">雷射筆</span>
+    </button>
+  </div>
+
+  <!-- 開始畫面 -->
+  <div id="screen-start" class="overlay">
+    <div class="modal">
+      <h1>🐾 暖心貓咪咖啡廳</h1>
+      <p>歡迎來到屬於你與貓咪的療癒空間！照顧可愛的店貓，收集滿滿的愛心吧。</p>
+      <div class="instruction-list">
+        <div>✋ <b>撫摸</b> / 🪮 <b>梳毛</b>：按住並在貓咪身上來回輕撫或梳毛</div>
+        <div>🐟 <b>餵食</b> / 🌿 <b>貓草球</b>：點擊地板放置小魚乾或香濃貓草球</div>
+        <div>🪄 <b>逗貓棒</b> / 🔴 <b>雷射筆</b>：移動吸引貓咪興奮追逐撲跳</div>
+        <div>🛍️ <b>商店</b>：使用愛心邀請新貓咪與添購咖啡廳擺設</div>
+      </div>
+      <button class="btn-primary" id="btn-start-game">☕ 開始營業</button>
+    </div>
+  </div>
+
+  <!-- 商店畫面 -->
+  <div id="screen-shop" class="overlay hidden">
+    <div class="modal">
+      <h2>🛍️ 咖啡廳擴充商店</h2>
+      <p style="margin-bottom: 12px;">目前擁有：<b style="color:#E91E63;">❤️ <span id="shop-heart-count">0</span></b></p>
+      <div class="shop-grid" id="shop-items-container"></div>
+      <button class="btn-secondary" id="btn-close-shop">返回咖啡廳</button>
+    </div>
+  </div>
+
+  <!-- 暫停與設定畫面 -->
+  <div id="screen-pause" class="overlay hidden">
+    <div class="modal">
+      <h2>⏸️ 咖啡廳休息中</h2>
+      <p>遊戲進度會自動儲存在瀏覽器中喔！</p>
+      <div style="display: flex; flex-direction: column; align-items: center;">
+        <button class="btn-primary" id="btn-resume">▶️ 繼續營業</button>
+        <button class="btn-secondary" id="btn-toggle-sound-modal">🔊 音效：開啟</button>
+        <button class="btn-secondary" id="btn-reset-save" style="color: #D32F2F; border-color: #EF9A9A;">🗑️ 重置遊戲存檔</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 里程碑達成畫面 -->
+  <div id="screen-milestone" class="overlay hidden">
+    <div class="modal">
+      <h1>🏆 金牌療癒咖啡廳！</h1>
+      <p>太棒了！你已經成功解鎖所有可愛貓咪與咖啡廳裝飾，這裡已經成為全鎮最溫暖的療癒聖地！</p>
+      <button class="btn-primary" id="btn-continue-play">繼續與貓咪玩耍</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/**
+ * 暖心貓咪咖啡廳 (Purrfect Healing Cafe)
+ * 單頁純原生 HTML5 Canvas + Web Audio API 療癒互動遊戲
+ */
+
+// ==================== 1. Web Audio API 音效合成系統 ====================
+class SoundSystem {
+  constructor() {
+    this.ctx = null;
+    this.muted = false;
+  }
+
+  init() {
+    if (!this.ctx) {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      this.ctx = new AudioCtx();
+    }
+    if (this.ctx.state === 'suspended') {
+      this.ctx.resume();
+    }
+  }
+
+  toggleMute() {
+    this.muted = !this.muted;
+    return this.muted;
+  }
+
+  // 可愛貓叫聲 (正弦波滑音)
+  playMeow() {
+    if (this.muted) return;
+    this.init();
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+
+    osc.type = 'triangle';
+    const baseFreq = 450 + Math.random() * 120;
+    osc.frequency.setValueAtTime(baseFreq, now);
+    osc.frequency.exponentialRampToValueAtTime(baseFreq * 1.45, now + 0.12);
+    osc.frequency.exponentialRampToValueAtTime(baseFreq * 0.85, now + 0.35);
+
+    gain.gain.setValueAtTime(0.01, now);
+    gain.gain.linearRampToValueAtTime(0.15, now + 0.06);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.36);
+
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.38);
+  }
+
+  // 收集愛心清脆風鈴音
+  playHeart() {
+    if (this.muted) return;
+    this.init();
+    const now = this.ctx.currentTime;
+    const notes = [587.33, 880]; // D5 -> A5
+    notes.forEach((freq, idx) => {
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, now + idx * 0.07);
+
+      gain.gain.setValueAtTime(0.12, now + idx * 0.07);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.07 + 0.25);
+
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(now + idx * 0.07);
+      osc.stop(now + idx * 0.07 + 0.26);
+    });
+  }
+
+  // 柔和按鈕與購買音效
+  playPop(high = false) {
+    if (this.muted) return;
+    this.init();
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(high ? 520 : 340, now);
+    osc.frequency.exponentialRampToValueAtTime(high ? 780 : 180, now + 0.09);
+
+    gain.gain.setValueAtTime(0.12, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
+
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.11);
+  }
+}
+
+const sound = new SoundSystem();
+
+// ==================== 2. 遊戲資料與商店定義 ====================
+const SHOP_CATALOG = [
+  {
+    id: 'cat_tuxedo',
+    type: 'cat',
+    name: '🎩 賓士貓「紳士」',
+    desc: '穿著優雅黑西裝的酷酷貓咪，其實很愛撒嬌。',
+    cost: 25,
+    catData: { id: 'cat_tuxedo', name: '紳士', breed: 'tuxedo' }
+  },
+  {
+    id: 'cat_siamese',
+    type: 'cat',
+    name: '☕ 暹羅貓「摩卡」',
+    desc: '有著焦糖色臉蛋與藍眼睛的活潑小可愛。',
+    cost: 45,
+    catData: { id: 'cat_siamese', name: '摩卡', breed: 'siamese' }
+  },
+  {
+    id: 'cat_british_blue',
+    type: 'cat',
+    name: '🩶 英國短毛貓「藍寶」',
+    desc: '圓滾滾的藍灰色胖臉頰與琥珀色大眼睛。',
+    cost: 35,
+    catData: { id: 'cat_british_blue', name: '藍寶', breed: 'british_blue' }
+  },
+  {
+    id: 'cat_ragdoll',
+    type: 'cat',
+    name: '🎀 布偶貓「仙女」',
+    desc: '蓬鬆長毛與深邃藍眼睛的溫柔小公主。',
+    cost: 60,
+    catData: { id: 'cat_ragdoll', name: '仙女', breed: 'ragdoll' }
+  },
+  {
+    id: 'cat_white_odd',
+    type: 'cat',
+    name: '❄️ 異色瞳白貓「雪球」',
+    desc: '純白毛色搭配一藍一金的神秘寶石雙眼。',
+    cost: 50,
+    catData: { id: 'cat_white_odd', name: '雪球', breed: 'white_odd' }
+  },
+  {
+    id: 'cat_black',
+    type: 'cat',
+    name: '🌙 黑貓「小煤球」',
+    desc: '漆黑發亮的毛髮與金黃色大眼睛，超愛撒嬌。',
+    cost: 30,
+    catData: { id: 'cat_black', name: '小煤球', breed: 'black' }
+  },
+  {
+    id: 'cat_scottish_fold',
+    type: 'cat',
+    name: '🥟 摺耳貓「餃子」',
+    desc: '圓滾滾的臉龐配上向前折疊的可愛小耳朵。',
+    cost: 40,
+    catData: { id: 'cat_scottish_fold', name: '餃子', breed: 'scottish_fold' }
+  },
+  {
+    id: 'cat_garfield',
+    type: 'cat',
+    name: '🍔 加菲貓「胖虎」',
+    desc: '扁扁的可愛大餅臉與濃密橘白虎斑，最愛吃小魚乾。',
+    cost: 45,
+    catData: { id: 'cat_garfield', name: '胖虎', breed: 'garfield' }
+  },
+  {
+    id: 'cat_bengal',
+    type: 'cat',
+    name: '🐆 豹貓「閃電」',
+    desc: '擁有狂野華麗的玫瑰豹紋與翡翠綠雙眼，活力十足！',
+    cost: 65,
+    catData: { id: 'cat_bengal', name: '閃電', breed: 'bengal' }
+  },
+  {
+    id: 'cat_maine_coon',
+    type: 'cat',
+    name: '🦁 緬因貓「獅子王」',
+    desc: '體型霸氣、有著威風大圍脖與耳尖聰明毛的溫柔巨人。',
+    cost: 75,
+    catData: { id: 'cat_maine_coon', name: '獅子王', breed: 'maine_coon' }
+  },
+  {
+    id: 'decor_cushion',
+    type: 'decor',
+    name: '🍩 草莓甜甜圈坐墊',
+    desc: '軟綿綿的甜甜圈坐墊，貓咪們超喜歡在上面休息！',
+    cost: 20
+  },
+  {
+    id: 'decor_plant',
+    type: 'decor',
+    name: '🌿 陽光龜背芋盆栽',
+    desc: '為咖啡廳增添自然綠意與清新氣息。',
+    cost: 15
+  },
+  {
+    id: 'decor_tower',
+    type: 'decor',
+    name: '🏰 豪華雙層貓跳台',
+    desc: '讓貓咪可以盡情攀爬觀察咖啡廳的夢幻城堡。',
+    cost: 55
+  }
+];
+
+// ==================== 3. 遊戲狀態、存檔與畫布初始化 ====================
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const LOGICAL_WIDTH = 1024;
+const LOGICAL_HEIGHT = 768;
+canvas.width = LOGICAL_WIDTH;
+canvas.height = LOGICAL_HEIGHT;
+
+const DEFAULT_SAVE = {
+  hearts: 10,
+  totalHeartsEarned: 10,
+  unlockedCats: ['cat_orange', 'cat_calico'],
+  unlockedDecors: [],
+  milestoneShown: false
+};
+
+let saveData = loadSaveData();
+let gameState = 'START'; // 'START' | 'PLAYING' | 'PAUSED'
+let currentTool = 'pet'; // 'pet' | 'brush' | 'feed' | 'catnip' | 'play' | 'laser'
+
+let cats = [];
+let foods = [];
+let catnips = [];
+let particles = [];
+let floatingTexts = [];
+let selectedCat = null;
+
+const pointer = {
+  x: LOGICAL_WIDTH / 2,
+  y: LOGICAL_HEIGHT / 2,
+  prevX: LOGICAL_WIDTH / 2,
+  prevY: LOGICAL_HEIGHT / 2,
+  isDown: false,
+  inside: false,
+  speed: 0
+};
+
+const ambientDust = Array.from({ length: 22 }, () => ({
+  x: Math.random() * LOGICAL_WIDTH,
+  y: 60 + Math.random() * 340,
+  r: 1.5 + Math.random() * 2.5,
+  vx: 5 + Math.random() * 10,
+  vy: -8 - Math.random() * 12,
+  alpha: 0.25 + Math.random() * 0.45
+}));
+
+function loadSaveData() {
+  try {
+    const raw = localStorage.getItem('purrfect_cafe_save_v1');
+    if (raw) {
+      return { ...DEFAULT_SAVE, ...JSON.parse(raw) };
+    }
+  } catch (e) {
+    console.warn('讀取存檔失敗，使用預設進度', e);
+  }
+  return JSON.parse(JSON.stringify(DEFAULT_SAVE));
+}
+
+function persistSaveData() {
+  try {
+    localStorage.setItem('purrfect_cafe_save_v1', JSON.stringify(saveData));
+  } catch (e) {
+    console.warn('儲存進度失敗', e);
+  }
+}
+
+function addHearts(amount, x, y) {
+  saveData.hearts += amount;
+  saveData.totalHeartsEarned += amount;
+  persistSaveData();
+  updateHUD();
+  sound.playHeart();
+
+  if (x !== undefined && y !== undefined) {
+    floatingTexts.push({
+      x,
+      y: y - 20,
+      text: `+${amount} ❤️`,
+      alpha: 1.2,
+      vy: -36
+    });
+    for (let i = 0; i < 4; i++) {
+      spawnParticle(x + (Math.random() - 0.5) * 30, y - 15, 'heart');
+    }
+  }
+}
+
+// ==================== 4. 貓咪實體與行為狀態機 ====================
+class Cat {
+  constructor(id, name, breed, x, y) {
+    this.id = id;
+    this.name = name;
+    this.breed = breed; // 'orange', 'calico', 'tuxedo', 'siamese', 'british_blue', 'ragdoll', 'white_odd', 'black', 'tabby_grey', 'cow', 'scottish_fold', 'persian', 'garfield', 'maine_coon', 'bengal', 'abyssinian'
+    this.x = x;
+    this.y = y;
+    this.vx = 0;
+    this.vy = 0;
+    this.facing = Math.random() < 0.5 ? 1 : -1;
+    this.radius = this.breed === 'maine_coon' ? 40 : 35;
+
+    this.mood = 55 + Math.floor(Math.random() * 20);
+    this.state = 'IDLE'; // 'IDLE' | 'WALK' | 'SLEEP' | 'HAPPY'
+    this.stateTimer = 2 + Math.random() * 3;
+    this.targetX = x;
+    this.targetY = y;
+    this.targetFood = null;
+
+    this.animTime = Math.random() * 10;
+    this.petProgress = 0;
+    this.brushProgress = 0;
+    this.playCooldown = 0;
+    this.zzzTimer = 0;
+    this.meowTimer = 6 + Math.random() * 14; // 隨機自然貓叫計時器
+    this.blinkTimer = 2 + Math.random() * 3;
+    this.isBlinking = false;
+  }
+
+  getStateLabel() {
+    switch (this.state) {
+      case 'WALK': return '悠閒散步';
+      case 'SLEEP': return '香甜打盹';
+      case 'HAPPY': return '開心呼嚕';
+      case 'CATNIP': return '貓草陶醉中';
+      default: return '發呆賣萌';
+    }
+  }
+
+  pickRandomWalkTarget() {
+    this.targetX = 110 + Math.random() * (LOGICAL_WIDTH - 220);
+    this.targetY = 400 + Math.random() * 240;
+    this.state = 'WALK';
+    this.stateTimer = 4 + Math.random() * 4;
+  }
+
+  onPet(intensity) {
+    this.petProgress += intensity;
+    this.state = 'HAPPY';
+    this.stateTimer = 1.6;
+    this.mood = Math.min(100, this.mood + intensity * 0.04);
+
+    if (Math.random() < 0.25) {
+      spawnParticle(this.x + (Math.random() - 0.5) * 35, this.y - 25, 'heart');
+    }
+
+    if (this.petProgress >= 65) {
+      this.petProgress = 0;
+      sound.playMeow();
+      addHearts(1, this.x, this.y - 25);
+    }
+  }
+
+  onBrush(intensity) {
+    this.brushProgress += intensity;
+    this.state = 'HAPPY';
+    this.stateTimer = 1.8;
+    this.mood = Math.min(100, this.mood + intensity * 0.06);
+
+    if (Math.random() < 0.35) {
+      spawnParticle(this.x + (Math.random() - 0.5) * 40, this.y - 25, 'sparkle');
+    }
+
+    if (this.brushProgress >= 75) {
+      this.brushProgress = 0;
+      sound.playMeow();
+      addHearts(2, this.x, this.y - 30);
+      floatingTexts.push({
+        x: this.x,
+        y: this.y - 48,
+        text: '毛髮亮晶晶 ✨',
+        alpha: 1.1,
+        vy: -28
+      });
+    }
+  }
+
+  update(dt) {
+    this.animTime += dt;
+    if (this.playCooldown > 0) this.playCooldown -= dt;
+    // 1. 尋找地板上的食物或貓草球
+    if (!this.targetFood && foods.length > 0 && this.state !== 'HAPPY' && this.state !== 'CATNIP') {
+      const availableFood = foods.find(f => !f.claimedBy || f.claimedBy === this.id);
+      if (availableFood) {
+        availableFood.claimedBy = this.id;
+        this.targetFood = availableFood;
+        this.state = 'WALK';
+      }
+    }
+
+    // 1.5 尋找地板上的貓草球
+    if (!this.targetFood && catnips.length > 0 && this.state !== 'CATNIP') {
+      const nearCatnip = catnips.find(cn => Math.hypot(cn.x - this.x, cn.y - this.y) < 320);
+      if (nearCatnip) {
+        const dx = nearCatnip.x - this.x;
+        const dy = nearCatnip.y - this.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist > 28) {
+          this.facing = dx >= 0 ? 1 : -1;
+          this.x += (dx / dist) * 110 * dt;
+          this.y += (dy / dist) * 110 * dt;
+          this.state = 'WALK';
+          return;
+        } else {
+          // 抵達貓草球旁進入陶醉打滾狀態
+          nearCatnip.life -= dt;
+          this.state = 'CATNIP';
+          this.stateTimer = 2.5;
+          this.mood = Math.min(100, this.mood + dt * 12);
+          if (Math.random() < 0.15) {
+            spawnParticle(this.x + (Math.random() - 0.5) * 40, this.y - 20, 'leaf');
+          }
+          if (this.playCooldown <= 0) {
+            this.playCooldown = 2.8;
+            sound.playMeow();
+            addHearts(2, this.x, this.y - 30);
+          }
+          return;
+        }
+      }
+    }
+
+    // 2. 逗貓棒與雷射筆吸引邏輯
+    if (gameState === 'PLAYING' && (currentTool === 'play' || currentTool === 'laser') && pointer.inside) {
+      const attractRadius = currentTool === 'laser' ? 340 : 230;
+      const chaseSpeed = currentTool === 'laser' ? 155 : 115;
+      const distToToy = Math.hypot(pointer.x - this.x, pointer.y - this.y);
+      if (distToToy < attractRadius && !this.targetFood) {
+        this.facing = pointer.x >= this.x ? 1 : -1;
+        if (distToToy > (currentTool === 'laser' ? 32 : 55)) {
+          const angle = Math.atan2(pointer.y - this.y, pointer.x - this.x);
+          this.x += Math.cos(angle) * chaseSpeed * dt;
+          this.y += Math.sin(angle) * chaseSpeed * dt;
+          this.y = Math.max(390, Math.min(660, this.y));
+          this.state = 'WALK';
+        } else if ((pointer.speed > 8 || currentTool === 'laser') && this.playCooldown <= 0) {
+          // 撲跳成功獲得愛心
+          this.playCooldown = 2.5;
+          this.state = 'HAPPY';
+          this.stateTimer = 1.8;
+          this.mood = Math.min(100, this.mood + 15);
+          sound.playMeow();
+          addHearts(2, this.x, this.y - 30);
+        }
+        return;
+      }
+    }
+
+    // 3. 朝食物移動並進食
+    if (this.targetFood) {
+      if (!foods.includes(this.targetFood)) {
+        this.targetFood = null;
+      } else {
+        const dx = this.targetFood.x - this.x;
+        const dy = this.targetFood.y - this.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist > 22) {
+          this.facing = dx >= 0 ? 1 : -1;
+          this.x += (dx / dist) * 95 * dt;
+          this.y += (dy / dist) * 95 * dt;
+          this.state = 'WALK';
+        } else {
+          // 吃掉食物
+          const idx = foods.indexOf(this.targetFood);
+          if (idx !== -1) foods.splice(idx, 1);
+          this.targetFood = null;
+          this.state = 'HAPPY';
+          this.stateTimer = 2.2;
+          this.mood = Math.min(100, this.mood + 22);
+          for (let i = 0; i < 6; i++) {
+            spawnParticle(this.x, this.y, 'crumb');
+          }
+          sound.playMeow();
+          addHearts(2, this.x, this.y - 25);
+        }
+        return;
+      }
+    }
+
+    // 4. 一般狀態機轉換
+    this.stateTimer -= dt;
+    if (this.state === 'WALK') {
+      const dx = this.targetX - this.x;
+      const dy = this.targetY - this.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist > 8 && this.stateTimer > 0) {
+        this.facing = dx >= 0 ? 1 : -1;
+        this.x += (dx / dist) * 58 * dt;
+        this.y += (dy / dist) * 58 * dt;
+      } else {
+        this.state = 'IDLE';
+        this.stateTimer = 2.5 + Math.random() * 3.5;
+      }
+    } else if (this.state === 'SLEEP') {
+      this.zzzTimer -= dt;
+      if (this.zzzTimer <= 0) {
+        this.zzzTimer = 1.3;
+        spawnParticle(this.x + 15 * this.facing, this.y - 32, 'zzz');
+      }
+      if (this.stateTimer <= 0) {
+        this.state = 'IDLE';
+        this.stateTimer = 3 + Math.random() * 3;
+      }
+    } else if (this.state === 'HAPPY' || this.state === 'CATNIP') {
+      if (this.stateTimer <= 0) {
+        this.state = 'IDLE';
+        this.stateTimer = 2 + Math.random() * 3;
+      }
+    } else {
+      // IDLE 狀態隨機切換為散步或睡覺
+      if (this.stateTimer <= 0) {
+        const r = Math.random();
+        if (r < 0.55) {
+          this.pickRandomWalkTarget();
+        } else if (r < 0.8) {
+          this.state = 'SLEEP';
+          this.stateTimer = 5 + Math.random() * 5;
+          this.zzzTimer = 0.2;
+        } else {
+          this.facing *= -1;
+          this.stateTimer = 2 + Math.random() * 2;
+        }
+      }
+    }
+  }
+
+  draw(ctx) {
+    ctx.save();
+    const bounceY = this.state === 'WALK'
+      ? Math.abs(Math.sin(this.animTime * 8)) * -5
+      : ((this.state === 'HAPPY' || this.state === 'CATNIP') ? Math.abs(Math.sin(this.animTime * 11)) * -7 : 0);
+
+    ctx.translate(this.x, this.y + bounceY);
+    if (this.state === 'CATNIP') {
+      ctx.rotate(Math.sin(this.animTime * 9) * 0.28);
+    }
+
+    const palette = this.getPalette();
+
+    // 搖擺尾巴
+    ctx.save();
+    ctx.translate(-26 * this.facing, 12);
+    const tailAngle = Math.sin(this.animTime * (this.state === 'HAPPY' ? 9 : 3.5)) * 0.35;
+    ctx.rotate(tailAngle);
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.quadraticCurveTo(-24 * this.facing, -18, -16 * this.facing, -36);
+    ctx.lineWidth = (this.breed === 'ragdoll' || this.breed === 'persian' || this.breed === 'maine_coon') ? 18 : 11;
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = palette.tail;
+    ctx.stroke();
+    ctx.restore();
+
+    // 身體 (圓潤 Q 版，緬因貓略大隻)
+    const bodyRx = this.breed === 'maine_coon' ? 39 : (this.breed === 'british_blue' || this.breed === 'garfield' || this.breed === 'persian' ? 37 : 34);
+    const bodyRy = this.breed === 'maine_coon' ? 29 : 26;
+    ctx.beginPath();
+    ctx.ellipse(0, 10, bodyRx, bodyRy, 0, 0, Math.PI * 2);
+    ctx.fillStyle = palette.body;
+    ctx.fill();
+    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = '#4E342E';
+    ctx.stroke();
+
+    // 賓士貓白色胸毛
+    if (this.breed === 'tuxedo') {
+      ctx.beginPath();
+      ctx.ellipse(8 * this.facing, 12, 16, 18, 0, 0, Math.PI * 2);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fill();
+    } else if (this.breed === 'ragdoll' || this.breed === 'maine_coon') {
+      // 布偶貓 / 緬因貓蓬鬆大圍脖
+      ctx.beginPath();
+      ctx.ellipse(10 * this.facing, 8, 22, 21, 0, 0, Math.PI * 2);
+      ctx.fillStyle = this.breed === 'maine_coon' ? '#EFEBE9' : '#FFFFFF';
+      ctx.fill();
+      if (this.breed === 'ragdoll') {
+        ctx.beginPath();
+        ctx.ellipse(-8 * this.facing, 4, 18, 12, -0.2 * this.facing, 0, Math.PI * 2);
+        ctx.fillStyle = '#D7CCC8';
+        ctx.fill();
+      }
+    } else if (this.breed === 'cow') {
+      // 乳牛貓身體黑色斑塊
+      ctx.beginPath();
+      ctx.ellipse(-6 * this.facing, 6, 15, 11, 0.3, 0, Math.PI * 2);
+      ctx.fillStyle = '#263238';
+      ctx.fill();
+    } else if (this.breed === 'tabby_grey') {
+      // 銀虎斑側身條紋
+      ctx.strokeStyle = '#455A64';
+      ctx.lineWidth = 3;
+      [-8, 0, 8].forEach(bx => {
+        ctx.beginPath();
+        ctx.moveTo(bx, -4);
+        ctx.lineTo(bx - 2, 10);
+        ctx.stroke();
+      });
+    } else if (this.breed === 'bengal') {
+      // 孟加拉豹貓玫瑰豹紋斑點
+      ctx.fillStyle = '#5D4037';
+      [[-12, 2], [-2, 12], [6, 3], [-16, 14]].forEach(([bx, by]) => {
+        ctx.beginPath();
+        ctx.ellipse(bx, by, 5, 3.5, 0.3, 0, Math.PI * 2);
+        ctx.fill();
+      });
+    }
+
+    // 頭部
+    const headX = 10 * this.facing;
+    const headY = -16;
+    ctx.save();
+    ctx.translate(headX, headY);
+    if (this.state === 'HAPPY') {
+      ctx.rotate(Math.sin(this.animTime * 10) * 0.08);
+    }
+
+    // 左右耳朵 (支援摺耳貓與緬因貓耳尖毛)
+    this.drawEar(ctx, -18, -18, -0.3, palette.earLeft);
+    this.drawEar(ctx, 18, -18, 0.3, palette.earRight);
+
+    // 臉輪廓 (英短/波斯/加菲臉更圓潤)
+    const isRoundFace = ['british_blue', 'persian', 'garfield', 'scottish_fold'].includes(this.breed);
+    ctx.beginPath();
+    ctx.ellipse(0, 0, isRoundFace ? 32 : 29, 24, 0, 0, Math.PI * 2);
+    ctx.fillStyle = palette.head;
+    ctx.fill();
+    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = '#4E342E';
+    ctx.stroke();
+
+    // 花色斑紋
+    if (this.breed === 'calico') {
+      // 三花斑塊
+      ctx.beginPath();
+      ctx.arc(-15, -10, 11, 0, Math.PI * 2);
+      ctx.fillStyle = '#FFB74D';
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(16, -8, 9, 0, Math.PI * 2);
+      ctx.fillStyle = '#5D4037';
+      ctx.fill();
+    } else if (this.breed === 'siamese') {
+      // 暹羅臉部重點色
+      ctx.beginPath();
+      ctx.ellipse(0, 3, 15, 11, 0, 0, Math.PI * 2);
+      ctx.fillStyle = '#6D4C41';
+      ctx.fill();
+    } else if (this.breed === 'ragdoll') {
+      // 布偶貓八字面具
+      ctx.fillStyle = '#8D6E63';
+      ctx.beginPath();
+      ctx.ellipse(-14, -6, 11, 13, -0.35, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.ellipse(14, -6, 11, 13, 0.35, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (this.breed === 'cow') {
+      // 乳牛貓瀏海斑塊
+      ctx.fillStyle = '#263238';
+      ctx.beginPath();
+      ctx.arc(-12, -13, 11, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (this.breed === 'garfield') {
+      // 加菲貓白色嘴套
+      ctx.fillStyle = '#FFF8E1';
+      ctx.beginPath();
+      ctx.ellipse(0, 7, 13, 8, 0, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (['orange', 'tabby_grey', 'bengal', 'maine_coon'].includes(this.breed)) {
+      // 額頭虎斑 M 字紋
+      ctx.strokeStyle = this.breed === 'orange' ? '#E65100' : (this.breed === 'bengal' ? '#4E342E' : '#37474F');
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(0, -21); ctx.lineTo(0, -13);
+      ctx.moveTo(-7, -19); ctx.lineTo(-5, -13);
+      ctx.moveTo(7, -19); ctx.lineTo(5, -13);
+      ctx.stroke();
+    }
+
+    // 眼睛與表情
+    this.drawFace(ctx);
+
+    ctx.restore();
+
+    // 可愛小腳掌
+    ctx.fillStyle = palette.paws;
+    ctx.strokeStyle = '#4E342E';
+    ctx.lineWidth = 2;
+    [-14, 14].forEach(px => {
+      ctx.beginPath();
+      ctx.ellipse(px, 31, 8, 5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    });
+
+    ctx.restore();
+  }
+
+  drawEar(ctx, x, y, rot, color) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(rot);
+
+    if (this.breed === 'scottish_fold') {
+      // 摺耳貓：向前彎折的小耳朵
+      ctx.beginPath();
+      ctx.moveTo(-10, 6);
+      ctx.quadraticCurveTo(-6, -8, 8, -2);
+      ctx.lineTo(10, 8);
+      ctx.closePath();
+      ctx.fillStyle = color;
+      ctx.fill();
+      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = '#4E342E';
+      ctx.stroke();
+      ctx.restore();
+      return;
+    }
+
+    const earTipY = this.breed === 'maine_coon' ? -19 : -14;
+    ctx.beginPath();
+    ctx.moveTo(-10, 8);
+    ctx.lineTo(0, earTipY);
+    ctx.lineTo(10, 8);
+    ctx.closePath();
+    ctx.fillStyle = color;
+    ctx.fill();
+    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = '#4E342E';
+    ctx.stroke();
+
+    // 緬因貓耳尖聰明毛
+    if (this.breed === 'maine_coon') {
+      ctx.beginPath();
+      ctx.moveTo(0, earTipY);
+      ctx.lineTo(0, earTipY - 6);
+      ctx.stroke();
+    }
+
+    // 耳內粉紅
+    ctx.beginPath();
+    ctx.moveTo(-5, 5);
+    ctx.lineTo(0, -7);
+    ctx.lineTo(5, 5);
+    ctx.closePath();
+    ctx.fillStyle = '#F8BBD0';
+    ctx.fill();
+    ctx.restore();
+  }
+
+  drawFace(ctx) {
+    let leftEyeColor = '#3E2723';
+    let rightEyeColor = '#3E2723';
+
+    if (this.breed === 'siamese' || this.breed === 'ragdoll') {
+      leftEyeColor = rightEyeColor = '#29B6F6';
+    } else if (['british_blue', 'black', 'persian', 'garfield', 'scottish_fold'].includes(this.breed)) {
+      leftEyeColor = rightEyeColor = '#FFB300';
+    } else if (this.breed === 'white_odd') {
+      leftEyeColor = '#29B6F6';  // 寶石藍
+      rightEyeColor = '#FFB300'; // 琥珀金
+    } else if (['tabby_grey', 'bengal', 'abyssinian', 'maine_coon'].includes(this.breed)) {
+      leftEyeColor = rightEyeColor = '#66BB6A';
+    }
+
+    if (this.state === 'HAPPY' || this.state === 'CATNIP') {
+      // 開心彎彎笑眼
+      ctx.strokeStyle = '#3E2723';
+      ctx.lineWidth = 2.5;
+      ctx.lineCap = 'round';
+      [-10, 10].forEach(ex => {
+        ctx.beginPath();
+        ctx.arc(ex, -2, 5, Math.PI, 0);
+        ctx.stroke();
+      });
+      // 粉紅腮紅
+      ctx.fillStyle = 'rgba(244, 143, 177, 0.65)';
+      [-16, 16].forEach(bx => {
+        ctx.beginPath();
+        ctx.ellipse(bx, 4, 5, 3, 0, 0, Math.PI * 2);
+        ctx.fill();
+      });
+    } else if (this.state === 'SLEEP' || this.isBlinking) {
+      // 閉眼線條
+      ctx.strokeStyle = '#3E2723';
+      ctx.lineWidth = 2.2;
+      ctx.lineCap = 'round';
+      [-10, 10].forEach(ex => {
+        ctx.beginPath();
+        ctx.moveTo(ex - 5, -1);
+        ctx.lineTo(ex + 5, -1);
+        ctx.stroke();
+      });
+    } else {
+      // 圓亮大眼睛
+      [[-10, leftEyeColor], [10, rightEyeColor]].forEach(([ex, eyeColor]) => {
+        ctx.beginPath();
+        ctx.arc(ex, -2, 4.8, 0, Math.PI * 2);
+        ctx.fillStyle = eyeColor;
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.arc(ex, -2, 2.4, 0, Math.PI * 2);
+        ctx.fillStyle = '#1A1A1A';
+        ctx.fill();
+
+        // 眼神高光
+        ctx.beginPath();
+        ctx.arc(ex - 1.5, -3.5, 1.4, 0, Math.PI * 2);
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fill();
+      });
+    }
+
+    // 粉紅小鼻子與 ω 嘴巴
+    ctx.fillStyle = '#F48FB1';
+    ctx.beginPath();
+    ctx.arc(0, 3, 2.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = '#4E342E';
+    ctx.lineWidth = 2;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.arc(-3.5, 5.5, 3.5, 0, Math.PI * 0.85);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(3.5, 5.5, 3.5, Math.PI * 0.15, Math.PI);
+    ctx.stroke();
+
+    // 鬍鬚
+    ctx.strokeStyle = 'rgba(78, 52, 46, 0.55)';
+    ctx.lineWidth = 1.5;
+    [-1, 1].forEach(dir => {
+      ctx.beginPath();
+      ctx.moveTo(16 * dir, 2);
+      ctx.lineTo(27 * dir, 0);
+      ctx.moveTo(16 * dir, 6);
+      ctx.lineTo(26 * dir, 8);
+      ctx.stroke();
+    });
+  }
+
+  getPalette() {
+    switch (this.breed) {
+      case 'calico':
+        return { body: '#FFFFFF', head: '#FFFFFF', tail: '#5D4037', earLeft: '#FFB74D', earRight: '#5D4037', paws: '#FFFFFF' };
+      case 'tuxedo':
+        return { body: '#263238', head: '#263238', tail: '#263238', earLeft: '#263238', earRight: '#263238', paws: '#FFFFFF' };
+      case 'siamese':
+        return { body: '#F5E6D3', head: '#EFE0CD', tail: '#5D4037', earLeft: '#5D4037', earRight: '#5D4037', paws: '#6D4C41' };
+      case 'british_blue':
+        return { body: '#78909C', head: '#90A4AE', tail: '#607D8B', earLeft: '#78909C', earRight: '#78909C', paws: '#90A4AE' };
+      case 'ragdoll':
+        return { body: '#FFFDF9', head: '#FFFFFF', tail: '#A1887F', earLeft: '#8D6E63', earRight: '#8D6E63', paws: '#FFFFFF' };
+      case 'white_odd':
+        return { body: '#FFFFFF', head: '#FFFFFF', tail: '#F5F5F5', earLeft: '#FFFFFF', earRight: '#FFFFFF', paws: '#FFFFFF' };
+      case 'black':
+        return { body: '#212121', head: '#2C2C2C', tail: '#212121', earLeft: '#212121', earRight: '#212121', paws: '#2C2C2C' };
+      case 'tabby_grey':
+        return { body: '#B0BEC5', head: '#CFD8DC', tail: '#78909C', earLeft: '#90A4AE', earRight: '#90A4AE', paws: '#ECEFF1' };
+      case 'cow':
+        return { body: '#FFFFFF', head: '#FFFFFF', tail: '#263238', earLeft: '#263238', earRight: '#FFFFFF', paws: '#FFFFFF' };
+      case 'scottish_fold':
+        return { body: '#CFD8DC', head: '#ECEFF1', tail: '#B0BEC5', earLeft: '#B0BEC5', earRight: '#B0BEC5', paws: '#FFFFFF' };
+      case 'persian':
+        return { body: '#FFF3E0', head: '#FFF8E1', tail: '#FFE0B2', earLeft: '#FFE0B2', earRight: '#FFE0B2', paws: '#FFFFFF' };
+      case 'garfield':
+        return { body: '#FF9800', head: '#FFA726', tail: '#F57C00', earLeft: '#F57C00', earRight: '#F57C00', paws: '#FFF8E1' };
+      case 'maine_coon':
+        return { body: '#8D6E63', head: '#A1887F', tail: '#6D4C41', earLeft: '#6D4C41', earRight: '#6D4C41', paws: '#EFEBE9' };
+      case 'bengal':
+        return { body: '#D4A359', head: '#E0B56C', tail: '#B8863B', earLeft: '#B8863B', earRight: '#B8863B', paws: '#E0B56C' };
+      case 'abyssinian':
+        return { body: '#C6693A', head: '#D87A4A', tail: '#A85227', earLeft: '#A85227', earRight: '#A85227', paws: '#E69A73' };
+      default:
+        return { body: '#FFB74D', head: '#FFCC80', tail: '#FFA726', earLeft: '#FFA726', earRight: '#FFA726', paws: '#FFF' };
+    }
+  }
+}
+
+// 根據存檔初始化場景貓咪
+function syncCatsFromSave() {
+  const initialDefs = [
+    { id: 'cat_orange', name: '阿橘', breed: 'orange', x: 340, y: 490 },
+    { id: 'cat_calico', name: '花花', breed: 'calico', x: 640, y: 530 },
+    { id: 'cat_tuxedo', name: '紳士', breed: 'tuxedo', x: 260, y: 580 },
+    { id: 'cat_siamese', name: '摩卡', breed: 'siamese', x: 750, y: 470 },
+    { id: 'cat_british_blue', name: '藍寶', breed: 'british_blue', x: 480, y: 560 },
+    { id: 'cat_ragdoll', name: '仙女', breed: 'ragdoll', x: 560, y: 450 },
+    { id: 'cat_white_odd', name: '雪球', breed: 'white_odd', x: 410, y: 610 },
+    { id: 'cat_black', name: '小煤球', breed: 'black', x: 690, y: 600 },
+    { id: 'cat_scottish_fold', name: '餃子', breed: 'scottish_fold', x: 320, y: 550 },
+    { id: 'cat_garfield', name: '胖虎', breed: 'garfield', x: 590, y: 580 },
+    { id: 'cat_bengal', name: '閃電', breed: 'bengal', x: 450, y: 470 },
+    { id: 'cat_maine_coon', name: '獅子王', breed: 'maine_coon', x: 730, y: 540 }
+  ];
+
+  initialDefs.forEach(def => {
+    if (saveData.unlockedCats.includes(def.id)) {
+      if (!cats.some(c => c.id === def.id)) {
+        cats.push(new Cat(def.id, def.name, def.breed, def.x, def.y));
+      }
+    }
+  });
+
+  if (!selectedCat && cats.length > 0) {
+    selectedCat = cats[0];
+  }
+}
+
+// ==================== 定時增加新貓咪機制 ====================
+const RANDOM_CAT_NAMES = ['麻糬', '布丁', '奶茶', '湯圓', '豆漿', '芝麻', '可可', '泡芙', '雪球', '起司', '芋圓', '栗子', '奥利奥', '灰灰', '棉花糖', '黑糖', '拿鐵', '焦糖', '曲奇', '年糕'];
+const RANDOM_CAT_BREEDS = ['orange', 'calico', 'tuxedo', 'siamese', 'british_blue', 'ragdoll', 'white_odd', 'black', 'tabby_grey', 'cow', 'scottish_fold', 'persian', 'garfield', 'maine_coon', 'bengal', 'abyssinian'];
+const BREED_DISPLAY_NAMES = {
+  orange: '橘貓',
+  calico: '三花貓',
+  tuxedo: '賓士貓',
+  siamese: '暹羅貓',
+  british_blue: '英國短毛貓',
+  ragdoll: '布偶貓',
+  white_odd: '異色瞳白貓',
+  black: '黑貓',
+  tabby_grey: '美短銀虎斑',
+  cow: '乳牛貓',
+  scottish_fold: '蘇格蘭摺耳貓',
+  persian: '波斯貓',
+  garfield: '加菲貓',
+  maine_coon: '緬因貓',
+  bengal: '孟加拉豹貓',
+  abyssinian: '阿比西尼亞貓'
+};
+const MAX_CAFE_CATS = 16; // 咖啡廳最多同時容納 16 隻貓咪
+let spawnCatTimer = 120;  // 每 120 秒（2 分鐘）自動增加一隻新貓咪
+let lastSpawnedBreed = null; // 記錄上一隻增加的貓咪品種，確保相鄰不重複
+
+function spawnNewCat() {
+  if (cats.length >= MAX_CAFE_CATS) return;
+
+  // 篩選目前咖啡廳內沒有的名稱與品種，且絕對不與上一隻貓咪品種重複
+  const existingNames = new Set(cats.map(c => c.name));
+  const existingBreeds = new Set(cats.map(c => c.breed));
+
+  const availableNames = RANDOM_CAT_NAMES.filter(n => !existingNames.has(n));
+  const name = availableNames.length > 0
+    ? availableNames[Math.floor(Math.random() * availableNames.length)]
+    : `小貓${cats.length + 1}號`;
+
+  let candidateBreeds = RANDOM_CAT_BREEDS.filter(b => !existingBreeds.has(b) && b !== lastSpawnedBreed);
+  if (candidateBreeds.length === 0) {
+    candidateBreeds = RANDOM_CAT_BREEDS.filter(b => b !== lastSpawnedBreed);
+  }
+  const breed = candidateBreeds[Math.floor(Math.random() * candidateBreeds.length)];
+  lastSpawnedBreed = breed;
+
+  // 從咖啡廳左右兩側入口走進來
+  const fromLeft = Math.random() < 0.5;
+  const startX = fromLeft ? 70 : LOGICAL_WIDTH - 70;
+  const startY = 440 + Math.random() * 190;
+
+  const newCat = new Cat('cat_auto_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6), name, breed, startX, startY);
+  newCat.pickRandomWalkTarget();
+  cats.push(newCat);
+
+  sound.playMeow();
+  const breedLabel = BREED_DISPLAY_NAMES[breed] || '可愛貓咪';
+  floatingTexts.push({
+    x: LOGICAL_WIDTH / 2,
+    y: 160,
+    text: `🐾 新${breedLabel}「${name}」跑進咖啡廳了！`,
+    alpha: 2.2,
+    vy: -18
+  });
+
+  for (let i = 0; i < 8; i++) {
+    spawnParticle(startX + (Math.random() - 0.5) * 40, startY - 20, 'heart');
+  }
+}
+
+// ==================== 5. 粒子與浮動特效系統 ====================
+function spawnParticle(x, y, type) {
+  particles.push({
+    x,
+    y,
+    vx: (Math.random() - 0.5) * 35,
+    vy: type === 'crumb' ? -30 - Math.random() * 30 : -25 - Math.random() * 25,
+    gravity: type === 'crumb' ? 140 : 0,
+    life: 1.0 + Math.random() * 0.5,
+    maxLife: 1.5,
+    type,
+    size: type === 'zzz' ? 16 : (type === 'heart' ? 18 : 6)
+  });
+}
+
+function updateAndDrawEffects(dt) {
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.life -= dt;
+    if (p.life <= 0) {
+      particles.splice(i, 1);
+      continue;
+    }
+    p.vy += p.gravity * dt;
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+
+    const alpha = Math.min(1, p.life / (p.maxLife * 0.5));
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    if (p.type === 'heart') {
+      ctx.font = `${p.size}px sans-serif`;
+      ctx.fillText('❤️', p.x - 8, p.y);
+    } else if (p.type === 'sparkle') {
+      ctx.font = '16px sans-serif';
+      ctx.fillText('✨', p.x - 8, p.y);
+    } else if (p.type === 'leaf') {
+      ctx.font = '16px sans-serif';
+      ctx.fillText('🌿', p.x - 8, p.y);
+    } else if (p.type === 'zzz') {
+      ctx.font = 'bold 16px sans-serif';
+      ctx.fillStyle = '#5C6BC0';
+      ctx.fillText('Zzz', p.x, p.y);
+    } else if (p.type === 'crumb') {
+      ctx.fillStyle = '#FFA726';
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 3.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  for (let i = floatingTexts.length - 1; i >= 0; i--) {
+    const ft = floatingTexts[i];
+    ft.alpha -= dt * 0.85;
+    ft.y += ft.vy * dt;
+    if (ft.alpha <= 0) {
+      floatingTexts.splice(i, 1);
+      continue;
+    }
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, ft.alpha);
+    ctx.font = 'bold 20px "PingFang TC", "Microsoft JhengHei", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#FFFFFF';
+    ctx.strokeStyle = '#5D4037';
+    ctx.lineWidth = 4;
+    ctx.strokeText(ft.text, ft.x, ft.y);
+    ctx.fillText(ft.text, ft.x, ft.y);
+    ctx.restore();
+  }
+}
+
+// ==================== 6. 咖啡廳背景與家具繪製 ====================
+function drawCafeBackground(dt) {
+  // 1. 牆面
+  const wallGrad = ctx.createLinearGradient(0, 0, 0, 380);
+  wallGrad.addColorStop(0, '#FFF8E7');
+  wallGrad.addColorStop(1, '#F5E6CA');
+  ctx.fillStyle = wallGrad;
+  ctx.fillRect(0, 0, LOGICAL_WIDTH, 380);
+
+  // 牆面木質腰線
+  ctx.fillStyle = '#D7CCC8';
+  ctx.fillRect(0, 355, LOGICAL_WIDTH, 25);
+  ctx.fillStyle = '#8D6E63';
+  ctx.fillRect(0, 352, LOGICAL_WIDTH, 6);
+
+  // 2. 溫暖陽光大窗戶 (左側)
+  ctx.save();
+  ctx.fillStyle = '#E1F5FE';
+  ctx.fillRect(90, 75, 250, 210);
+  // 窗外雲朵與樹影
+  ctx.fillStyle = '#B3E5FC';
+  ctx.beginPath();
+  ctx.arc(160, 220, 45, 0, Math.PI * 2);
+  ctx.arc(210, 230, 38, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#FFFFFF';
+  ctx.beginPath();
+  ctx.arc(250, 130, 22, 0, Math.PI * 2);
+  ctx.arc(275, 132, 18, 0, Math.PI * 2);
+  ctx.fill();
+  // 窗框
+  ctx.strokeStyle = '#8D6E63';
+  ctx.lineWidth = 10;
+  ctx.strokeRect(90, 75, 250, 210);
+  ctx.lineWidth = 6;
+  ctx.beginPath();
+  ctx.moveTo(215, 75); ctx.lineTo(215, 285);
+  ctx.moveTo(90, 180); ctx.lineTo(340, 180);
+  ctx.stroke();
+  ctx.restore();
+
+  // 3. 咖啡廳吧台與招牌 (右側)
+  ctx.save();
+  // 黑板菜單
+  ctx.fillStyle = '#37474F';
+  ctx.fillRect(430, 95, 170, 110);
+  ctx.strokeStyle = '#8D6E63';
+  ctx.lineWidth = 6;
+  ctx.strokeRect(430, 95, 170, 110);
+  ctx.fillStyle = '#ECEFF1';
+  ctx.font = 'bold 16px sans-serif';
+  ctx.fillText('☕ 今日特調菜單', 452, 128);
+  ctx.font = '13px sans-serif';
+  ctx.fillStyle = '#FFCC80';
+  ctx.fillText('• 貓掌焦糖瑪奇朵', 452, 155);
+  ctx.fillText('• 呼嚕抹茶拿鐵', 452, 180);
+
+  // 吧台櫃體
+  ctx.fillStyle = '#A1887F';
+  ctx.fillRect(660, 225, 310, 155);
+  ctx.fillStyle = '#6D4C41';
+  ctx.fillRect(650, 215, 330, 18);
+  // 咖啡機與手沖壺剪影
+  ctx.fillStyle = '#5D4037';
+  ctx.fillRect(710, 165, 65, 50);
+  ctx.fillStyle = '#FFB74D';
+  ctx.beginPath();
+  ctx.arc(830, 198, 16, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  // 4. 木質地板
+  ctx.fillStyle = '#E6C29F';
+  ctx.fillRect(0, 380, LOGICAL_WIDTH, LOGICAL_HEIGHT - 380);
+
+  // 地板木紋線條
+  ctx.strokeStyle = 'rgba(141, 110, 99, 0.25)';
+  ctx.lineWidth = 2;
+  for (let y = 425; y < LOGICAL_HEIGHT; y += 48) {
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(LOGICAL_WIDTH, y);
+    ctx.stroke();
+  }
+
+  // 5. 中央圓形編織地毯
+  ctx.save();
+  ctx.beginPath();
+  ctx.ellipse(512, 545, 290, 135, 0, 0, Math.PI * 2);
+  ctx.fillStyle = '#FCE4EC';
+  ctx.fill();
+  ctx.lineWidth = 6;
+  ctx.strokeStyle = '#F8BBD0';
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.ellipse(512, 545, 260, 118, 0, 0, Math.PI * 2);
+  ctx.setLineDash([12, 8]);
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = '#F48FB1';
+  ctx.stroke();
+  ctx.restore();
+
+  // 6. 已解鎖的商店裝飾家具
+  drawUnlockedDecors();
+
+  // 7. 斜射溫暖陽光光束與浮塵
+  ctx.save();
+  const sunGrad = ctx.createLinearGradient(120, 80, 480, 620);
+  sunGrad.addColorStop(0, 'rgba(255, 249, 196, 0.38)');
+  sunGrad.addColorStop(1, 'rgba(255, 249, 196, 0.0)');
+  ctx.fillStyle = sunGrad;
+  ctx.beginPath();
+  ctx.moveTo(90, 75);
+  ctx.lineTo(340, 75);
+  ctx.lineTo(620, 640);
+  ctx.lineTo(180, 640);
+  ctx.closePath();
+  ctx.fill();
+
+  ambientDust.forEach(d => {
+    d.x += d.vx * dt;
+    d.y += d.vy * dt;
+    if (d.y < 70) {
+      d.y = 380;
+      d.x = 120 + Math.random() * 280;
+    }
+    ctx.fillStyle = `rgba(255, 253, 231, ${d.alpha})`;
+    ctx.beginPath();
+    ctx.arc(d.x, d.y, d.r, 0, Math.PI * 2);
+    ctx.fill();
+  });
+  ctx.restore();
+}
+
+function drawUnlockedDecors() {
+  // 龜背芋盆栽
+  if (saveData.unlockedDecors.includes('decor_plant')) {
+    ctx.save();
+    ctx.translate(105, 395);
+    // 花盆
+    ctx.fillStyle = '#D84315';
+    ctx.beginPath();
+    ctx.moveTo(-22, 0); ctx.lineTo(22, 0);
+    ctx.lineTo(16, 38); ctx.lineTo(-16, 38);
+    ctx.closePath();
+    ctx.fill();
+    // 葉片
+    ctx.fillStyle = '#66BB6A';
+    [[-18, -22, -0.5], [18, -20, 0.5], [0, -35, 0]].forEach(([lx, ly, rot]) => {
+      ctx.save();
+      ctx.translate(lx, ly);
+      ctx.rotate(rot);
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 14, 22, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    });
+    ctx.restore();
+  }
+
+  // 草莓甜甜圈坐墊
+  if (saveData.unlockedDecors.includes('decor_cushion')) {
+    ctx.save();
+    ctx.translate(270, 575);
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 52, 28, 0, 0, Math.PI * 2);
+    ctx.fillStyle = '#F48FB1';
+    ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = '#AD1457';
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 18, 9, 0, 0, Math.PI * 2);
+    ctx.fillStyle = '#E6C29F';
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // 豪華雙層貓跳台
+  if (saveData.unlockedDecors.includes('decor_tower')) {
+    ctx.save();
+    ctx.translate(880, 440);
+    // 底座與柱子
+    ctx.fillStyle = '#D7CCC8';
+    ctx.fillRect(-55, 25, 110, 18);
+    ctx.fillStyle = '#A1887F';
+    ctx.fillRect(-35, -75, 16, 100);
+    ctx.fillRect(20, -40, 16, 65);
+    // 平台與貓窩
+    ctx.fillStyle = '#FFE0B2';
+    ctx.beginPath();
+    ctx.roundRect(-60, -90, 75, 18, 8);
+    ctx.roundRect(-5, -55, 65, 18, 8);
+    ctx.fill();
+    ctx.strokeStyle = '#6D4C41';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
+// 繪製食物與貓草球
+function drawFoodsAndToys(dt) {
+  // 小魚乾與貓罐頭
+  foods.forEach(f => {
+    ctx.save();
+    ctx.translate(f.x, f.y);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    ctx.ellipse(0, 4, 22, 10, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#8D6E63';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    ctx.font = '22px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('🐟', 0, 6);
+    ctx.restore();
+  });
+
+  // 貓草球
+  for (let i = catnips.length - 1; i >= 0; i--) {
+    const cn = catnips[i];
+    cn.life -= dt * 0.4;
+    if (cn.life <= 0) {
+      catnips.splice(i, 1);
+      continue;
+    }
+    ctx.save();
+    ctx.translate(cn.x, cn.y);
+    ctx.beginPath();
+    ctx.arc(0, 0, 15, 0, Math.PI * 2);
+    ctx.fillStyle = '#66BB6A';
+    ctx.fill();
+    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = '#2E7D32';
+    ctx.stroke();
+    ctx.font = '16px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('🌿', 0, 5);
+    ctx.restore();
+  }
+
+  // 逗貓棒與雷射筆跟隨游標
+  if (gameState === 'PLAYING' && pointer.inside) {
+    if (currentTool === 'play') {
+      ctx.save();
+      ctx.translate(pointer.x, pointer.y);
+      ctx.strokeStyle = '#8D6E63';
+      ctx.lineWidth = 4;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(35, 45);
+      ctx.lineTo(0, 0);
+      ctx.stroke();
+      ctx.font = '26px sans-serif';
+      ctx.fillText('🪶', -14, 6);
+      ctx.restore();
+    } else if (currentTool === 'laser') {
+      ctx.save();
+      ctx.translate(pointer.x, pointer.y);
+      ctx.beginPath();
+      ctx.arc(0, 0, 12, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255, 23, 68, 0.35)';
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(0, 0, 5, 0, Math.PI * 2);
+      ctx.fillStyle = '#FF1744';
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+}
+
+// ==================== 7. UI 與商店介面控制 ====================
+function updateHUD() {
+  document.getElementById('heart-count').textContent = saveData.hearts;
+  document.getElementById('shop-heart-count').textContent = saveData.hearts;
+  const level = Math.floor(saveData.totalHeartsEarned / 30) + 1;
+  document.getElementById('cafe-level').textContent = level;
+}
+
+function updateCatInfoCard() {
+  const card = document.getElementById('cat-info-card');
+  if (!selectedCat || gameState !== 'PLAYING') {
+    card.classList.add('hidden');
+    return;
+  }
+  card.classList.remove('hidden');
+  const breedLabel = BREED_DISPLAY_NAMES[selectedCat.breed] || '貓咪';
+  document.getElementById('info-cat-name').textContent = `${selectedCat.name} (${breedLabel})`;
+  document.getElementById('info-cat-state').textContent = selectedCat.getStateLabel();
+  const moodVal = Math.round(selectedCat.mood);
+  document.getElementById('info-cat-mood-text').textContent = `${moodVal}/100`;
+  document.getElementById('info-cat-mood-bar').style.width = `${moodVal}%`;
+}
+
+function renderShopItems() {
+  const container = document.getElementById('shop-items-container');
+  container.innerHTML = '';
+  document.getElementById('shop-heart-count').textContent = saveData.hearts;
+
+  SHOP_CATALOG.forEach(item => {
+    const isOwned = item.type === 'cat'
+      ? saveData.unlockedCats.includes(item.id)
+      : saveData.unlockedDecors.includes(item.id);
+    const canAfford = saveData.hearts >= item.cost;
+
+    const div = document.createElement('div');
+    div.className = `shop-item ${isOwned ? 'unlocked' : ''}`;
+    div.innerHTML = `
+      <div>
+        <div class="shop-item-title">${item.name}</div>
+        <div class="shop-item-desc">${item.desc}</div>
+      </div>
+      <button class="btn-buy ${isOwned ? 'owned' : ''}" ${isOwned || !canAfford ? 'disabled' : ''}>
+        ${isOwned ? '✅ 已擁有' : `❤️ ${item.cost} 兌換`}
+      </button>
+    `;
+
+    const btn = div.querySelector('button');
+    if (!isOwned && canAfford) {
+      btn.addEventListener('click', () => {
+        if (saveData.hearts < item.cost) return;
+        saveData.hearts -= item.cost;
+        if (item.type === 'cat') {
+          saveData.unlockedCats.push(item.id);
+          syncCatsFromSave();
+          sound.playMeow();
+        } else {
+          saveData.unlockedDecors.push(item.id);
+          sound.playPop(true);
+        }
+        persistSaveData();
+        updateHUD();
+        renderShopItems();
+        checkMilestone();
+      });
+    }
+
+    container.appendChild(div);
+  });
+}
+
+function checkMilestone() {
+  if (saveData.milestoneShown) return;
+  const totalItems = SHOP_CATALOG.length;
+  const unlockedCount = (saveData.unlockedCats.length - 2) + saveData.unlockedDecors.length;
+  if (unlockedCount >= totalItems) {
+    saveData.milestoneShown = true;
+    persistSaveData();
+    document.getElementById('screen-shop').classList.add('hidden');
+    document.getElementById('screen-milestone').classList.remove('hidden');
+  }
+}
+
+// ==================== 8. 輸入事件綁定 (滑鼠與觸控) ====================
+function getCanvasCoords(clientX, clientY) {
+  const rect = canvas.getBoundingClientRect();
+  return {
+    x: (clientX - rect.left) * (LOGICAL_WIDTH / rect.width),
+    y: (clientY - rect.top) * (LOGICAL_HEIGHT / rect.height)
+  };
+}
+
+function handlePointerDown(clientX, clientY) {
+  if (gameState !== 'PLAYING') return;
+  sound.init();
+  const pos = getCanvasCoords(clientX, clientY);
+  pointer.x = pointer.prevX = pos.x;
+  pointer.y = pointer.prevY = pos.y;
+  pointer.isDown = true;
+  pointer.inside = true;
+
+  // 檢查是否點擊到貓咪 (由下往上優先選取前景貓咪)
+  const sortedCats = [...cats].sort((a, b) => b.y - a.y);
+  const clickedCat = sortedCats.find(c => Math.hypot(pos.x - c.x, pos.y - c.y) <= c.radius + 12);
+  if (clickedCat) {
+    selectedCat = clickedCat;
+    updateCatInfoCard();
+    if (currentTool === 'pet' || currentTool === 'brush') {
+      sound.playMeow();
+      clickedCat.state = 'HAPPY';
+      clickedCat.stateTimer = 1.2;
+      spawnParticle(clickedCat.x, clickedCat.y - 30, currentTool === 'brush' ? 'sparkle' : 'heart');
+    }
+    return;
+  }
+
+  // 若點擊地板且使用餵食或貓草球
+  if (pos.y >= 390 && pos.y <= 700) {
+    if (currentTool === 'feed') {
+      if (foods.length >= 4) foods.shift();
+      foods.push({ x: pos.x, y: pos.y, claimedBy: null });
+      sound.playPop(false);
+    } else if (currentTool === 'catnip') {
+      if (catnips.length >= 3) catnips.shift();
+      catnips.push({ x: pos.x, y: pos.y, life: 14 });
+      sound.playPop(true);
+      spawnParticle(pos.x, pos.y - 10, 'leaf');
+    }
+  }
+}
+
+function handlePointerMove(clientX, clientY) {
+  const pos = getCanvasCoords(clientX, clientY);
+  const dx = pos.x - pointer.x;
+  const dy = pos.y - pointer.y;
+  pointer.speed = Math.hypot(dx, dy);
+  pointer.prevX = pointer.x;
+  pointer.prevY = pointer.y;
+  pointer.x = pos.x;
+  pointer.y = pos.y;
+  pointer.inside = true;
+
+  if (gameState !== 'PLAYING' || !pointer.isDown) return;
+
+  if (currentTool === 'pet' || currentTool === 'brush') {
+    cats.forEach(c => {
+      if (Math.hypot(pos.x - c.x, pos.y - c.y) <= c.radius + 16) {
+        selectedCat = c;
+        if (currentTool === 'pet') {
+          c.onPet(Math.min(25, pointer.speed));
+        } else {
+          c.onBrush(Math.min(25, pointer.speed));
+        }
+      }
+    });
+  }
+}
+
+function handlePointerUp() {
+  pointer.isDown = false;
+  pointer.speed = 0;
+}
+
+canvas.addEventListener('mousedown', e => handlePointerDown(e.clientX, e.clientY));
+window.addEventListener('mousemove', e => handlePointerMove(e.clientX, e.clientY));
+window.addEventListener('mouseup', handlePointerUp);
+canvas.addEventListener('mouseleave', () => { pointer.inside = false; });
+
+canvas.addEventListener('touchstart', e => {
+  e.preventDefault();
+  if (e.touches.length > 0) {
+    handlePointerDown(e.touches[0].clientX, e.touches[0].clientY);
+  }
+}, { passive: false });
+
+canvas.addEventListener('touchmove', e => {
+  e.preventDefault();
+  if (e.touches.length > 0) {
+    handlePointerMove(e.touches[0].clientX, e.touches[0].clientY);
+  }
+}, { passive: false });
+
+canvas.addEventListener('touchend', e => {
+  e.preventDefault();
+  handlePointerUp();
+});
+
+// UI 按鈕事件綁定
+document.getElementById('btn-start-game').addEventListener('click', () => {
+  sound.init();
+  sound.playPop(true);
+  sound.playMeow();
+  document.getElementById('screen-start').classList.add('hidden');
+  gameState = 'PLAYING';
+  updateCatInfoCard();
+});
+
+document.querySelectorAll('.tool-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    sound.playPop(false);
+    document.querySelectorAll('.tool-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    currentTool = btn.dataset.tool;
+  });
+});
+
+document.getElementById('btn-shop').addEventListener('click', () => {
+  if (gameState === 'START') return;
+  sound.playPop(true);
+  gameState = 'PAUSED';
+  renderShopItems();
+  document.getElementById('screen-shop').classList.remove('hidden');
+});
+
+document.getElementById('btn-close-shop').addEventListener('click', () => {
+  sound.playPop(false);
+  document.getElementById('screen-shop').classList.add('hidden');
+  gameState = 'PLAYING';
+});
+
+document.getElementById('btn-mute').addEventListener('click', () => {
+  const muted = sound.toggleMute();
+  document.getElementById('btn-mute').textContent = muted ? '🔇' : '🔊';
+  document.getElementById('btn-toggle-sound-modal').textContent = muted ? '🔇 音效：關閉' : '🔊 音效：開啟';
+});
+
+document.getElementById('btn-toggle-sound-modal').addEventListener('click', () => {
+  document.getElementById('btn-mute').click();
+});
+
+document.getElementById('btn-pause').addEventListener('click', () => {
+  if (gameState === 'START') return;
+  sound.playPop(false);
+  gameState = 'PAUSED';
+  document.getElementById('screen-pause').classList.remove('hidden');
+});
+
+document.getElementById('btn-resume').addEventListener('click', () => {
+  sound.playPop(true);
+  document.getElementById('screen-pause').classList.add('hidden');
+  gameState = 'PLAYING';
+});
+
+document.getElementById('btn-continue-play').addEventListener('click', () => {
+  sound.playPop(true);
+  document.getElementById('screen-milestone').classList.add('hidden');
+  gameState = 'PLAYING';
+});
+
+document.getElementById('btn-reset-save').addEventListener('click', () => {
+  localStorage.removeItem('purrfect_cafe_save_v1');
+  saveData = JSON.parse(JSON.stringify(DEFAULT_SAVE));
+  cats = [];
+  foods = [];
+  catnips = [];
+  selectedCat = null;
+  spawnCatTimer = 120;
+  syncCatsFromSave();
+  updateHUD();
+  sound.playPop(false);
+  document.getElementById('screen-pause').classList.add('hidden');
+  gameState = 'PLAYING';
+});
+
+// ==================== 9. 主遊戲迴圈 ====================
+let lastTimestamp = performance.now();
+
+function gameLoop(timestamp) {
+  const dt = Math.min(0.05, (timestamp - lastTimestamp) / 1000);
+  lastTimestamp = timestamp;
+
+  ctx.clearRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+  drawCafeBackground(dt);
+
+  if (gameState === 'PLAYING') {
+    // 定時增加新貓咪計時器（每 2 分鐘一隻）
+    if (cats.length < MAX_CAFE_CATS) {
+      spawnCatTimer -= dt;
+      if (spawnCatTimer <= 0) {
+        spawnCatTimer = 120;
+        spawnNewCat();
+      }
+    }
+
+    cats.forEach(cat => {
+      // 自然隨機貓叫與眨眼
+      cat.blinkTimer -= dt;
+      if (cat.blinkTimer <= 0) {
+        cat.isBlinking = !cat.isBlinking;
+        cat.blinkTimer = cat.isBlinking ? 0.16 : (2.5 + Math.random() * 3.5);
+      }
+      if (cat.state !== 'SLEEP') {
+        cat.meowTimer -= dt;
+        if (cat.meowTimer <= 0) {
+          cat.meowTimer = 10 + Math.random() * 16;
+          sound.playMeow();
+          floatingTexts.push({
+            x: cat.x,
+            y: cat.y - 42,
+            text: '喵～♪',
+            alpha: 1.0,
+            vy: -22
+          });
+        }
+      }
+      cat.update(dt);
+    });
+
+    updateCatInfoCard();
+  }
+
+  // 依照 Y 軸深度排序繪製貓咪與食物
+  drawFoodsAndToys(dt);
+  const renderOrder = [...cats].sort((a, b) => a.y - b.y);
+  renderOrder.forEach(cat => cat.draw(ctx));
+
+  updateAndDrawEffects(dt);
+  pointer.speed *= 0.8;
+
+  requestAnimationFrame(gameLoop);
+}
+
+// 初始化並啟動
+syncCatsFromSave();
+updateHUD();
+requestAnimationFrame(gameLoop);
+</script>
+</body>
+</html>

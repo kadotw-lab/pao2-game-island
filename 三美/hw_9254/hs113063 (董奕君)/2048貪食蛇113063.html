@@ -1,0 +1,1715 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>2048 貪食蛇 (2048 Snake)</title>
+  <style>
+    /* ==========================================================================
+       全局樣式與經典 2048 溫暖極簡配色變數
+       ========================================================================== */
+    :root {
+      --bg-page: #faf8ef;
+      --bg-board: #bbada0;
+      --bg-cell: #cdc1b4;
+      --bg-card: #bbada0;
+      --text-dark: #776e65;
+      --text-light: #f9f6f2;
+      --btn-primary: #8f7a66;
+      --btn-primary-hover: #9f8b77;
+      --accent-gold: #edc22e;
+      --danger-red: #e05244;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      min-height: 100vh;
+      overflow: hidden;
+      background-color: var(--bg-page);
+      color: var(--text-dark);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", "PingFang TC", "Microsoft JhengHei", sans-serif;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      touch-action: none;
+    }
+
+    /* 主容器：RWD 自適應垂直置中佈局 */
+    .app-container {
+      width: 100%;
+      max-width: 520px;
+      height: 100vh;
+      height: 100dvh;
+      max-height: 860px;
+      padding: 10px 14px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+
+    /* ==========================================================================
+       頂部 HUD 資訊欄
+       ========================================================================== */
+    .hud-header {
+      width: 100%;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .title-group {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .game-title {
+      font-size: clamp(1.35rem, 4.8vw, 1.85rem);
+      font-weight: 800;
+      color: var(--text-dark);
+      line-height: 1.1;
+      letter-spacing: -0.5px;
+    }
+
+    .game-subtitle {
+      font-size: 0.72rem;
+      font-weight: 600;
+      color: #9e948a;
+      margin-top: 2px;
+    }
+
+    .stats-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .stat-box {
+      background-color: var(--bg-card);
+      color: var(--text-light);
+      padding: 5px 10px;
+      border-radius: 8px;
+      min-width: 62px;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      box-shadow: 0 2px 4px rgba(119, 110, 101, 0.12);
+    }
+
+    .stat-label {
+      font-size: 0.62rem;
+      font-weight: 700;
+      color: #eee4da;
+      letter-spacing: 0.5px;
+    }
+
+    .stat-value {
+      font-size: clamp(0.95rem, 3vw, 1.15rem);
+      font-weight: 800;
+      line-height: 1.2;
+    }
+
+    .stat-box.max-tile-box {
+      background-color: #d6a43b;
+    }
+
+    /* 控制按鈕列 */
+    .toolbar {
+      width: 100%;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .combo-badge {
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: #8f7a66;
+      background: #eee4da;
+      padding: 4px 10px;
+      border-radius: 20px;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .toolbar-buttons {
+      display: flex;
+      gap: 6px;
+    }
+
+    .icon-btn {
+      background-color: var(--btn-primary);
+      color: var(--text-light);
+      border: none;
+      border-radius: 8px;
+      padding: 6px 11px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      transition: transform 0.1s ease, background-color 0.15s ease;
+      box-shadow: 0 2px 4px rgba(0, 0, 0, 0.12);
+    }
+
+    .icon-btn:hover {
+      background-color: var(--btn-primary-hover);
+    }
+
+    .icon-btn:active {
+      transform: scale(0.95);
+    }
+
+    /* ==========================================================================
+       遊戲棋盤與狀態遮罩層
+       ========================================================================== */
+    .board-wrapper {
+      position: relative;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      border-radius: 12px;
+      background-color: var(--bg-board);
+      padding: 6px;
+      box-shadow: 0 8px 24px rgba(119, 110, 101, 0.22);
+      flex-shrink: 0;
+    }
+
+    canvas#gameCanvas {
+      display: block;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+
+    /* 遊戲狀態遮罩 (START / PAUSED / MILESTONE_2048 / GAME_OVER) */
+    .overlay {
+      position: absolute;
+      inset: 0;
+      border-radius: 12px;
+      background: rgba(250, 248, 239, 0.84);
+      backdrop-filter: blur(3px);
+      -webkit-backdrop-filter: blur(3px);
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      text-align: center;
+      padding: 18px;
+      z-index: 10;
+      opacity: 1;
+      transition: opacity 0.2s ease;
+    }
+
+    .overlay.hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .overlay-title {
+      font-size: clamp(1.45rem, 5.2vw, 2rem);
+      font-weight: 800;
+      color: var(--text-dark);
+      margin-bottom: 6px;
+    }
+
+    .overlay-title.gold {
+      color: #d49b1a;
+      text-shadow: 0 2px 10px rgba(237, 194, 46, 0.35);
+    }
+
+    .overlay-title.danger {
+      color: var(--danger-red);
+    }
+
+    .overlay-desc {
+      font-size: 0.86rem;
+      line-height: 1.5;
+      color: #776e65;
+      max-width: 320px;
+      margin-bottom: 14px;
+    }
+
+    .overlay-rules-card {
+      background: rgba(238, 228, 218, 0.94);
+      border-radius: 10px;
+      padding: 10px 14px;
+      margin-bottom: 14px;
+      text-align: left;
+      font-size: 0.78rem;
+      line-height: 1.6;
+      color: #6b6259;
+      width: 100%;
+      max-width: 310px;
+      box-shadow: 0 2px 8px rgba(119, 110, 101, 0.08);
+    }
+
+    .overlay-rules-card strong {
+      color: #4f4740;
+    }
+
+    .overlay-stats {
+      display: flex;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+
+    .overlay-stat-item {
+      background: #ede0c8;
+      padding: 8px 16px;
+      border-radius: 8px;
+      min-width: 96px;
+    }
+
+    .overlay-stat-item .label {
+      font-size: 0.7rem;
+      font-weight: 700;
+      color: #8f7a66;
+    }
+
+    .overlay-stat-item .val {
+      font-size: 1.25rem;
+      font-weight: 800;
+      color: var(--text-dark);
+    }
+
+    .overlay-actions {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 10px;
+    }
+
+    .action-btn {
+      background-color: var(--btn-primary);
+      color: var(--text-light);
+      border: none;
+      border-radius: 8px;
+      padding: 11px 22px;
+      font-size: 0.95rem;
+      font-weight: 800;
+      cursor: pointer;
+      box-shadow: 0 4px 10px rgba(143, 122, 102, 0.3);
+      transition: transform 0.1s ease, background-color 0.15s ease;
+    }
+
+    .action-btn:hover {
+      background-color: var(--btn-primary-hover);
+    }
+
+    .action-btn:active {
+      transform: scale(0.96);
+    }
+
+    .action-btn.gold {
+      background-color: #e0ae24;
+      box-shadow: 0 4px 12px rgba(224, 174, 36, 0.35);
+    }
+
+    .action-btn.gold:hover {
+      background-color: #ebb82d;
+    }
+
+    .shortcut-hint {
+      margin-top: 10px;
+      font-size: 0.72rem;
+      color: #9e948a;
+    }
+
+    /* ==========================================================================
+       規則提示條與行動裝置虛擬方向鍵 (D-Pad)
+       ========================================================================== */
+    .rules-legend {
+      width: 100%;
+      background-color: #eee4da;
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: clamp(0.7rem, 2.5vw, 0.78rem);
+      font-weight: 700;
+      color: var(--text-dark);
+      text-align: center;
+      flex-shrink: 0;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .legend-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+    }
+
+    .legend-divider {
+      color: #bbada0;
+    }
+
+    /* 虛擬方向鍵區（支援觸控與滑鼠點擊） */
+    .dpad-container {
+      display: grid;
+      grid-template-columns: repeat(3, 52px);
+      grid-template-rows: repeat(2, 42px);
+      gap: 6px;
+      justify-content: center;
+      align-items: center;
+      flex-shrink: 0;
+      margin-bottom: 2px;
+    }
+
+    .dpad-btn {
+      width: 52px;
+      height: 42px;
+      background-color: #e3d7c8;
+      color: var(--text-dark);
+      border: 2px solid #d1c3b2;
+      border-radius: 10px;
+      font-size: 1.05rem;
+      font-weight: 800;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      cursor: pointer;
+      box-shadow: 0 3px 0 #bbada0;
+      transition: transform 0.06s ease, background-color 0.1s ease;
+    }
+
+    .dpad-btn:active {
+      transform: translateY(2px);
+      box-shadow: 0 1px 0 #bbada0;
+      background-color: #d6c7b4;
+    }
+
+    .dpad-up { grid-column: 2; grid-row: 1; }
+    .dpad-left { grid-column: 1; grid-row: 2; }
+    .dpad-down { grid-column: 2; grid-row: 2; }
+    .dpad-right { grid-column: 3; grid-row: 2; }
+
+    @media (min-height: 760px) and (pointer: fine) {
+      .dpad-container {
+        grid-template-columns: repeat(3, 46px);
+        grid-template-rows: repeat(2, 36px);
+      }
+      .dpad-btn {
+        width: 46px;
+        height: 36px;
+        font-size: 0.95rem;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-container" id="appContainer">
+    <!-- 頂部 HUD 資訊區 -->
+    <header class="hud-header">
+      <div class="title-group">
+        <h1 class="game-title">2048 貪食蛇</h1>
+        <span class="game-subtitle">吞噬相同數字・連鎖倍增</span>
+      </div>
+      <div class="stats-group">
+        <div class="stat-box max-tile-box">
+          <span class="stat-label">MAX</span>
+          <span class="stat-value" id="hudMaxTile">4</span>
+        </div>
+        <div class="stat-box">
+          <span class="stat-label">SCORE</span>
+          <span class="stat-value" id="hudScore">0</span>
+        </div>
+        <div class="stat-box">
+          <span class="stat-label">BEST</span>
+          <span class="stat-value" id="hudBest">0</span>
+        </div>
+      </div>
+    </header>
+
+    <!-- 工具列：歷史最大數字紀錄與暫停、音效開關 -->
+    <div class="toolbar">
+      <div class="combo-badge" id="bestTileBadge">🏆 歷史最大：4</div>
+      <div class="toolbar-buttons">
+        <button class="icon-btn" id="btnPause" type="button" title="暫停/繼續 (P)">⏸ 暫停</button>
+        <button class="icon-btn" id="btnSound" type="button" title="切換音效">🔊 音效開</button>
+      </div>
+    </div>
+
+    <!-- 棋盤畫布與狀態遮罩 -->
+    <main class="board-wrapper" id="boardWrapper">
+      <canvas id="gameCanvas" width="420" height="420"></canvas>
+
+      <!-- 動態狀態覆蓋層 -->
+      <div class="overlay" id="overlay">
+        <h2 class="overlay-title" id="overlayTitle">2048 貪食蛇</h2>
+        <p class="overlay-desc" id="overlayDesc">吞噬相同數字倍增蛇頭，將較小數字串在蛇尾觸發連鎖合併！</p>
+
+        <div class="overlay-rules-card" id="overlayRules">
+          <div>🟢 <strong>數字 ＝ 蛇頭</strong>：直接吸收並翻倍（×2）</div>
+          <div>🟡 <strong>數字 ＜ 蛇頭</strong>：接在蛇尾，相鄰相同數字自動連鎖合併</div>
+          <div>🔴 <strong>數字 ＞ 蛇頭</strong>：無法吞噬，撞上即結束！</div>
+        </div>
+
+        <div class="overlay-stats hidden" id="overlayStats">
+          <div class="overlay-stat-item">
+            <div class="label">本局得分</div>
+            <div class="val" id="finalScore">0</div>
+          </div>
+          <div class="overlay-stat-item">
+            <div class="label">最大數字</div>
+            <div class="val" id="finalMaxTile">4</div>
+          </div>
+        </div>
+
+        <div class="overlay-actions" id="overlayActions">
+          <button class="action-btn" id="btnPrimaryAction" type="button">開始遊戲</button>
+          <button class="action-btn gold hidden" id="btnSecondaryAction" type="button">繼續無盡挑戰</button>
+        </div>
+
+        <div class="shortcut-hint" id="shortcutHint">按 Enter / 空白鍵 或點擊按鈕開始</div>
+      </div>
+    </main>
+
+    <!-- 規則提示條 -->
+    <div class="rules-legend">
+      <span class="legend-tag">[= 蛇頭] 合併翻倍</span>
+      <span class="legend-divider">｜</span>
+      <span class="legend-tag">[&lt; 蛇頭] 接在蛇尾</span>
+      <span class="legend-divider">｜</span>
+      <span class="legend-tag" style="color:#c94032;">[&gt; 蛇頭] 撞毀結束</span>
+    </div>
+
+    <!-- 虛擬方向鍵（方便手機/平板單手或滑鼠點擊操作） -->
+    <div class="dpad-container" aria-label="方向控制鍵">
+      <button class="dpad-btn dpad-up" data-dir="UP" type="button" aria-label="向上">▲</button>
+      <button class="dpad-btn dpad-left" data-dir="LEFT" type="button" aria-label="向左">◀</button>
+      <button class="dpad-btn dpad-down" data-dir="DOWN" type="button" aria-label="向下">▼</button>
+      <button class="dpad-btn dpad-right" data-dir="RIGHT" type="button" aria-label="向右">▶</button>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * ============================================================================
+     * 《2048 貪食蛇 (2048 Snake)》完整遊戲核心引擎
+     * 1. 安全儲存輔助模組 (SafeStorage - 防止沙盒 iframe / 無痕模式拋出 SecurityError)
+     * 2. Web Audio API 程式化合成音效系統 (SoundEngine)
+     * 3. 遊戲常數與經典 2048 色彩映射表
+     * 4. 有限狀態機 (START / PLAYING / PAUSED / MILESTONE_2048 / GAME_OVER)
+     * 5. 吞噬與連鎖合併演算法 (Chain Merge) 與防卡死食物生成系統
+     * 6. 60fps 線性插值 (Lerp) 平滑渲染、粒子爆發、飄浮文字與畫面震動特效
+     * ============================================================================
+     */
+
+    (function () {
+      'use strict';
+
+      /* --------------------------------------------------------------------------
+         1. 安全本地儲存輔助模組 (防沙盒 iframe SecurityError 導致空白)
+         -------------------------------------------------------------------------- */
+      const memoryFallbackStorage = {};
+      const safeStorage = {
+        getItem(key) {
+          try {
+            if (typeof window !== 'undefined' && window.localStorage) {
+              const val = window.localStorage.getItem(key);
+              if (val !== null) return val;
+            }
+          } catch (err) {
+            // 沙盒環境或無痕模式禁止存取 localStorage 時，靜默退回記憶體變數
+          }
+          return Object.prototype.hasOwnProperty.call(memoryFallbackStorage, key)
+            ? memoryFallbackStorage[key]
+            : null;
+        },
+        setItem(key, value) {
+          memoryFallbackStorage[key] = String(value);
+          try {
+            if (typeof window !== 'undefined' && window.localStorage) {
+              window.localStorage.setItem(key, String(value));
+            }
+          } catch (err) {
+            // 忽略儲存限制錯誤，保持記憶體紀錄運作
+          }
+        }
+      };
+
+      /* --------------------------------------------------------------------------
+         2. 遊戲常數與經典 2048 配色設定
+         -------------------------------------------------------------------------- */
+      const GRID_SIZE = 10;          // 10 x 10 正方形網格
+      const TARGET_FOOD_COUNT = 3;   // 場上隨時維持 3 個數字方塊
+      const BASE_TICK_MS = 220;      // 基礎移動間隔 (ms/格)
+      const MIN_TICK_MS = 120;       // 最快移動間隔上限 (ms/格)
+
+      const STORAGE_KEYS = {
+        BEST_SCORE: 'snake2048_best_score_v1',
+        BEST_TILE: 'snake2048_best_tile_v1',
+        MUTED: 'snake2048_muted_v1'
+      };
+
+      // 有限狀態機狀態枚舉
+      const GameState = {
+        START: 'START',
+        PLAYING: 'PLAYING',
+        PAUSED: 'PAUSED',
+        MILESTONE_2048: 'MILESTONE_2048',
+        GAME_OVER: 'GAME_OVER'
+      };
+
+      // 方向向量定義
+      const Directions = {
+        UP:    { x: 0, y: -1, name: 'UP' },
+        DOWN:  { x: 0, y: 1,  name: 'DOWN' },
+        LEFT:  { x: -1, y: 0, name: 'LEFT' },
+        RIGHT: { x: 1, y: 0,  name: 'RIGHT' }
+      };
+
+      // 經典 2048 數字方塊色彩配置
+      const TILE_STYLES = {
+        2:    { bg: '#eee4da', text: '#776e65', glow: null },
+        4:    { bg: '#ede0c8', text: '#776e65', glow: null },
+        8:    { bg: '#f2b179', text: '#f9f6f2', glow: null },
+        16:   { bg: '#f59563', text: '#f9f6f2', glow: null },
+        32:   { bg: '#f67c5f', text: '#f9f6f2', glow: null },
+        64:   { bg: '#f65e3b', text: '#f9f6f2', glow: null },
+        128:  { bg: '#edcf72', text: '#f9f6f2', glow: 'rgba(237, 207, 114, 0.35)' },
+        256:  { bg: '#edcc61', text: '#f9f6f2', glow: 'rgba(237, 204, 97, 0.45)' },
+        512:  { bg: '#edc850', text: '#f9f6f2', glow: 'rgba(237, 200, 80, 0.55)' },
+        1024: { bg: '#edc53f', text: '#f9f6f2', glow: 'rgba(237, 197, 63, 0.7)' },
+        2048: { bg: '#edc22e', text: '#f9f6f2', glow: 'rgba(237, 194, 46, 0.85)' }
+      };
+
+      function getTileStyle(value) {
+        if (TILE_STYLES[value]) return TILE_STYLES[value];
+        // 超過 2048 的無盡高分數字使用璀璨深金風格
+        return {
+          bg: '#3c3a32',
+          text: '#f9f6f2',
+          glow: 'rgba(237, 194, 46, 0.9)'
+        };
+      }
+
+      /* --------------------------------------------------------------------------
+         3. Web Audio API 程式化合成音效系統（無任何外部音檔）
+         -------------------------------------------------------------------------- */
+      class SoundEngine {
+        constructor() {
+          this.ctx = null;
+          this.muted = safeStorage.getItem(STORAGE_KEYS.MUTED) === 'true';
+        }
+
+        // 在首次使用者互動時初始化或喚醒 AudioContext
+        unlock() {
+          try {
+            if (!this.ctx) {
+              const AudioCtx = window.AudioContext || window.webkitAudioContext;
+              if (AudioCtx) {
+                this.ctx = new AudioCtx();
+              }
+            }
+            if (this.ctx && this.ctx.state === 'suspended') {
+              this.ctx.resume();
+            }
+          } catch (err) {
+            // 忽略瀏覽器音訊權限限制錯誤
+          }
+        }
+
+        toggleMute() {
+          this.muted = !this.muted;
+          safeStorage.setItem(STORAGE_KEYS.MUTED, String(this.muted));
+          if (!this.muted) {
+            this.unlock();
+            this.playClick();
+          }
+          return this.muted;
+        }
+
+        // 輕快按鍵點擊音
+        playClick() {
+          if (this.muted) return;
+          this.unlock();
+          if (!this.ctx) return;
+
+          try {
+            const now = this.ctx.currentTime;
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(520, now);
+            osc.frequency.exponentialRampToValueAtTime(680, now + 0.05);
+
+            gain.gain.setValueAtTime(0.08, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.055);
+
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now);
+            osc.stop(now + 0.06);
+          } catch (e) {}
+        }
+
+        // 吞噬較小方塊：清脆氣泡音
+        playEatSmall() {
+          if (this.muted) return;
+          this.unlock();
+          if (!this.ctx) return;
+
+          try {
+            const now = this.ctx.currentTime;
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(320, now);
+            osc.frequency.exponentialRampToValueAtTime(620, now + 0.11);
+
+            gain.gain.setValueAtTime(0.16, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now);
+            osc.stop(now + 0.13);
+          } catch (e) {}
+        }
+
+        // 數字合併與連鎖反應：隨 Combo 次數提升音高的和諧木琴/鋼琴音階
+        playMerge(comboLevel) {
+          if (this.muted) return;
+          this.unlock();
+          if (!this.ctx) return;
+
+          try {
+            const now = this.ctx.currentTime;
+            const pentatonic = [
+              523.25,  // C5
+              587.33,  // D5
+              659.25,  // E5
+              783.99,  // G5
+              880.00,  // A5
+              1046.50, // C6
+              1174.66, // D6
+              1318.51, // E6
+              1567.98  // G6
+            ];
+            const idx = Math.min(Math.max(0, comboLevel - 1), pentatonic.length - 1);
+            const baseFreq = pentatonic[idx];
+
+            [1, 1.5].forEach((ratio, i) => {
+              const osc = this.ctx.createOscillator();
+              const gain = this.ctx.createGain();
+              osc.type = i === 0 ? 'sine' : 'triangle';
+              osc.frequency.setValueAtTime(baseFreq * ratio, now);
+
+              const vol = i === 0 ? 0.18 : 0.06;
+              gain.gain.setValueAtTime(vol, now);
+              gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+
+              osc.connect(gain);
+              gain.connect(this.ctx.destination);
+              osc.start(now);
+              osc.stop(now + 0.25);
+            });
+          } catch (e) {}
+        }
+
+        // 達成 2048 里程碑：明亮三和弦勝利音效
+        playMilestone2048() {
+          if (this.muted) return;
+          this.unlock();
+          if (!this.ctx) return;
+
+          try {
+            const notes = [523.25, 659.25, 783.99, 1046.50]; // C5 E5 G5 C6
+            notes.forEach((freq, idx) => {
+              const start = this.ctx.currentTime + idx * 0.09;
+              const osc = this.ctx.createOscillator();
+              const gain = this.ctx.createGain();
+              osc.type = 'triangle';
+              osc.frequency.setValueAtTime(freq, start);
+
+              gain.gain.setValueAtTime(0.18, start);
+              gain.gain.exponentialRampToValueAtTime(0.001, start + 0.45);
+
+              osc.connect(gain);
+              gain.connect(this.ctx.destination);
+              osc.start(start);
+              osc.stop(start + 0.46);
+            });
+          } catch (e) {}
+        }
+
+        // 遊戲結束：低沉下滑提示音
+        playGameOver() {
+          if (this.muted) return;
+          this.unlock();
+          if (!this.ctx) return;
+
+          try {
+            const now = this.ctx.currentTime;
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(240, now);
+            osc.frequency.exponentialRampToValueAtTime(75, now + 0.42);
+
+            const filter = this.ctx.createBiquadFilter();
+            filter.type = 'lowpass';
+            filter.frequency.setValueAtTime(650, now);
+
+            gain.gain.setValueAtTime(0.16, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.44);
+
+            osc.connect(filter);
+            filter.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now);
+            osc.stop(now + 0.45);
+          } catch (e) {}
+        }
+      }
+
+      /* --------------------------------------------------------------------------
+         4. DOM 參照與狀態變數初始化
+         -------------------------------------------------------------------------- */
+      const canvas = document.getElementById('gameCanvas');
+      const ctx = canvas.getContext('2d');
+      const boardWrapper = document.getElementById('boardWrapper');
+
+      const hudScore = document.getElementById('hudScore');
+      const hudBest = document.getElementById('hudBest');
+      const hudMaxTile = document.getElementById('hudMaxTile');
+      const bestTileBadge = document.getElementById('bestTileBadge');
+      const btnPause = document.getElementById('btnPause');
+      const btnSound = document.getElementById('btnSound');
+
+      const overlay = document.getElementById('overlay');
+      const overlayTitle = document.getElementById('overlayTitle');
+      const overlayDesc = document.getElementById('overlayDesc');
+      const overlayRules = document.getElementById('overlayRules');
+      const overlayStats = document.getElementById('overlayStats');
+      const finalScoreEl = document.getElementById('finalScore');
+      const finalMaxTileEl = document.getElementById('finalMaxTile');
+      const btnPrimaryAction = document.getElementById('btnPrimaryAction');
+      const btnSecondaryAction = document.getElementById('btnSecondaryAction');
+      const shortcutHint = document.getElementById('shortcutHint');
+
+      const sound = new SoundEngine();
+
+      // 遊戲運行狀態變數
+      let state = GameState.START;
+      let score = 0;
+      let bestScore = parseInt(safeStorage.getItem(STORAGE_KEYS.BEST_SCORE) || '0', 10) || 0;
+      let bestTileEver = parseInt(safeStorage.getItem(STORAGE_KEYS.BEST_TILE) || '4', 10) || 4;
+      let currentMaxTile = 4;
+      let hasReached2048 = false;
+      let gameOverReason = '';
+
+      // 貪食蛇與食物資料結構
+      let snake = [];       // [{ x, y, prevX, prevY, value, scale }]
+      let foods = [];       // [{ x, y, value, spawnTime }]
+      let currentDir = Directions.RIGHT;
+      let dirQueue = [];    // 最多容納 2 個指令的輸入緩衝佇列
+
+      // 時間步長與動畫特效
+      let lastFrameTime = 0;
+      let moveAccumulator = 0;
+      let tickProgress = 1; // 0 ~ 1 用於 Lerp 平滑插值
+      let shakeIntensity = 0;
+      let floatingTexts = []; // [{ x, y, text, color, alpha, vy, scale }]
+      let particles = [];     // [{ x, y, vx, vy, color, size, alpha }]
+
+      // Canvas 尺寸與 DPR（預設給予明確正數避免任何 0 尺寸狀態）
+      let canvasLogicalSize = 420;
+      let cellSize = 42;
+
+      /* --------------------------------------------------------------------------
+         5. RWD 畫布自適應與高 DPI 縮放（保證明確正數寬高）
+         -------------------------------------------------------------------------- */
+      function resizeCanvas() {
+        const vw = window.innerWidth || document.documentElement.clientWidth || 420;
+        const vh = window.innerHeight || document.documentElement.clientHeight || 720;
+
+        // 嚴格確保正數寬高，絕不出現 width=0 或 height=0
+        const targetSize = Math.floor(Math.min(vw * 0.90, vh * 0.54, 480));
+        canvasLogicalSize = Math.max(260, targetSize);
+        cellSize = canvasLogicalSize / GRID_SIZE;
+
+        const dpr = Math.min(window.devicePixelRatio || 1, 3);
+        canvas.style.width = `${canvasLogicalSize}px`;
+        canvas.style.height = `${canvasLogicalSize}px`;
+        canvas.width = Math.max(260, Math.round(canvasLogicalSize * dpr));
+        canvas.height = Math.max(260, Math.round(canvasLogicalSize * dpr));
+
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+        // 尺寸調整後立即重繪一幀，確保畫面始終可見
+        if (snake.length > 0) {
+          render(performance.now());
+        }
+      }
+
+      /* --------------------------------------------------------------------------
+         6. 遊戲初始化與資料更新
+         -------------------------------------------------------------------------- */
+      function initGameData() {
+        score = 0;
+        currentMaxTile = 4;
+        hasReached2048 = false;
+        gameOverReason = '';
+        currentDir = Directions.RIGHT;
+        dirQueue = [];
+        moveAccumulator = 0;
+        tickProgress = 1;
+        shakeIntensity = 0;
+        floatingTexts = [];
+        particles = [];
+
+        // 初始貪食蛇：位於 10x10 棋盤中央偏左，長度為 2（蛇頭為 4，第二節為 2），向右移動
+        snake = [
+          { x: 4, y: 4, prevX: 4, prevY: 4, value: 4, scale: 1 },
+          { x: 3, y: 4, prevX: 3, prevY: 4, value: 2, scale: 1 }
+        ];
+
+        foods = [];
+        maintainFoods();
+        updateHUD();
+      }
+
+      // 計算目前移動間隔（隨最大數字微幅加快，最快 120ms/格）
+      function getCurrentTickInterval() {
+        const tier = Math.max(0, Math.log2(currentMaxTile / 4));
+        return Math.max(MIN_TICK_MS, Math.round(BASE_TICK_MS - tier * 11));
+      }
+
+      function updateHUD() {
+        hudScore.textContent = score.toLocaleString();
+        hudMaxTile.textContent = currentMaxTile;
+
+        if (score > bestScore) {
+          bestScore = score;
+          safeStorage.setItem(STORAGE_KEYS.BEST_SCORE, String(bestScore));
+        }
+        if (currentMaxTile > bestTileEver) {
+          bestTileEver = currentMaxTile;
+          safeStorage.setItem(STORAGE_KEYS.BEST_TILE, String(bestTileEver));
+        }
+
+        hudBest.textContent = bestScore.toLocaleString();
+        bestTileBadge.textContent = `🏆 歷史最大：${bestTileEver}`;
+      }
+
+      function updateSoundButtonUI() {
+        btnSound.textContent = sound.muted ? '🔇 音效關' : '🔊 音效開';
+      }
+
+      /* --------------------------------------------------------------------------
+         7. 場上數字方塊生成與防卡死演算法
+         -------------------------------------------------------------------------- */
+      function maintainFoods() {
+        const headValue = snake[0].value;
+
+        while (foods.length < TARGET_FOOD_COUNT) {
+          const emptyCells = [];
+          for (let y = 0; y < GRID_SIZE; y++) {
+            for (let x = 0; x < GRID_SIZE; x++) {
+              const occupiedBySnake = snake.some(seg => seg.x === x && seg.y === y);
+              const occupiedByFood = foods.some(f => f.x === x && f.y === y);
+              if (!occupiedBySnake && !occupiedByFood) {
+                emptyCells.push({ x, y });
+              }
+            }
+          }
+
+          if (emptyCells.length === 0) break;
+
+          const chosenCell = emptyCells[Math.floor(Math.random() * emptyCells.length)];
+          let value = rollFoodValue(headValue);
+
+          // 防卡死機制：確保場上至少有 1 個方塊數值 <= 目前蛇頭數值
+          const hasEdibleAlready = foods.some(f => f.value <= headValue);
+          if (!hasEdibleAlready && value > headValue) {
+            value = Math.random() < 0.7 ? 2 : 4;
+          }
+
+          foods.push({
+            x: chosenCell.x,
+            y: chosenCell.y,
+            value: value,
+            spawnTime: performance.now() - 250 // 初始載入即完整呈現
+          });
+        }
+
+        // 二次安全確認：確保場上至少有 1 個方塊數值 <= 目前蛇頭數值
+        if (foods.length > 0 && !foods.some(f => f.value <= headValue)) {
+          foods[0].value = Math.min(headValue, 4);
+        }
+      }
+
+      // 依機率權重決定生成數值：2 (65%), 4 (25%), 8 或 16 (10% 且不超過蛇頭數值)
+      function rollFoodValue(headValue) {
+        const r = Math.random();
+        if (r < 0.65) {
+          return 2;
+        } else if (r < 0.90) {
+          return 4;
+        } else {
+          if (headValue >= 16) {
+            return Math.random() < 0.5 ? 8 : 16;
+          } else if (headValue >= 8) {
+            return 8;
+          } else {
+            return 4;
+          }
+        }
+      }
+
+      /* --------------------------------------------------------------------------
+         8. 遊戲核心邏輯步進 (移動、吞噬與連鎖合併 Chain Merge)
+         -------------------------------------------------------------------------- */
+      function stepGameLogic() {
+        // 從輸入緩衝佇列取出下一個有效方向
+        if (dirQueue.length > 0) {
+          currentDir = dirQueue.shift();
+        }
+
+        const head = snake[0];
+        const nextX = head.x + currentDir.x;
+        const nextY = head.y + currentDir.y;
+
+        // 1. 檢查邊界牆壁碰撞
+        if (nextX < 0 || nextX >= GRID_SIZE || nextY < 0 || nextY >= GRID_SIZE) {
+          triggerGameOver('撞到了邊界牆壁！');
+          return;
+        }
+
+        // 2. 檢查目標格是否有數字方塊
+        const foodIndex = foods.findIndex(f => f.x === nextX && f.y === nextY);
+        const targetFood = foodIndex !== -1 ? foods[foodIndex] : null;
+
+        // 若撞上數值大於蛇頭的方塊 -> 立即結束
+        if (targetFood && targetFood.value > head.value) {
+          triggerGameOver(`撞上了比蛇頭更大的數字 (${targetFood.value})！`);
+          return;
+        }
+
+        // 判斷此回合是否會在蛇尾新增一節 (V < head.value)
+        const willAppendTail = targetFood && targetFood.value < head.value;
+
+        // 3. 檢查自身身體碰撞（若未增加長度，舊蛇尾移開的位置不算碰撞）
+        const collisionCheckLength = willAppendTail ? snake.length : snake.length - 1;
+        for (let i = 0; i < collisionCheckLength; i++) {
+          if (snake[i].x === nextX && snake[i].y === nextY) {
+            triggerGameOver('撞到了自己的身體！');
+            return;
+          }
+        }
+
+        // 4. 執行蛇身座標前進
+        const oldPositions = snake.map(seg => ({ x: seg.x, y: seg.y }));
+        for (let i = 0; i < snake.length; i++) {
+          snake[i].prevX = snake[i].x;
+          snake[i].prevY = snake[i].y;
+          if (i === 0) {
+            snake[i].x = nextX;
+            snake[i].y = nextY;
+          } else {
+            snake[i].x = oldPositions[i - 1].x;
+            snake[i].y = oldPositions[i - 1].y;
+          }
+        }
+        tickProgress = 0;
+
+        // 5. 處理吞噬與連鎖合併
+        if (targetFood) {
+          foods.splice(foodIndex, 1);
+          const V = targetFood.value;
+          let comboCount = 0;
+          let unlocked2048Now = false;
+
+          if (V === head.value) {
+            // 情況 A：V === 蛇頭數值 -> 蛇頭直接吸收並翻倍，不增加蛇身長度
+            head.value *= 2;
+            head.scale = 1.32;
+            score += head.value;
+            comboCount = 1;
+
+            sound.playMerge(comboCount);
+            spawnParticles(head.x, head.y, getTileStyle(head.value).bg, 12);
+            spawnFloatingText(head.x, head.y, `+${head.value}`, '#d49b1a', 1.1);
+
+            if (head.value >= 128) triggerShake(4);
+            if (head.value === 2048 && !hasReached2048) {
+              hasReached2048 = true;
+              unlocked2048Now = true;
+            }
+          } else if (V < head.value) {
+            // 情況 B：V < 蛇頭數值 -> 作為新節點接在蛇尾末端
+            const tailAnchor = oldPositions[oldPositions.length - 1];
+            snake.push({
+              x: tailAnchor.x,
+              y: tailAnchor.y,
+              prevX: tailAnchor.x,
+              prevY: tailAnchor.y,
+              value: V,
+              scale: 1.25
+            });
+            score += V;
+            sound.playEatSmall();
+            spawnFloatingText(head.x, head.y, `+${V}`, '#776e65', 0.95);
+          }
+
+          // 情況 C：連鎖合併檢查 (Chain Merge)
+          // 使用 while 迴圈從蛇尾向蛇頭方向掃描整條蛇身陣列，相鄰相同數字自動併入前方
+          let mergedInPass = true;
+          while (mergedInPass) {
+            mergedInPass = false;
+            for (let i = snake.length - 2; i >= 0; i--) {
+              if (snake[i].value === snake[i + 1].value) {
+                const frontSeg = snake[i];
+                const newVal = frontSeg.value * 2;
+                frontSeg.value = newVal;
+                frontSeg.scale = 1.34;
+
+                // 讓後方其餘節點向前遞補位置，保持蛇身連續無斷層
+                for (let j = snake.length - 1; j > i + 1; j--) {
+                  snake[j].prevX = snake[j].x;
+                  snake[j].prevY = snake[j].y;
+                  snake[j].x = snake[j - 1].x;
+                  snake[j].y = snake[j - 1].y;
+                }
+                snake.splice(i + 1, 1);
+
+                score += newVal;
+                comboCount += 1;
+
+                sound.playMerge(comboCount);
+                spawnParticles(frontSeg.x, frontSeg.y, getTileStyle(newVal).bg, 14);
+
+                const label = comboCount > 1
+                  ? `+${newVal} (COMBO x${comboCount}!)`
+                  : `+${newVal}`;
+                spawnFloatingText(frontSeg.x, frontSeg.y, label, '#e07b24', comboCount > 1 ? 1.18 : 1.05);
+
+                if (newVal >= 128) triggerShake(Math.min(8, 3 + comboCount));
+                if (newVal === 2048 && !hasReached2048) {
+                  hasReached2048 = true;
+                  unlocked2048Now = true;
+                }
+
+                mergedInPass = true;
+                break; // 重新開始 while 掃描，處理多段連鎖反應
+              }
+            }
+          }
+
+          // 更新目前最大數字並補充場上食物
+          currentMaxTile = Math.max(currentMaxTile, ...snake.map(s => s.value));
+          updateHUD();
+          maintainFoods();
+
+          // 若本回合首次達成 2048，彈出祝賀視窗
+          if (unlocked2048Now) {
+            sound.playMilestone2048();
+            setGameState(GameState.MILESTONE_2048);
+          }
+        }
+      }
+
+      /* --------------------------------------------------------------------------
+         9. 遊戲狀態管理 (5 狀態機)
+         -------------------------------------------------------------------------- */
+      function setGameState(newState) {
+        state = newState;
+
+        overlayRules.classList.add('hidden');
+        overlayStats.classList.add('hidden');
+        btnSecondaryAction.classList.add('hidden');
+        overlayTitle.className = 'overlay-title';
+
+        if (state === GameState.PLAYING) {
+          overlay.classList.add('hidden');
+          btnPause.textContent = '⏸ 暫停';
+          lastFrameTime = performance.now();
+          return;
+        }
+
+        overlay.classList.remove('hidden');
+
+        if (state === GameState.START) {
+          overlayTitle.textContent = '2048 貪食蛇';
+          overlayDesc.textContent = '吞噬相同數字倍增蛇頭，將較小數字串在蛇尾觸發連鎖合併！';
+          overlayRules.classList.remove('hidden');
+          btnPrimaryAction.textContent = '開始遊戲';
+          shortcutHint.textContent = '按 Enter / 空白鍵 或點擊按鈕開始';
+        } else if (state === GameState.PAUSED) {
+          overlayTitle.textContent = '遊戲暫停';
+          overlayDesc.textContent = '休息一下，準備好隨時繼續挑戰！';
+          btnPrimaryAction.textContent = '繼續遊戲';
+          btnSecondaryAction.textContent = '重新開始';
+          btnSecondaryAction.classList.remove('hidden');
+          btnPause.textContent = '▶ 繼續';
+          shortcutHint.textContent = '按 P 或空白鍵繼續遊戲';
+        } else if (state === GameState.MILESTONE_2048) {
+          overlayTitle.textContent = '🎉 達成 2048！';
+          overlayTitle.classList.add('gold');
+          overlayDesc.textContent = '太厲害了！你成功合成了傳說中的 2048 蛇頭！要繼續挑戰無盡高分嗎？';
+          overlayStats.classList.remove('hidden');
+          finalScoreEl.textContent = score.toLocaleString();
+          finalMaxTileEl.textContent = currentMaxTile;
+          btnPrimaryAction.textContent = '繼續無盡挑戰';
+          btnSecondaryAction.textContent = '重新開始';
+          btnSecondaryAction.classList.remove('hidden');
+          shortcutHint.textContent = '按 Enter 繼續挑戰無盡模式';
+        } else if (state === GameState.GAME_OVER) {
+          overlayTitle.textContent = '遊戲結束';
+          overlayTitle.classList.add('danger');
+          overlayDesc.textContent = gameOverReason;
+          overlayStats.classList.remove('hidden');
+          finalScoreEl.textContent = score.toLocaleString();
+          finalMaxTileEl.textContent = currentMaxTile;
+          btnPrimaryAction.textContent = '再玩一局';
+          shortcutHint.textContent = '按 Enter 或空白鍵快速重新開始';
+        }
+      }
+
+      function triggerGameOver(reason) {
+        gameOverReason = reason;
+        triggerShake(9);
+        sound.playGameOver();
+        updateHUD();
+        setGameState(GameState.GAME_OVER);
+      }
+
+      /* --------------------------------------------------------------------------
+         10. 視覺動畫特效（粒子、飄浮文字、畫面震動）
+         -------------------------------------------------------------------------- */
+      function triggerShake(amount) {
+        shakeIntensity = Math.max(shakeIntensity, amount);
+      }
+
+      function spawnFloatingText(gridX, gridY, text, color, scale = 1) {
+        floatingTexts.push({
+          x: (gridX + 0.5) * cellSize,
+          y: (gridY + 0.3) * cellSize,
+          text,
+          color,
+          alpha: 1,
+          vy: -42,
+          scale
+        });
+      }
+
+      function spawnParticles(gridX, gridY, color, count) {
+        const cx = (gridX + 0.5) * cellSize;
+        const cy = (gridY + 0.5) * cellSize;
+        for (let i = 0; i < count; i++) {
+          const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.5;
+          const speed = 45 + Math.random() * 95;
+          particles.push({
+            x: cx,
+            y: cy,
+            vx: Math.cos(angle) * speed,
+            vy: Math.sin(angle) * speed,
+            color,
+            size: 4 + Math.random() * 4,
+            alpha: 1
+          });
+        }
+      }
+
+      function updateEffects(dt) {
+        // 蛇身節點彈跳縮放回彈
+        for (const seg of snake) {
+          if (seg.scale > 1) {
+            seg.scale = Math.max(1, seg.scale - dt * 2.4);
+          }
+        }
+
+        // 畫面震動衰減
+        if (shakeIntensity > 0) {
+          shakeIntensity = Math.max(0, shakeIntensity - dt * 32);
+        }
+
+        // 飄浮文字更新
+        for (let i = floatingTexts.length - 1; i >= 0; i--) {
+          const ft = floatingTexts[i];
+          ft.y += ft.vy * dt;
+          ft.alpha -= dt * 1.15;
+          if (ft.alpha <= 0) {
+            floatingTexts.splice(i, 1);
+          }
+        }
+
+        // 粒子特效更新
+        for (let i = particles.length - 1; i >= 0; i--) {
+          const p = particles[i];
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+          p.vx *= 0.94;
+          p.vy *= 0.94;
+          p.alpha -= dt * 1.8;
+          if (p.alpha <= 0) {
+            particles.splice(i, 1);
+          }
+        }
+      }
+
+      /* --------------------------------------------------------------------------
+         11. Canvas 60fps 渲染管線
+         -------------------------------------------------------------------------- */
+      function drawRoundedRect(x, y, w, h, r) {
+        const radius = Math.min(r, w / 2, h / 2);
+        ctx.beginPath();
+        ctx.moveTo(x + radius, y);
+        ctx.arcTo(x + w, y, x + w, y + h, radius);
+        ctx.arcTo(x + w, y + h, x, y + h, radius);
+        ctx.arcTo(x, y + h, x, y, radius);
+        ctx.arcTo(x, y, x + w, y, radius);
+        ctx.closePath();
+      }
+
+      function render(now) {
+        ctx.save();
+
+        // 處理畫面震動偏移
+        if (shakeIntensity > 0.1) {
+          const sx = (Math.random() - 0.5) * shakeIntensity;
+          const sy = (Math.random() - 0.5) * shakeIntensity;
+          ctx.translate(sx, sy);
+        }
+
+        // 1. 繪製棋盤底色與 10x10 空白格
+        ctx.fillStyle = '#bbada0';
+        ctx.fillRect(0, 0, canvasLogicalSize, canvasLogicalSize);
+
+        const gap = Math.max(3, cellSize * 0.09);
+        const cornerRadius = Math.max(5, cellSize * 0.16);
+
+        ctx.fillStyle = '#cdc1b4';
+        for (let y = 0; y < GRID_SIZE; y++) {
+          for (let x = 0; x < GRID_SIZE; x++) {
+            drawRoundedRect(
+              x * cellSize + gap / 2,
+              y * cellSize + gap / 2,
+              cellSize - gap,
+              cellSize - gap,
+              cornerRadius
+            );
+            ctx.fill();
+          }
+        }
+
+        // 2. 繪製場上待吞噬的數字方塊
+        const headValue = snake.length > 0 ? snake[0].value : 4;
+        for (const food of foods) {
+          const age = Math.max(0, (now - food.spawnTime) / 1000);
+          const spawnScale = Math.min(1, age * 6);
+          const pulse = 1 + Math.sin(now * 0.005 + food.x) * 0.03;
+          const totalScale = spawnScale * pulse;
+
+          const cx = (food.x + 0.5) * cellSize;
+          const cy = (food.y + 0.5) * cellSize;
+          const boxSize = (cellSize - gap) * totalScale;
+
+          const style = getTileStyle(food.value);
+          ctx.save();
+          ctx.translate(cx, cy);
+
+          if (style.glow) {
+            ctx.shadowColor = style.glow;
+            ctx.shadowBlur = 10;
+          }
+
+          drawRoundedRect(-boxSize / 2, -boxSize / 2, boxSize, boxSize, cornerRadius);
+          ctx.fillStyle = style.bg;
+          ctx.fill();
+          ctx.shadowBlur = 0;
+
+          // 若方塊數值大於蛇頭，繪製紅色虛線警示外框
+          if (food.value > headValue) {
+            ctx.save();
+            ctx.strokeStyle = '#e05244';
+            ctx.lineWidth = 2;
+            ctx.setLineDash([4, 3]);
+            drawRoundedRect(-boxSize / 2 + 1, -boxSize / 2 + 1, boxSize - 2, boxSize - 2, cornerRadius);
+            ctx.stroke();
+            ctx.restore();
+          } else if (food.value === headValue) {
+            // 若數值等於蛇頭，繪製細微白色高光框提示可直接翻倍
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+            ctx.lineWidth = 2;
+            drawRoundedRect(-boxSize / 2 + 1, -boxSize / 2 + 1, boxSize - 2, boxSize - 2, cornerRadius);
+            ctx.stroke();
+          }
+
+          drawTileNumber(food.value, style.text, boxSize);
+          ctx.restore();
+        }
+
+        // 3. 計算蛇身各節點的平滑插值座標 (Lerp)
+        const interpPoints = snake.map(seg => {
+          const ix = seg.prevX + (seg.x - seg.prevX) * tickProgress;
+          const iy = seg.prevY + (seg.y - seg.prevY) * tickProgress;
+          return {
+            cx: (ix + 0.5) * cellSize,
+            cy: (iy + 0.5) * cellSize,
+            value: seg.value,
+            scale: seg.scale
+          };
+        });
+
+        // 4. 繪製蛇身節點之間的平滑連接帶（由蛇尾往蛇頭繪製）
+        for (let i = interpPoints.length - 1; i >= 1; i--) {
+          const curr = interpPoints[i];
+          const prev = interpPoints[i - 1];
+          const dist = Math.hypot(prev.cx - curr.cx, prev.cy - curr.cy);
+
+          if (dist < cellSize * 1.6) {
+            const style = getTileStyle(curr.value);
+            ctx.save();
+            ctx.strokeStyle = style.bg;
+            ctx.lineWidth = (cellSize - gap) * 0.62;
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            ctx.moveTo(curr.cx, curr.cy);
+            ctx.lineTo(prev.cx, prev.cy);
+            ctx.stroke();
+            ctx.restore();
+          }
+        }
+
+        // 5. 繪製蛇身每個數字方塊節點（由蛇尾往蛇頭繪製，確保蛇頭在最上層）
+        for (let i = interpPoints.length - 1; i >= 0; i--) {
+          const pt = interpPoints[i];
+          const isHead = i === 0;
+          const style = getTileStyle(pt.value);
+          const baseBox = (cellSize - gap) * (isHead ? 1.03 : 0.95) * pt.scale;
+
+          ctx.save();
+          ctx.translate(pt.cx, pt.cy);
+
+          if (style.glow || isHead) {
+            ctx.shadowColor = style.glow || 'rgba(119, 110, 101, 0.28)';
+            ctx.shadowBlur = isHead ? 10 : 8;
+          }
+
+          drawRoundedRect(-baseBox / 2, -baseBox / 2, baseBox, baseBox, cornerRadius);
+          ctx.fillStyle = style.bg;
+          ctx.fill();
+          ctx.shadowBlur = 0;
+
+          // 蛇頭專屬高光邊框
+          if (isHead) {
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+            ctx.lineWidth = 2.4;
+            drawRoundedRect(-baseBox / 2 + 1, -baseBox / 2 + 1, baseBox - 2, baseBox - 2, cornerRadius);
+            ctx.stroke();
+          }
+
+          // 繪製數字（蛇頭數字稍微上移，留空間給可愛眼睛）
+          drawTileNumber(pt.value, style.text, baseBox, isHead ? -baseBox * 0.06 : 0);
+
+          // 繪製蛇頭隨移動方向轉動的可愛小眼睛
+          if (isHead) {
+            drawSnakeEyes(baseBox, currentDir);
+          }
+
+          ctx.restore();
+        }
+
+        // 6. 繪製爆發粒子
+        for (const p of particles) {
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, p.alpha);
+          ctx.fillStyle = p.color;
+          drawRoundedRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size, 2);
+          ctx.fill();
+          ctx.restore();
+        }
+
+        // 7. 繪製得分與連擊飄浮文字
+        for (const ft of floatingTexts) {
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, ft.alpha);
+          const fontSize = Math.round(cellSize * 0.36 * ft.scale);
+          ctx.font = `800 ${fontSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+
+          ctx.lineWidth = 3.5;
+          ctx.strokeStyle = 'rgba(250, 248, 239, 0.92)';
+          ctx.strokeText(ft.text, ft.x, ft.y);
+
+          ctx.fillStyle = ft.color;
+          ctx.fillText(ft.text, ft.x, ft.y);
+          ctx.restore();
+        }
+
+        ctx.restore();
+      }
+
+      // 依數字位數動態調整字體大小，確保在任何螢幕上清晰銳利
+      function drawTileNumber(value, color, boxSize, offsetY = 0) {
+        const text = String(value);
+        let scaleFactor = 0.46;
+        if (text.length === 3) scaleFactor = 0.38;
+        else if (text.length === 4) scaleFactor = 0.31;
+        else if (text.length >= 5) scaleFactor = 0.25;
+
+        const fontSize = Math.max(10, Math.round(boxSize * scaleFactor));
+        ctx.fillStyle = color;
+        ctx.font = `800 ${fontSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(text, 0, offsetY + 1);
+      }
+
+      // 繪製蛇頭的可愛雙眼（隨移動方向自動調整位置與瞳孔朝向）
+      function drawSnakeEyes(boxSize, dir) {
+        const eyeOffsetForward = boxSize * 0.27;
+        const eyeSpread = boxSize * 0.21;
+        const eyeRadius = Math.max(2.6, boxSize * 0.085);
+        const pupilRadius = eyeRadius * 0.55;
+
+        let e1 = { x: 0, y: 0 };
+        let e2 = { x: 0, y: 0 };
+
+        if (dir.name === 'RIGHT') {
+          e1 = { x: eyeOffsetForward, y: -eyeSpread };
+          e2 = { x: eyeOffsetForward, y: eyeSpread };
+        } else if (dir.name === 'LEFT') {
+          e1 = { x: -eyeOffsetForward, y: -eyeSpread };
+          e2 = { x: -eyeOffsetForward, y: eyeSpread };
+        } else if (dir.name === 'UP') {
+          e1 = { x: -eyeSpread, y: -eyeOffsetForward };
+          e2 = { x: eyeSpread, y: -eyeOffsetForward };
+        } else {
+          e1 = { x: -eyeSpread, y: eyeOffsetForward };
+          e2 = { x: eyeSpread, y: eyeOffsetForward };
+        }
+
+        [e1, e2].forEach(eye => {
+          // 眼白
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath();
+          ctx.arc(eye.x, eye.y, eyeRadius, 0, Math.PI * 2);
+          ctx.fill();
+
+          // 瞳孔（朝移動方向微偏）
+          ctx.fillStyle = '#3b3530';
+          ctx.beginPath();
+          ctx.arc(
+            eye.x + dir.x * (eyeRadius * 0.28),
+            eye.y + dir.y * (eyeRadius * 0.28),
+            pupilRadius,
+            0,
+            Math.PI * 2
+          );
+          ctx.fill();
+        });
+      }
+
+      /* --------------------------------------------------------------------------
+         12. 遊戲主迴圈 (60fps RequestAnimationFrame)
+         -------------------------------------------------------------------------- */
+      function gameLoop(now) {
+        if (!lastFrameTime) lastFrameTime = now;
+        const rawDt = (now - lastFrameTime) / 1000;
+        const dt = Math.min(Math.max(0, rawDt), 0.1);
+        lastFrameTime = now;
+
+        if (state === GameState.PLAYING) {
+          const tickInterval = getCurrentTickInterval();
+          moveAccumulator += dt * 1000;
+
+          while (moveAccumulator >= tickInterval && state === GameState.PLAYING) {
+            moveAccumulator -= tickInterval;
+            stepGameLogic();
+          }
+
+          tickProgress = Math.min(1, moveAccumulator / tickInterval);
+        }
+
+        updateEffects(dt);
+        render(now);
+        requestAnimationFrame(gameLoop);
+      }
+
+      /* --------------------------------------------------------------------------
+         13. 輸入控制（最多 2 步輸入緩衝佇列、鍵盤、觸控滑動與虛擬按鈕）
+         -------------------------------------------------------------------------- */
+      function enqueueDirection(newDir) {
+        if (!newDir || state !== GameState.PLAYING) return;
+        sound.unlock();
+
+        // 以佇列最後一個方向（若無則為目前方向）作為基準，防止 180 度直接迴轉自殺
+        const refDir = dirQueue.length > 0 ? dirQueue[dirQueue.length - 1] : currentDir;
+        const isSame = newDir.x === refDir.x && newDir.y === refDir.y;
+        const isOpposite = (newDir.x + refDir.x === 0) && (newDir.y + refDir.y === 0);
+
+        if (!isSame && !isOpposite && dirQueue.length < 2) {
+          dirQueue.push(newDir);
+        }
+      }
+
+      window.addEventListener('keydown', (e) => {
+        const key = e.key;
+
+        if (key === 'ArrowUp' || key === 'w' || key === 'W') {
+          e.preventDefault();
+          enqueueDirection(Directions.UP);
+        } else if (key === 'ArrowDown' || key === 's' || key === 'S') {
+          e.preventDefault();
+          enqueueDirection(Directions.DOWN);
+        } else if (key === 'ArrowLeft' || key === 'a' || key === 'A') {
+          e.preventDefault();
+          enqueueDirection(Directions.LEFT);
+        } else if (key === 'ArrowRight' || key === 'd' || key === 'D') {
+          e.preventDefault();
+          enqueueDirection(Directions.RIGHT);
+        } else if (key === 'p' || key === 'P') {
+          e.preventDefault();
+          togglePause();
+        } else if (key === ' ' || key === 'Enter') {
+          e.preventDefault();
+          handleQuickStateShortcut(key);
+        }
+      });
+
+      function togglePause() {
+        sound.playClick();
+        if (state === GameState.PLAYING) {
+          setGameState(GameState.PAUSED);
+        } else if (state === GameState.PAUSED) {
+          setGameState(GameState.PLAYING);
+        }
+      }
+
+      function handleQuickStateShortcut(key) {
+        sound.unlock();
+        if (state === GameState.START || state === GameState.GAME_OVER) {
+          sound.playClick();
+          initGameData();
+          setGameState(GameState.PLAYING);
+        } else if (state === GameState.MILESTONE_2048) {
+          sound.playClick();
+          setGameState(GameState.PLAYING);
+        } else if (state === GameState.PAUSED) {
+          sound.playClick();
+          setGameState(GameState.PLAYING);
+        } else if (state === GameState.PLAYING && key === ' ') {
+          togglePause();
+        }
+      }
+
+      // 手機/平板觸控滑動手勢 (Swipe)
+      let touchStartX = 0;
+      let touchStartY = 0;
+      const SWIPE_THRESHOLD = 22;
+
+      boardWrapper.addEventListener('touchstart', (e) => {
+        if (e.touches.length > 0) {
+          touchStartX = e.touches[0].clientX;
+          touchStartY = e.touches[0].clientY;
+          sound.unlock();
+        }
+      }, { passive: true });
+
+      boardWrapper.addEventListener('touchmove', (e) => {
+        e.preventDefault();
+      }, { passive: false });
+
+      boardWrapper.addEventListener('touchend', (e) => {
+        if (state !== GameState.PLAYING || e.changedTouches.length === 0) return;
+
+        const dx = e.changedTouches[0].clientX - touchStartX;
+        const dy = e.changedTouches[0].clientY - touchStartY;
+
+        if (Math.abs(dx) < SWIPE_THRESHOLD && Math.abs(dy) < SWIPE_THRESHOLD) {
+          return;
+        }
+
+        if (Math.abs(dx) > Math.abs(dy)) {
+          enqueueDirection(dx > 0 ? Directions.RIGHT : Directions.LEFT);
+        } else {
+          enqueueDirection(dy > 0 ? Directions.DOWN : Directions.UP);
+        }
+      }, { passive: true });
+
+      // 虛擬方向鍵 (D-Pad) 支援觸控與滑鼠點擊
+      document.querySelectorAll('.dpad-btn').forEach(btn => {
+        const triggerDir = (e) => {
+          e.preventDefault();
+          const dirName = btn.getAttribute('data-dir');
+          if (Directions[dirName]) {
+            enqueueDirection(Directions[dirName]);
+          }
+        };
+        btn.addEventListener('touchstart', triggerDir, { passive: false });
+        btn.addEventListener('mousedown', triggerDir);
+      });
+
+      // UI 按鈕事件綁定
+      btnPause.addEventListener('click', () => {
+        if (state === GameState.PLAYING || state === GameState.PAUSED) {
+          togglePause();
+        }
+      });
+
+      btnSound.addEventListener('click', () => {
+        sound.toggleMute();
+        updateSoundButtonUI();
+      });
+
+      btnPrimaryAction.addEventListener('click', () => {
+        sound.playClick();
+        if (state === GameState.START || state === GameState.GAME_OVER) {
+          initGameData();
+          setGameState(GameState.PLAYING);
+        } else if (state === GameState.PAUSED || state === GameState.MILESTONE_2048) {
+          setGameState(GameState.PLAYING);
+        }
+      });
+
+      btnSecondaryAction.addEventListener('click', () => {
+        sound.playClick();
+        initGameData();
+        setGameState(GameState.PLAYING);
+      });
+
+      window.addEventListener('resize', resizeCanvas);
+      window.addEventListener('DOMContentLoaded', resizeCanvas);
+      window.addEventListener('load', resizeCanvas);
+
+      /* --------------------------------------------------------------------------
+         14. 啟動遊戲與立即渲染首幀
+         -------------------------------------------------------------------------- */
+      updateSoundButtonUI();
+      initGameData();
+      resizeCanvas();
+      setGameState(GameState.START);
+      render(performance.now());
+      requestAnimationFrame(gameLoop);
+    })();
+  </script>
+</body>
+</html>

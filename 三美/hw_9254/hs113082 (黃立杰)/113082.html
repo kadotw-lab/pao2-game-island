@@ -1,0 +1,2344 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>植物大戰殭屍：花園保衛戰</title>
+    <style>
+        /* 全域樣式與防誤觸設定 */
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: manipulation;
+            font-family: 'Segoe UI', 'Microsoft JhengHei', sans-serif;
+        }
+
+        body {
+            background: radial-gradient(circle at center, #1e3c28 0%, #0d1f14 100%);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            overflow: hidden;
+            color: #fff;
+        }
+
+        /* 遊戲主容器（維持 3:2 比例自適應縮放） */
+        #game-wrapper {
+            position: relative;
+            width: 100vw;
+            max-width: 960px;
+            aspect-ratio: 3 / 2;
+            max-height: 96vh;
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.7), 0 0 0 6px #4a3520, 0 0 0 10px #2d1e10;
+            border-radius: 16px;
+            overflow: hidden;
+            background: #2c5e2e;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            cursor: pointer;
+        }
+
+        /* UI 覆蓋層 (開始 / 暫停 / 結束) */
+        .overlay {
+            position: absolute;
+            inset: 0;
+            background: rgba(15, 25, 18, 0.85);
+            backdrop-filter: blur(6px);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            padding: 18px;
+            text-align: center;
+            z-index: 20;
+            transition: opacity 0.3s ease;
+        }
+
+        .hidden {
+            display: none !important;
+        }
+
+        .title-logo {
+            font-size: clamp(1.7rem, 4vw, 2.7rem);
+            font-weight: 900;
+            color: #ffde59;
+            text-shadow: 0 4px 0 #b85d00, 0 8px 20px rgba(0, 0, 0, 0.8);
+            margin-bottom: 8px;
+            letter-spacing: 2px;
+        }
+
+        .subtitle {
+            font-size: clamp(0.88rem, 1.8vw, 1.05rem);
+            color: #d1fae5;
+            margin-bottom: 14px;
+            max-width: 680px;
+            line-height: 1.5;
+        }
+
+        /* 植物圖鑑卡片介紹 (5列x2排) */
+        .guide-grid {
+            display: grid;
+            grid-template-columns: repeat(5, 1fr);
+            gap: 7px;
+            margin-bottom: 16px;
+            width: 100%;
+            max-width: 820px;
+        }
+
+        .guide-card {
+            background: rgba(255, 255, 255, 0.1);
+            border: 2px solid rgba(255, 255, 255, 0.2);
+            border-radius: 10px;
+            padding: 7px 5px;
+            font-size: 0.75rem;
+            line-height: 1.3;
+        }
+
+        .guide-card strong {
+            display: block;
+            color: #fde047;
+            font-size: 0.85rem;
+            margin-bottom: 2px;
+        }
+
+        /* 遊戲按鈕樣式 */
+        .btn {
+            background: linear-gradient(180deg, #4ade80 0%, #16a34a 100%);
+            color: #052e16;
+            font-weight: 900;
+            font-size: clamp(1.05rem, 2.2vw, 1.3rem);
+            padding: 12px 36px;
+            border: none;
+            border-radius: 50px;
+            cursor: pointer;
+            box-shadow: 0 6px 0 #14532d, 0 12px 24px rgba(0, 0, 0, 0.5);
+            transition: transform 0.1s ease, filter 0.15s ease;
+            margin: 6px;
+        }
+
+        .btn:hover {
+            filter: brightness(1.08);
+            transform: translateY(-2px);
+        }
+
+        .btn:active {
+            transform: translateY(4px);
+            box-shadow: 0 2px 0 #14532d;
+        }
+
+        .btn-secondary {
+            background: linear-gradient(180deg, #fbbf24 0%, #d97706 100%);
+            color: #451a03;
+            box-shadow: 0 6px 0 #78350f, 0 12px 24px rgba(0, 0, 0, 0.5);
+        }
+
+        .btn-secondary:active {
+            box-shadow: 0 2px 0 #78350f;
+        }
+
+        /* 狀態統計框 */
+        .stats-box {
+            background: rgba(0, 0, 0, 0.45);
+            border: 2px solid #4ade80;
+            border-radius: 14px;
+            padding: 14px 30px;
+            margin-bottom: 20px;
+            font-size: 1.15rem;
+            line-height: 1.8;
+        }
+
+        /* 手機直式螢幕提示遮罩 */
+        #portrait-warning {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: #0d1f14;
+            z-index: 999;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            text-align: center;
+            padding: 30px;
+            color: #fde047;
+        }
+
+        @media screen and (max-width: 650px) and (orientation: portrait) {
+            #portrait-warning {
+                display: flex;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- 手機直式螢幕提示 -->
+    <div id="portrait-warning">
+        <div style="font-size: 3.5rem; margin-bottom: 16px;">📱🔄</div>
+        <h2 style="margin-bottom: 10px;">請將手機橫放遊玩</h2>
+        <p style="color: #d1fae5; font-size: 0.95rem;">橫向螢幕能完整顯示 5×9 花園戰場與所有植物卡片！</p>
+    </div>
+
+    <div id="game-wrapper">
+        <canvas id="gameCanvas" width="900" height="600"></canvas>
+
+        <!-- 1. 開始畫面 -->
+        <div id="start-screen" class="overlay">
+            <div class="title-logo">🌻 植物大戰殭屍：全明星豪華版 🧟</div>
+            <p class="subtitle">9 種強力植物 × 8 種特色殭屍！組合火焰連射與近戰吞噬，守住 5 大波攻勢！</p>
+            
+            <div class="guide-grid">
+                <div class="guide-card">
+                    <strong>🌻 向日葵 (50)</strong>
+                    定期生產額外陽光
+                </div>
+                <div class="guide-card">
+                    <strong>🌱 豌豆射手 (100)</strong>
+                    發射單發豌豆攻擊
+                </div>
+                <div class="guide-card">
+                    <strong>🌿 雙發射手 (200)</strong>
+                    連續發射兩顆豌豆
+                </div>
+                <div class="guide-card">
+                    <strong>❄️ 寒冰射手 (175)</strong>
+                    發射冰豆減緩殭屍
+                </div>
+                <div class="guide-card">
+                    <strong>🔥 火炬樹樁 (175)</strong>
+                    點燃經過的豌豆翻倍傷
+                </div>
+                <div class="guide-card">
+                    <strong>🥔 堅果牆 (50)</strong>
+                    高血量肉盾阻擋前進
+                </div>
+                <div class="guide-card">
+                    <strong>💣 土豆地雷 (25)</strong>
+                    破土後炸飛踩踏殭屍
+                </div>
+                <div class="guide-card">
+                    <strong>🌺 大嘴花 (150)</strong>
+                    一口吞掉前方整隻殭屍
+                </div>
+                <div class="guide-card">
+                    <strong>🍒 櫻桃炸彈 (150)</strong>
+                    瞬間引爆 3×3 範圍
+                </div>
+                <div class="guide-card" style="border-color: rgba(248, 113, 113, 0.55); background: rgba(127, 29, 29, 0.35);">
+                    <strong style="color: #fca5a5;">👹 8 種敵軍登場</strong>
+                    含舞王與巨人 Boss！
+                </div>
+            </div>
+
+            <div style="margin-bottom: 10px; color: #fde047; font-weight: bold;">
+                🏆 歷史最高分：<span id="high-score-start">0</span>
+            </div>
+            <button class="btn" id="btn-start">開始保衛花園</button>
+        </div>
+
+        <!-- 2. 暫停畫面 -->
+        <div id="pause-screen" class="overlay hidden">
+            <div class="title-logo" style="font-size: 2.6rem;">⏸ 遊戲暫停</div>
+            <p class="subtitle">深呼吸一下，隨時準備繼續迎戰殭屍軍團！</p>
+            <div>
+                <button class="btn" id="btn-resume">繼續遊戲</button>
+                <button class="btn btn-secondary" id="btn-restart-pause">重新開始</button>
+            </div>
+        </div>
+
+        <!-- 3. 結束畫面 (勝利 / 失敗) -->
+        <div id="gameover-screen" class="overlay hidden">
+            <div class="title-logo" id="gameover-title">殭屍吃掉了你的腦子！</div>
+            <p class="subtitle" id="gameover-desc">防線被突破了，重新調整你的植物陣型吧！</p>
+            <div class="stats-box">
+                <div>本局得分：<strong id="final-score" style="color: #fde047;">0</strong></div>
+                <div>消滅殭屍：<strong id="final-kills" style="color: #4ade80;">0</strong> 隻</div>
+                <div>最高紀錄：<strong id="high-score-end" style="color: #38bdf8;">0</strong></div>
+            </div>
+            <button class="btn" id="btn-restart-end">再挑戰一次</button>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * ==========================================
+         * 1. Web Audio API 程式化音效合成器 (無外部音檔)
+         * ==========================================
+         */
+        class SoundManager {
+            constructor() {
+                this.ctx = null;
+                this.muted = false;
+            }
+
+            init() {
+                if (!this.ctx) {
+                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                    this.ctx = new AudioCtx();
+                }
+                if (this.ctx.state === 'suspended') {
+                    this.ctx.resume();
+                }
+            }
+
+            toggleMute() {
+                this.muted = !this.muted;
+                return this.muted;
+            }
+
+            playTone(freq, type, duration, vol = 0.15, slideFreq = null) {
+                if (this.muted || !this.ctx) return;
+                try {
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = type;
+                    osc.frequency.setValueAtTime(freq, this.ctx.currentTime);
+                    if (slideFreq) {
+                        osc.frequency.exponentialRampToValueAtTime(slideFreq, this.ctx.currentTime + duration);
+                    }
+                    gain.gain.setValueAtTime(vol, this.ctx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + duration);
+
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start();
+                    osc.stop(this.ctx.currentTime + duration);
+                } catch (e) {}
+            }
+
+            playSunCollect() {
+                this.playTone(660, 'sine', 0.12, 0.18, 990);
+                setTimeout(() => this.playTone(990, 'sine', 0.18, 0.15, 1320), 60);
+            }
+
+            playPlant() {
+                this.playTone(180, 'triangle', 0.14, 0.25, 80);
+            }
+
+            playShovel() {
+                this.playTone(300, 'sawtooth', 0.12, 0.15, 120);
+            }
+
+            playShoot() {
+                this.playTone(420, 'sine', 0.09, 0.1, 180);
+            }
+
+            playFireIgnite() {
+                this.playTone(580, 'sawtooth', 0.08, 0.1, 880);
+            }
+
+            playHit(type = 'normal') {
+                if (type === 'ice') {
+                    this.playTone(750, 'triangle', 0.08, 0.12, 350);
+                } else if (type === 'fire') {
+                    this.playTone(160, 'sawtooth', 0.12, 0.16, 70);
+                } else {
+                    this.playTone(220, 'square', 0.07, 0.1, 110);
+                }
+            }
+
+            playChomp() {
+                this.playTone(110, 'sawtooth', 0.12, 0.12, 70);
+            }
+
+            playGulp() {
+                this.playTone(150, 'triangle', 0.25, 0.28, 55);
+            }
+
+            playWaveAlert() {
+                this.playTone(260, 'sawtooth', 0.4, 0.2, 190);
+                setTimeout(() => this.playTone(190, 'sawtooth', 0.5, 0.2, 140), 350);
+            }
+
+            playExplosion() {
+                this.playTone(130, 'sawtooth', 0.45, 0.35, 35);
+                this.playTone(90, 'square', 0.35, 0.3, 25);
+            }
+
+            playJump() {
+                this.playTone(280, 'sine', 0.22, 0.16, 560);
+            }
+
+            playWin() {
+                const notes = [523.25, 659.25, 783.99, 1046.50];
+                notes.forEach((n, i) => setTimeout(() => this.playTone(n, 'triangle', 0.25, 0.2), i * 130));
+            }
+
+            playLose() {
+                const notes = [300, 260, 220, 150];
+                notes.forEach((n, i) => setTimeout(() => this.playTone(n, 'sawtooth', 0.35, 0.2), i * 180));
+            }
+        }
+
+        /**
+         * ==========================================
+         * 2. 遊戲常數與植物配置表 (9 種植物)
+         * ==========================================
+         */
+        const CANVAS_WIDTH = 900;
+        const CANVAS_HEIGHT = 600;
+
+        // 網格幾何參數 (5行 x 9列)
+        const GRID_ROWS = 5;
+        const GRID_COLS = 9;
+        const GRID_START_X = 95;
+        const GRID_START_Y = 105;
+        const CELL_WIDTH = 86;
+        const CELL_HEIGHT = 94;
+
+        const PLANT_TYPES = {
+            sunflower: {
+                id: 'sunflower',
+                name: '向日葵',
+                cost: 50,
+                cooldown: 5.0,
+                hp: 100,
+                color: '#facc15'
+            },
+            peashooter: {
+                id: 'peashooter',
+                name: '豌豆射手',
+                cost: 100,
+                cooldown: 5.0,
+                hp: 100,
+                color: '#4ade80'
+            },
+            repeater: {
+                id: 'repeater',
+                name: '雙發射手',
+                cost: 200,
+                cooldown: 7.5,
+                hp: 100,
+                color: '#16a34a'
+            },
+            snowpea: {
+                id: 'snowpea',
+                name: '寒冰射手',
+                cost: 175,
+                cooldown: 7.0,
+                hp: 100,
+                color: '#38bdf8'
+            },
+            torchwood: {
+                id: 'torchwood',
+                name: '火炬樹樁',
+                cost: 175,
+                cooldown: 8.0,
+                hp: 260,
+                color: '#f97316'
+            },
+            wallnut: {
+                id: 'wallnut',
+                name: '堅果牆',
+                cost: 50,
+                cooldown: 12.0,
+                hp: 650,
+                color: '#b45309'
+            },
+            potatomine: {
+                id: 'potatomine',
+                name: '土豆地雷',
+                cost: 25,
+                cooldown: 14.0,
+                hp: 80,
+                color: '#a16207'
+            },
+            chomper: {
+                id: 'chomper',
+                name: '大嘴花',
+                cost: 150,
+                cooldown: 10.0,
+                hp: 150,
+                color: '#a855f7'
+            },
+            cherrybomb: {
+                id: 'cherrybomb',
+                name: '櫻桃炸彈',
+                cost: 150,
+                cooldown: 20.0,
+                hp: 9999,
+                color: '#ef4444'
+            }
+        };
+
+        /**
+         * ==========================================
+         * 3. 遊戲實體類別 (Plant, Zombie, Projectile, Sun, Particle)
+         * ==========================================
+         */
+        class Particle {
+            constructor(x, y, color, speed = 120) {
+                this.x = x;
+                this.y = y;
+                this.color = color;
+                const angle = Math.random() * Math.PI * 2;
+                const spd = (0.3 + Math.random() * 0.7) * speed;
+                this.vx = Math.cos(angle) * spd;
+                this.vy = Math.sin(angle) * spd - 30;
+                this.life = 0.4 + Math.random() * 0.3;
+                this.maxLife = this.life;
+                this.radius = 3 + Math.random() * 4;
+            }
+
+            update(dt) {
+                this.x += this.vx * dt;
+                this.y += this.vy * dt;
+                this.vy += 260 * dt;
+                this.life -= dt;
+            }
+
+            draw(ctx) {
+                ctx.save();
+                ctx.globalAlpha = Math.max(0, this.life / this.maxLife);
+                ctx.fillStyle = this.color;
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            }
+        }
+
+        class Sun {
+            constructor(x, y, targetY, value = 25, isFromPlant = false) {
+                this.x = x;
+                this.y = y;
+                this.targetY = targetY;
+                this.value = value;
+                this.radius = 24;
+                this.lifeTimer = 8.5;
+                this.collected = false;
+                this.dead = false;
+                this.angle = 0;
+
+                this.vx = isFromPlant ? (Math.random() - 0.5) * 60 : 0;
+                this.vy = isFromPlant ? -130 : 55;
+                this.isFromPlant = isFromPlant;
+            }
+
+            update(dt) {
+                this.angle += dt * 1.8;
+
+                if (this.collected) {
+                    const dx = 45 - this.x;
+                    const dy = 45 - this.y;
+                    const dist = Math.hypot(dx, dy);
+                    if (dist < 18) {
+                        this.dead = true;
+                    } else {
+                        this.x += (dx / dist) * 750 * dt;
+                        this.y += (dy / dist) * 750 * dt;
+                    }
+                    return;
+                }
+
+                if (this.isFromPlant) {
+                    if (this.y < this.targetY || this.vy < 0) {
+                        this.x += this.vx * dt;
+                        this.y += this.vy * dt;
+                        this.vy += 320 * dt;
+                    } else {
+                        this.lifeTimer -= dt;
+                    }
+                } else {
+                    if (this.y < this.targetY) {
+                        this.y += this.vy * dt;
+                    } else {
+                        this.lifeTimer -= dt;
+                    }
+                }
+
+                if (this.lifeTimer <= 0) {
+                    this.dead = true;
+                }
+            }
+
+            draw(ctx) {
+                ctx.save();
+                ctx.translate(this.x, this.y);
+                if (!this.collected && this.lifeTimer < 2.0) {
+                    ctx.globalAlpha = 0.4 + 0.6 * Math.abs(Math.sin(this.lifeTimer * 8));
+                }
+
+                ctx.rotate(this.angle);
+                ctx.fillStyle = '#fde047';
+                for (let i = 0; i < 8; i++) {
+                    ctx.rotate(Math.PI / 4);
+                    ctx.beginPath();
+                    ctx.moveTo(0, -this.radius - 7);
+                    ctx.lineTo(5, -this.radius + 2);
+                    ctx.lineTo(-5, -this.radius + 2);
+                    ctx.closePath();
+                    ctx.fill();
+                }
+                ctx.rotate(-this.angle);
+
+                const grad = ctx.createRadialGradient(0, 0, 4, 0, 0, this.radius);
+                grad.addColorStop(0, '#fef9c3');
+                grad.addColorStop(0.6, '#facc15');
+                grad.addColorStop(1, '#ea580c');
+                ctx.fillStyle = grad;
+                ctx.beginPath();
+                ctx.arc(0, 0, this.radius - 3, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.restore();
+            }
+        }
+
+        class Projectile {
+            constructor(x, y, row, isIce = false) {
+                this.x = x;
+                this.y = y;
+                this.row = row;
+                this.isIce = isIce;
+                this.isFire = false;
+                this.speed = 370;
+                this.damage = 20;
+                this.radius = 10;
+                this.dead = false;
+                this.ignitedBy = new Set();
+            }
+
+            ignite() {
+                if (this.isFire) return;
+                this.isFire = true;
+                this.isIce = false; // 火焰會融化冰豆變成火球
+                this.damage = 40;   // 傷害翻倍！
+                this.radius = 12;
+            }
+
+            update(dt) {
+                this.x += this.speed * dt;
+                if (this.x > CANVAS_WIDTH + 20) {
+                    this.dead = true;
+                }
+            }
+
+            draw(ctx) {
+                ctx.save();
+                ctx.translate(this.x, this.y);
+
+                if (this.isFire) {
+                    // 熊熊火焰拖尾
+                    ctx.fillStyle = 'rgba(249, 115, 22, 0.55)';
+                    ctx.beginPath();
+                    ctx.moveTo(-24, 0);
+                    ctx.lineTo(-4, -12);
+                    ctx.lineTo(-4, 12);
+                    ctx.closePath();
+                    ctx.fill();
+
+                    const grad = ctx.createRadialGradient(-2, -2, 2, 0, 0, this.radius);
+                    grad.addColorStop(0, '#fef08a');
+                    grad.addColorStop(0.5, '#f97316');
+                    grad.addColorStop(1, '#dc2626');
+                    ctx.fillStyle = grad;
+                    ctx.beginPath();
+                    ctx.arc(0, 0, this.radius, 0, Math.PI * 2);
+                    ctx.fill();
+                } else {
+                    // 拖尾光暈
+                    ctx.fillStyle = this.isIce ? 'rgba(56, 189, 248, 0.35)' : 'rgba(74, 222, 128, 0.35)';
+                    ctx.beginPath();
+                    ctx.arc(-8, 0, this.radius * 0.85, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    // 豌豆本體
+                    const grad = ctx.createRadialGradient(-3, -3, 2, 0, 0, this.radius);
+                    if (this.isIce) {
+                        grad.addColorStop(0, '#e0f2fe');
+                        grad.addColorStop(0.5, '#38bdf8');
+                        grad.addColorStop(1, '#0284c7');
+                    } else {
+                        grad.addColorStop(0, '#dcfce7');
+                        grad.addColorStop(0.5, '#4ade80');
+                        grad.addColorStop(1, '#15803d');
+                    }
+                    ctx.fillStyle = grad;
+                    ctx.beginPath();
+                    ctx.arc(0, 0, this.radius, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.strokeStyle = this.isIce ? '#0369a1' : '#14532d';
+                    ctx.lineWidth = 1.5;
+                    ctx.stroke();
+                }
+
+                ctx.restore();
+            }
+        }
+
+        class Plant {
+            constructor(type, row, col) {
+                const cfg = PLANT_TYPES[type];
+                this.type = type;
+                this.row = row;
+                this.col = col;
+                this.x = GRID_START_X + col * CELL_WIDTH + CELL_WIDTH / 2;
+                this.y = GRID_START_Y + row * CELL_HEIGHT + CELL_HEIGHT / 2;
+                this.hp = cfg.hp;
+                this.maxHp = cfg.hp;
+                this.timer = type === 'sunflower' ? 4.0 : 0.8;
+                this.secondShotTimer = 0;
+                this.armTimer = 8.0; // 土豆地雷破土準備
+                this.armed = false;
+                this.fuseTimer = 1.0; // 櫻桃炸彈引爆倒數
+                this.chewTimer = 0;   // 大嘴花吞嚥消化計時器
+                this.animTime = Math.random() * 5;
+                this.scaleAnim = 1.35;
+                this.dead = false;
+            }
+
+            update(dt, game) {
+                this.animTime += dt * 4;
+                if (this.scaleAnim > 1) {
+                    this.scaleAnim = Math.max(1, this.scaleAnim - dt * 2.2);
+                }
+
+                if (this.type === 'sunflower') {
+                    this.timer -= dt;
+                    if (this.timer <= 0) {
+                        this.timer = 10.0;
+                        game.suns.push(new Sun(this.x, this.y - 10, this.y + 18, 25, true));
+                    }
+                } else if (this.type === 'peashooter' || this.type === 'snowpea' || this.type === 'repeater') {
+                    if (this.secondShotTimer > 0) {
+                        this.secondShotTimer -= dt;
+                        if (this.secondShotTimer <= 0) {
+                            this.scaleAnim = 1.15;
+                            game.projectiles.push(new Projectile(this.x + 24, this.y - 10, this.row, false));
+                            game.sound.playShoot();
+                        }
+                    }
+
+                    const hasZombieInLane = game.zombies.some(z => !z.dead && z.row === this.row && z.x > this.x - 10);
+                    if (hasZombieInLane) {
+                        this.timer -= dt;
+                        if (this.timer <= 0) {
+                            this.timer = 1.5;
+                            this.scaleAnim = 1.18;
+                            const isIce = this.type === 'snowpea';
+                            game.projectiles.push(new Projectile(this.x + 24, this.y - 10, this.row, isIce));
+                            game.sound.playShoot();
+                            if (this.type === 'repeater') {
+                                this.secondShotTimer = 0.22;
+                            }
+                        }
+                    } else {
+                        this.timer = Math.min(this.timer, 0.4);
+                    }
+                } else if (this.type === 'torchwood') {
+                    // 將經過火炬樹樁的同排豌豆點燃成火球
+                    for (const proj of game.projectiles) {
+                        if (!proj.dead && proj.row === this.row && !proj.isFire && !proj.ignitedBy.has(this)) {
+                            if (Math.abs(proj.x - this.x) < 22) {
+                                proj.ignite();
+                                proj.ignitedBy.add(this);
+                                game.sound.playFireIgnite();
+                                game.spawnParticles(this.x + 8, this.y - 12, '#f97316', 5);
+                            }
+                        }
+                    }
+                } else if (this.type === 'chomper') {
+                    if (this.chewTimer > 0) {
+                        this.chewTimer -= dt;
+                    } else {
+                        // 搜尋前方 1.3 格範圍內的殭屍進行吞噬
+                        const target = game.zombies.find(z => !z.dead && z.row === this.row && z.x >= this.x - 15 && z.x <= this.x + 115 && z.jumpTimer <= 0);
+                        if (target) {
+                            this.scaleAnim = 1.35;
+                            game.sound.playGulp();
+                            if (target.type === 'gargantuar') {
+                                // 對巨人殭屍造成巨額撕咬傷害
+                                target.takeDamage(450, false);
+                                game.addFloatingText(target.x, target.y - 45, '-450 撕咬!', '#c084fc');
+                                this.chewTimer = 10.0;
+                            } else {
+                                // 直接一口吞掉整隻殭屍！
+                                target.dead = true;
+                                game.kills++;
+                                game.score += 120;
+                                game.addFloatingText(target.x, target.y - 40, '一口吞噬! +120', '#e879f9');
+                                this.chewTimer = 16.0;
+                            }
+                            game.spawnParticles(target.x, target.y, '#a855f7', 12);
+                        }
+                    }
+                } else if (this.type === 'potatomine') {
+                    if (!this.armed) {
+                        this.armTimer -= dt;
+                        if (this.armTimer <= 0) {
+                            this.armed = true;
+                            this.scaleAnim = 1.4;
+                            game.spawnParticles(this.x, this.y + 10, '#854d0e', 10);
+                        }
+                    } else {
+                        const triggered = game.zombies.some(z => !z.dead && z.row === this.row && Math.abs(z.x - this.x) < 36);
+                        if (triggered) {
+                            game.triggerExplosion(this.x, this.y, 75, 1800, 'BOOM!');
+                            this.dead = true;
+                        }
+                    }
+                } else if (this.type === 'cherrybomb') {
+                    this.fuseTimer -= dt;
+                    this.scaleAnim = 1.0 + (1.0 - this.fuseTimer) * 0.45;
+                    if (this.fuseTimer <= 0) {
+                        game.triggerExplosion(this.x, this.y, 155, 1800, 'KABOOM!!');
+                        this.dead = true;
+                    }
+                }
+            }
+
+            draw(ctx) {
+                ctx.save();
+                ctx.translate(this.x, this.y);
+                const sway = Math.sin(this.animTime) * 0.05;
+                ctx.scale(this.scaleAnim, 2 - this.scaleAnim);
+
+                // 底部陰影
+                ctx.fillStyle = 'rgba(0,0,0,0.25)';
+                ctx.beginPath();
+                ctx.ellipse(0, 32, 24, 9, 0, 0, Math.PI * 2);
+                ctx.fill();
+
+                if (this.type === 'sunflower') {
+                    this.drawSunflower(ctx, sway);
+                } else if (this.type === 'peashooter') {
+                    this.drawShooter(ctx, sway, 'normal');
+                } else if (this.type === 'snowpea') {
+                    this.drawShooter(ctx, sway, 'ice');
+                } else if (this.type === 'repeater') {
+                    this.drawShooter(ctx, sway, 'repeater');
+                } else if (this.type === 'torchwood') {
+                    this.drawTorchwood(ctx);
+                } else if (this.type === 'chomper') {
+                    this.drawChomper(ctx, sway);
+                } else if (this.type === 'wallnut') {
+                    this.drawWallnut(ctx, sway);
+                } else if (this.type === 'potatomine') {
+                    this.drawPotatoMine(ctx, sway);
+                } else if (this.type === 'cherrybomb') {
+                    this.drawCherryBomb(ctx);
+                }
+
+                // 受傷時顯示迷你血條
+                if (this.type !== 'cherrybomb' && this.hp < this.maxHp) {
+                    const barW = 46;
+                    ctx.fillStyle = 'rgba(0,0,0,0.6)';
+                    ctx.fillRect(-barW / 2, 36, barW, 6);
+                    ctx.fillStyle = '#4ade80';
+                    ctx.fillRect(-barW / 2 + 1, 37, (barW - 2) * (this.hp / this.maxHp), 4);
+                }
+
+                ctx.restore();
+            }
+
+            drawSunflower(ctx, sway) {
+                ctx.strokeStyle = '#15803d';
+                ctx.lineWidth = 6;
+                ctx.beginPath();
+                ctx.moveTo(0, 30);
+                ctx.quadraticCurveTo(6, 10, 0, -10);
+                ctx.stroke();
+
+                ctx.fillStyle = '#22c55e';
+                ctx.beginPath();
+                ctx.ellipse(-12, 16, 12, 6, -0.4, 0, Math.PI * 2);
+                ctx.ellipse(12, 12, 12, 6, 0.4, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.save();
+                ctx.translate(0, -12);
+                ctx.rotate(sway);
+
+                ctx.fillStyle = '#facc15';
+                for (let i = 0; i < 12; i++) {
+                    ctx.save();
+                    ctx.rotate((i * Math.PI) / 6);
+                    ctx.beginPath();
+                    ctx.ellipse(0, -21, 6, 10, 0, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.restore();
+                }
+
+                ctx.fillStyle = '#78350f';
+                ctx.beginPath();
+                ctx.arc(0, 0, 16, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.fillStyle = '#fff';
+                ctx.beginPath();
+                ctx.arc(-5, -3, 3, 0, Math.PI * 2);
+                ctx.arc(5, -3, 3, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.fillStyle = '#000';
+                ctx.beginPath();
+                ctx.arc(-4.5, -3, 1.5, 0, Math.PI * 2);
+                ctx.arc(5.5, -3, 1.5, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.strokeStyle = '#fde047';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.arc(0, 2, 7, 0.2, Math.PI - 0.2);
+                ctx.stroke();
+                ctx.restore();
+            }
+
+            drawShooter(ctx, sway, mode) {
+                const isIce = mode === 'ice';
+                const isRepeater = mode === 'repeater';
+                const mainColor = isIce ? '#38bdf8' : (isRepeater ? '#22c55e' : '#4ade80');
+                const darkColor = isIce ? '#0284c7' : (isRepeater ? '#14532d' : '#15803d');
+
+                ctx.strokeStyle = '#15803d';
+                ctx.lineWidth = 6;
+                ctx.beginPath();
+                ctx.moveTo(0, 30);
+                ctx.quadraticCurveTo(-5, 10, 0, -10);
+                ctx.stroke();
+
+                ctx.fillStyle = '#22c55e';
+                ctx.beginPath();
+                ctx.ellipse(-13, 25, 13, 6, -0.3, 0, Math.PI * 2);
+                ctx.ellipse(13, 25, 13, 6, 0.3, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.save();
+                ctx.translate(0, -12);
+                ctx.rotate(sway);
+
+                ctx.fillStyle = darkColor;
+                ctx.beginPath();
+                ctx.moveTo(-14, -4);
+                ctx.lineTo(-26, -12);
+                ctx.lineTo(-20, 2);
+                ctx.closePath();
+                ctx.fill();
+                if (isRepeater) {
+                    ctx.beginPath();
+                    ctx.moveTo(-12, -10);
+                    ctx.lineTo(-22, -22);
+                    ctx.lineTo(-14, -18);
+                    ctx.closePath();
+                    ctx.fill();
+                }
+
+                ctx.fillStyle = mainColor;
+                ctx.fillRect(6, -9, 20, 16);
+                ctx.fillStyle = darkColor;
+                ctx.beginPath();
+                ctx.ellipse(26, -1, 5, 9, 0, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.fillStyle = mainColor;
+                ctx.beginPath();
+                ctx.arc(0, 0, 17, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.strokeStyle = darkColor;
+                ctx.lineWidth = 2;
+                ctx.stroke();
+
+                if (isRepeater) {
+                    ctx.strokeStyle = '#052e16';
+                    ctx.lineWidth = 3;
+                    ctx.beginPath();
+                    ctx.moveTo(0, -11);
+                    ctx.lineTo(10, -7);
+                    ctx.stroke();
+                }
+
+                ctx.fillStyle = '#0f172a';
+                ctx.beginPath();
+                ctx.arc(5, -5, 3.5, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.fillStyle = '#fff';
+                ctx.beginPath();
+                ctx.arc(6, -6, 1.3, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.restore();
+            }
+
+            drawTorchwood(ctx) {
+                // 木樁主體
+                ctx.fillStyle = '#78350f';
+                ctx.beginPath();
+                ctx.roundRect(-18, -6, 36, 36, 6);
+                ctx.fill();
+                ctx.strokeStyle = '#451a03';
+                ctx.lineWidth = 2.5;
+                ctx.stroke();
+
+                // 樹皮紋路
+                ctx.strokeStyle = '#92400e';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.moveTo(-8, 0); ctx.lineTo(-8, 25);
+                ctx.moveTo(7, -2); ctx.lineTo(7, 26);
+                ctx.stroke();
+
+                // 燃燒火焰頂端
+                const flicker = Math.sin(this.animTime * 3) * 4;
+                ctx.fillStyle = '#ef4444';
+                ctx.beginPath();
+                ctx.moveTo(-18, -6);
+                ctx.quadraticCurveTo(-22, -26, -6, -34 + flicker);
+                ctx.quadraticCurveTo(0, -44 - flicker, 8, -32 + flicker);
+                ctx.quadraticCurveTo(22, -24, 18, -6);
+                ctx.closePath();
+                ctx.fill();
+
+                ctx.fillStyle = '#facc15';
+                ctx.beginPath();
+                ctx.moveTo(-11, -6);
+                ctx.quadraticCurveTo(-10, -22, 0, -28 - flicker * 0.6);
+                ctx.quadraticCurveTo(10, -20, 11, -6);
+                ctx.closePath();
+                ctx.fill();
+
+                // 炯炯有神的雙眼
+                ctx.fillStyle = '#fef08a';
+                ctx.beginPath();
+                ctx.arc(-6, 8, 4.5, 0, Math.PI * 2);
+                ctx.arc(7, 8, 4.5, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.fillStyle = '#7f1d1d';
+                ctx.beginPath();
+                ctx.arc(-5, 8, 2, 0, Math.PI * 2);
+                ctx.arc(8, 8, 2, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            drawChomper(ctx, sway) {
+                const isChewing = this.chewTimer > 0;
+                // 綠莖與底座葉
+                ctx.strokeStyle = '#15803d';
+                ctx.lineWidth = 6;
+                ctx.beginPath();
+                ctx.moveTo(-4, 30);
+                ctx.quadraticCurveTo(-12, 8, -2, -10);
+                ctx.stroke();
+
+                ctx.fillStyle = '#22c55e';
+                ctx.beginPath();
+                ctx.ellipse(-14, 26, 13, 6, -0.3, 0, Math.PI * 2);
+                ctx.ellipse(12, 26, 13, 6, 0.3, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.save();
+                ctx.translate(0, -12);
+                ctx.rotate(sway);
+
+                // 背刺冠
+                ctx.fillStyle = '#86efac';
+                ctx.beginPath();
+                ctx.moveTo(-18, -14); ctx.lineTo(-28, -20); ctx.lineTo(-20, -6);
+                ctx.moveTo(-20, -4); ctx.lineTo(-30, -6); ctx.lineTo(-20, 4);
+                ctx.fill();
+
+                if (isChewing) {
+                    // 閉嘴咀嚼鼓起狀態
+                    const chewScale = 1 + Math.sin(this.animTime * 4) * 0.08;
+                    ctx.scale(chewScale, 2 - chewScale);
+                    ctx.fillStyle = '#9333ea';
+                    ctx.beginPath();
+                    ctx.ellipse(2, 0, 22, 18, 0, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.strokeStyle = '#581c87';
+                    ctx.lineWidth = 2.5;
+                    ctx.stroke();
+
+                    // 緊閉的鋸齒嘴線
+                    ctx.strokeStyle = '#f8fafc';
+                    ctx.lineWidth = 2.5;
+                    ctx.beginPath();
+                    ctx.moveTo(-8, 2); ctx.lineTo(22, 2);
+                    ctx.stroke();
+                } else {
+                    // 張開血盆大口等待獵物
+                    ctx.fillStyle = '#9333ea';
+                    ctx.beginPath();
+                    ctx.arc(0, 0, 21, 0.25 * Math.PI, 1.75 * Math.PI);
+                    ctx.lineTo(0, 0);
+                    ctx.closePath();
+                    ctx.fill();
+                    ctx.strokeStyle = '#581c87';
+                    ctx.lineWidth = 2;
+                    ctx.stroke();
+
+                    // 粉紅嘴唇邊緣與尖牙
+                    ctx.strokeStyle = '#f472b6';
+                    ctx.lineWidth = 3.5;
+                    ctx.beginPath();
+                    ctx.moveTo(0, 0); ctx.lineTo(18, -12);
+                    ctx.moveTo(0, 0); ctx.lineTo(18, 12);
+                    ctx.stroke();
+
+                    ctx.fillStyle = '#fff';
+                    ctx.beginPath();
+                    ctx.moveTo(8, -6); ctx.lineTo(11, -1); ctx.lineTo(14, -9);
+                    ctx.moveTo(8, 6); ctx.lineTo(11, 1); ctx.lineTo(14, 9);
+                    ctx.fill();
+                }
+                ctx.restore();
+            }
+
+            drawWallnut(ctx, sway) {
+                ctx.save();
+                ctx.translate(0, 4);
+                ctx.rotate(sway * 0.6);
+
+                const grad = ctx.createRadialGradient(-6, -8, 4, 0, 0, 32);
+                grad.addColorStop(0, '#d97706');
+                grad.addColorStop(0.7, '#b45309');
+                grad.addColorStop(1, '#78350f');
+                ctx.fillStyle = grad;
+                ctx.beginPath();
+                ctx.ellipse(0, 0, 24, 30, 0, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.strokeStyle = '#451a03';
+                ctx.lineWidth = 2.5;
+                ctx.stroke();
+
+                if (this.hp < this.maxHp * 0.5) {
+                    ctx.strokeStyle = '#451a03';
+                    ctx.lineWidth = 2;
+                    ctx.beginPath();
+                    ctx.moveTo(-10, -22);
+                    ctx.lineTo(-3, -12);
+                    ctx.lineTo(-9, -4);
+                    ctx.moveTo(12, 8);
+                    ctx.lineTo(5, 16);
+                    ctx.stroke();
+                }
+
+                ctx.fillStyle = '#fff';
+                ctx.beginPath();
+                ctx.arc(-7, -7, 5.5, 0, Math.PI * 2);
+                ctx.arc(8, -7, 5.5, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.fillStyle = '#000';
+                ctx.beginPath();
+                ctx.arc(-6, -7, 2.5, 0, Math.PI * 2);
+                ctx.arc(9, -7, 2.5, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.strokeStyle = '#451a03';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.arc(1, 6, 6, 0.1 * Math.PI, 0.9 * Math.PI);
+                ctx.stroke();
+
+                ctx.restore();
+            }
+
+            drawPotatoMine(ctx, sway) {
+                ctx.save();
+                ctx.translate(0, 18);
+                if (!this.armed) {
+                    ctx.fillStyle = '#78350f';
+                    ctx.beginPath();
+                    ctx.arc(0, 8, 22, Math.PI, 0);
+                    ctx.fill();
+
+                    ctx.fillStyle = '#d97706';
+                    ctx.beginPath();
+                    ctx.arc(0, 4, 11, Math.PI, 0);
+                    ctx.fill();
+
+                    const pct = 1 - Math.max(0, this.armTimer / 8.0);
+                    ctx.fillStyle = 'rgba(0,0,0,0.6)';
+                    ctx.fillRect(-18, 12, 36, 5);
+                    ctx.fillStyle = '#facc15';
+                    ctx.fillRect(-17, 13, 34 * pct, 3);
+                } else {
+                    ctx.rotate(sway * 0.5);
+                    ctx.fillStyle = '#b45309';
+                    ctx.beginPath();
+                    ctx.ellipse(0, 0, 20, 15, 0, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.strokeStyle = '#451a03';
+                    ctx.lineWidth = 2;
+                    ctx.stroke();
+
+                    ctx.strokeStyle = '#451a03';
+                    ctx.lineWidth = 2;
+                    ctx.beginPath();
+                    ctx.moveTo(0, -14);
+                    ctx.lineTo(0, -24);
+                    ctx.stroke();
+
+                    const blink = Math.sin(this.animTime * 4) > 0;
+                    ctx.fillStyle = blink ? '#ef4444' : '#991b1b';
+                    ctx.beginPath();
+                    ctx.arc(0, -26, 5, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    ctx.fillStyle = '#fff';
+                    ctx.beginPath();
+                    ctx.arc(-6, -3, 3.5, 0, Math.PI * 2);
+                    ctx.arc(6, -3, 3.5, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.fillStyle = '#000';
+                    ctx.beginPath();
+                    ctx.arc(-5, -3, 1.5, 0, Math.PI * 2);
+                    ctx.arc(7, -3, 1.5, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.fillStyle = '#fff';
+                    ctx.fillRect(-3, 4, 6, 4);
+                }
+                ctx.restore();
+            }
+
+            drawCherryBomb(ctx) {
+                ctx.strokeStyle = '#15803d';
+                ctx.lineWidth = 3.5;
+                ctx.beginPath();
+                ctx.moveTo(-12, 6);
+                ctx.quadraticCurveTo(-4, -22, 4, -26);
+                ctx.quadraticCurveTo(10, -14, 14, 8);
+                ctx.stroke();
+
+                ctx.fillStyle = '#22c55e';
+                ctx.beginPath();
+                ctx.ellipse(12, -24, 9, 4, -0.3, 0, Math.PI * 2);
+                ctx.fill();
+
+                const drawSingleCherry = (cx, cy, r) => {
+                    const grad = ctx.createRadialGradient(cx - 4, cy - 4, 2, cx, cy, r);
+                    grad.addColorStop(0, '#fca5a5');
+                    grad.addColorStop(0.5, '#ef4444');
+                    grad.addColorStop(1, '#991b1b');
+                    ctx.fillStyle = grad;
+                    ctx.beginPath();
+                    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.strokeStyle = '#450a0a';
+                    ctx.lineWidth = 2;
+                    ctx.stroke();
+
+                    ctx.fillStyle = '#fff';
+                    ctx.beginPath();
+                    ctx.arc(cx - 4, cy - 2, 3, 0, Math.PI * 2);
+                    ctx.arc(cx + 4, cy - 2, 3, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.fillStyle = '#000';
+                    ctx.beginPath();
+                    ctx.arc(cx - 3.5, cy - 2, 1.5, 0, Math.PI * 2);
+                    ctx.arc(cx + 4.5, cy - 2, 1.5, 0, Math.PI * 2);
+                    ctx.fill();
+                };
+
+                drawSingleCherry(-13, 10, 15);
+                drawSingleCherry(14, 12, 14);
+            }
+        }
+
+        class Zombie {
+            constructor(type, row) {
+                // 'basic' | 'cone' | 'bucket' | 'pole' | 'newspaper' | 'football' | 'dancer' | 'gargantuar'
+                this.type = type;
+                this.row = row;
+                this.x = CANVAS_WIDTH + 35;
+                this.y = GRID_START_Y + row * CELL_HEIGHT + CELL_HEIGHT / 2;
+
+                this.hasPole = false;
+                this.hasNewspaper = false;
+                this.enraged = false;
+                this.jumpTimer = 0;
+                this.summonedBackup = false;
+
+                if (type === 'cone') {
+                    this.hp = 240;
+                    this.baseSpeed = 21;
+                } else if (type === 'bucket') {
+                    this.hp = 450;
+                    this.baseSpeed = 19;
+                } else if (type === 'pole') {
+                    this.hp = 170;
+                    this.baseSpeed = 40;
+                    this.hasPole = true;
+                } else if (type === 'newspaper') {
+                    this.hp = 230;
+                    this.baseSpeed = 20;
+                    this.hasNewspaper = true;
+                } else if (type === 'football') {
+                    this.hp = 680;
+                    this.baseSpeed = 33;
+                } else if (type === 'dancer') {
+                    this.hp = 260;
+                    this.baseSpeed = 25;
+                } else if (type === 'gargantuar') {
+                    this.hp = 1400; // 巨無霸 Boss 級血量
+                    this.baseSpeed = 14;
+                } else {
+                    this.hp = 100;
+                    this.baseSpeed = 22;
+                }
+                this.maxHp = this.hp;
+
+                this.slowTimer = 0;
+                this.hitFlashTimer = 0;
+                this.chompTimer = 0;
+                this.walkAnim = Math.random() * 10;
+                this.isEating = false;
+                this.dead = false;
+            }
+
+            update(dt, game) {
+                if (this.slowTimer > 0) this.slowTimer -= dt;
+                if (this.hitFlashTimer > 0) this.hitFlashTimer -= dt;
+
+                // 舞王殭屍進入戰場後召喚上下排伴舞殭屍
+                if (this.type === 'dancer' && !this.summonedBackup && this.x < CANVAS_WIDTH - 130) {
+                    this.summonedBackup = true;
+                    game.addFloatingText(this.x, this.y - 50, '🕺 伴舞召喚!', '#f472b6');
+                    game.spawnParticles(this.x, this.y, '#ec4899', 15);
+                    if (this.row > 0) {
+                        const zUp = new Zombie('basic', this.row - 1);
+                        zUp.x = this.x;
+                        game.zombies.push(zUp);
+                    }
+                    if (this.row < GRID_ROWS - 1) {
+                        const zDown = new Zombie('basic', this.row + 1);
+                        zDown.x = this.x;
+                        game.zombies.push(zDown);
+                    }
+                }
+
+                // 撐竿跳躍空中位移階段
+                if (this.jumpTimer > 0) {
+                    this.jumpTimer -= dt;
+                    this.x -= 155 * dt;
+                    return;
+                }
+
+                // 讀報殭屍報紙被打碎後進入暴怒高速模式
+                if (this.type === 'newspaper' && this.hasNewspaper && this.hp <= 100) {
+                    this.hasNewspaper = false;
+                    this.enraged = true;
+                    this.baseSpeed = 46;
+                    game.spawnParticles(this.x - 10, this.y - 10, '#f8fafc', 10);
+                    game.addFloatingText(this.x, this.y - 45, '💢 暴怒！', '#ef4444');
+                }
+
+                const speedMult = this.slowTimer > 0 ? 0.5 : 1.0;
+                this.walkAnim += dt * 5 * speedMult;
+
+                // 檢查前方是否遇到同行的植物
+                let targetPlant = null;
+                for (const p of game.plants) {
+                    if (!p.dead && p.row === this.row) {
+                        const dist = this.x - p.x;
+                        if (dist > 0 && dist < 44) {
+                            targetPlant = p;
+                            break;
+                        }
+                    }
+                }
+
+                // 撐竿跳殭屍遇到第一個植物時直接跳躍越過
+                if (targetPlant && this.hasPole) {
+                    this.hasPole = false;
+                    this.jumpTimer = 0.55;
+                    this.baseSpeed = 22;
+                    game.sound.playJump();
+                    return;
+                }
+
+                if (targetPlant) {
+                    this.isEating = true;
+                    this.chompTimer -= dt * speedMult;
+                    if (this.chompTimer <= 0) {
+                        if (this.type === 'gargantuar') {
+                            // 巨人殭屍直接一棒砸扁一般植物！
+                            this.chompTimer = 1.1;
+                            targetPlant.hp -= 500;
+                            game.shakeTimer = 0.25;
+                            game.sound.playExplosion();
+                            game.spawnParticles(targetPlant.x, targetPlant.y, '#78350f', 12);
+                        } else {
+                            this.chompTimer = 0.6;
+                            targetPlant.hp -= this.enraged ? 28 : 15;
+                            game.sound.playChomp();
+                            game.spawnParticles(targetPlant.x + 10, targetPlant.y, '#4ade80', 4);
+                        }
+                        if (targetPlant.hp <= 0) {
+                            targetPlant.dead = true;
+                        }
+                    }
+                } else {
+                    this.isEating = false;
+                    this.x -= this.baseSpeed * speedMult * dt;
+                }
+
+                // 突破最左側防線
+                if (this.x < GRID_START_X - 35) {
+                    game.triggerGameOver(false);
+                }
+            }
+
+            takeDamage(dmg, isIce) {
+                this.hp -= dmg;
+                this.hitFlashTimer = 0.08;
+                if (isIce) {
+                    this.slowTimer = 3.0;
+                }
+                if (this.hp <= 0) {
+                    this.dead = true;
+                }
+            }
+
+            draw(ctx) {
+                ctx.save();
+                const jumpOffsetY = this.jumpTimer > 0 ? -Math.sin((this.jumpTimer / 0.55) * Math.PI) * 52 : 0;
+                ctx.translate(this.x, this.y + jumpOffsetY);
+
+                // 巨人殭屍放大 1.38 倍體型
+                if (this.type === 'gargantuar') {
+                    ctx.scale(1.38, 1.38);
+                }
+
+                const wobble = Math.sin(this.walkAnim) * 0.08;
+                ctx.rotate(wobble);
+
+                if (this.slowTimer > 0) {
+                    ctx.filter = 'hue-rotate(150deg) saturate(180%) brightness(1.1)';
+                }
+                if (this.hitFlashTimer > 0) {
+                    ctx.filter = 'brightness(1.8)';
+                }
+
+                // 腳底陰影
+                ctx.fillStyle = 'rgba(0,0,0,0.28)';
+                ctx.beginPath();
+                ctx.ellipse(0, 35 - jumpOffsetY, 22, 8, 0, 0, Math.PI * 2);
+                ctx.fill();
+
+                // 雙腿動畫
+                const legOffset = Math.sin(this.walkAnim) * 6;
+                ctx.fillStyle = this.type === 'football' ? '#f8fafc' : (this.type === 'dancer' ? '#ec4899' : '#1e293b');
+                ctx.fillRect(-10 + legOffset, 12, 8, 22);
+                ctx.fillRect(2 - legOffset, 12, 8, 22);
+
+                // 身體服裝
+                if (this.type === 'football') {
+                    ctx.fillStyle = '#dc2626';
+                    ctx.beginPath();
+                    ctx.roundRect(-18, -16, 36, 32, 8);
+                    ctx.fill();
+                    ctx.strokeStyle = '#7f1d1d';
+                    ctx.lineWidth = 2.5;
+                    ctx.stroke();
+                    ctx.fillStyle = '#fff';
+                    ctx.fillRect(-14, -12, 28, 5);
+                } else if (this.type === 'pole') {
+                    ctx.fillStyle = '#be123c';
+                    ctx.beginPath();
+                    ctx.roundRect(-14, -14, 28, 30, 6);
+                    ctx.fill();
+                    ctx.fillStyle = '#fde047';
+                    ctx.fillRect(-14, -4, 28, 4);
+                } else if (this.type === 'dancer') {
+                    // 迪斯可亮片閃耀西裝
+                    ctx.fillStyle = '#db2777';
+                    ctx.beginPath();
+                    ctx.roundRect(-15, -14, 30, 30, 6);
+                    ctx.fill();
+                    ctx.fillStyle = '#fef08a';
+                    ctx.beginPath();
+                    ctx.moveTo(-6, -14); ctx.lineTo(0, -2); ctx.lineTo(6, -14);
+                    ctx.fill();
+                } else if (this.type === 'gargantuar') {
+                    // 巨人壯碩工裝服
+                    ctx.fillStyle = '#334155';
+                    ctx.beginPath();
+                    ctx.roundRect(-20, -18, 40, 34, 8);
+                    ctx.fill();
+                    ctx.fillStyle = '#94a3b8';
+                    ctx.fillRect(-14, -18, 6, 34);
+                    ctx.fillRect(8, -18, 6, 34);
+                } else {
+                    ctx.fillStyle = '#5c4033';
+                    ctx.beginPath();
+                    ctx.roundRect(-14, -14, 28, 30, 6);
+                    ctx.fill();
+                    ctx.strokeStyle = '#2d1e17';
+                    ctx.lineWidth = 2;
+                    ctx.stroke();
+
+                    ctx.fillStyle = '#dc2626';
+                    ctx.beginPath();
+                    ctx.moveTo(-4, -12);
+                    ctx.lineTo(0, -12);
+                    ctx.lineTo(-2, 4);
+                    ctx.closePath();
+                    ctx.fill();
+                }
+
+                // 殭屍前伸手臂與武器
+                const armAngle = this.isEating ? Math.sin(this.walkAnim * 3) * 0.35 : 0;
+                ctx.save();
+                ctx.translate(-6, -6);
+                ctx.rotate(armAngle);
+                ctx.fillStyle = this.type === 'football' ? '#dc2626' : (this.type === 'dancer' ? '#db2777' : '#5c4033');
+                ctx.fillRect(-22, -4, 22, 8);
+                ctx.fillStyle = '#84a98c';
+                ctx.beginPath();
+                ctx.arc(-23, 0, 5, 0, Math.PI * 2);
+                ctx.fill();
+
+                // 巨人殭屍手持巨大電線桿武器
+                if (this.type === 'gargantuar') {
+                    ctx.fillStyle = '#78350f';
+                    ctx.fillRect(-30, -45, 9, 55);
+                    ctx.fillStyle = '#cbd5e1';
+                    ctx.fillRect(-38, -42, 25, 4);
+                }
+                ctx.restore();
+
+                // 撐竿武器
+                if (this.hasPole) {
+                    ctx.strokeStyle = '#fef08a';
+                    ctx.lineWidth = 4;
+                    ctx.beginPath();
+                    ctx.moveTo(-36, 16);
+                    ctx.lineTo(28, -22);
+                    ctx.stroke();
+                }
+
+                // 殭屍頭部
+                ctx.fillStyle = this.enraged ? '#f87171' : '#84a98c';
+                ctx.beginPath();
+                ctx.arc(-2, -26, 16, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.strokeStyle = '#354f52';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+
+                // 舞王殭屍爆炸頭與星星墨鏡
+                if (this.type === 'dancer') {
+                    ctx.fillStyle = '#78350f';
+                    ctx.beginPath();
+                    ctx.arc(-1, -34, 21, Math.PI * 0.85, Math.PI * 2.15);
+                    ctx.fill();
+                    ctx.fillStyle = '#facc15';
+                    ctx.fillRect(-14, -30, 18, 6);
+                } else {
+                    ctx.fillStyle = '#fef08a';
+                    ctx.beginPath();
+                    ctx.arc(-8, -28, 5, 0, Math.PI * 2);
+                    ctx.arc(2, -27, 4, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.fillStyle = '#000';
+                    ctx.beginPath();
+                    ctx.arc(-9, -28, 2, 0, Math.PI * 2);
+                    ctx.arc(1, -27, 1.5, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+
+                // 讀報殭屍手持報紙護盾
+                if (this.hasNewspaper) {
+                    ctx.fillStyle = '#f8fafc';
+                    ctx.strokeStyle = '#64748b';
+                    ctx.lineWidth = 2;
+                    ctx.beginPath();
+                    ctx.roundRect(-34, -22, 22, 30, 3);
+                    ctx.fill();
+                    ctx.stroke();
+                    ctx.fillStyle = '#94a3b8';
+                    ctx.fillRect(-30, -16, 14, 3);
+                    ctx.fillRect(-30, -10, 14, 2);
+                    ctx.fillRect(-30, -5, 10, 2);
+                }
+
+                // 頭飾裝備
+                if (this.type === 'cone' && this.hp > 100) {
+                    ctx.fillStyle = '#f97316';
+                    ctx.beginPath();
+                    ctx.moveTo(-16, -38);
+                    ctx.lineTo(12, -38);
+                    ctx.lineTo(-2, -64);
+                    ctx.closePath();
+                    ctx.fill();
+                    ctx.strokeStyle = '#9a3412';
+                    ctx.lineWidth = 2;
+                    ctx.stroke();
+                    ctx.fillStyle = '#fff';
+                    ctx.fillRect(-8, -50, 12, 4);
+                } else if (this.type === 'bucket' && this.hp > 100) {
+                    ctx.fillStyle = '#94a3b8';
+                    ctx.beginPath();
+                    ctx.moveTo(-16, -38);
+                    ctx.lineTo(12, -38);
+                    ctx.lineTo(9, -60);
+                    ctx.lineTo(-13, -60);
+                    ctx.closePath();
+                    ctx.fill();
+                    ctx.strokeStyle = '#334155';
+                    ctx.lineWidth = 2;
+                    ctx.stroke();
+                } else if (this.type === 'football' && this.hp > 150) {
+                    ctx.fillStyle = '#b91c1c';
+                    ctx.beginPath();
+                    ctx.arc(-2, -28, 18, Math.PI * 0.85, Math.PI * 2.15);
+                    ctx.fill();
+                    ctx.strokeStyle = '#f8fafc';
+                    ctx.lineWidth = 2.5;
+                    ctx.stroke();
+                    ctx.beginPath();
+                    ctx.moveTo(-18, -26);
+                    ctx.lineTo(-8, -20);
+                    ctx.lineTo(-16, -15);
+                    ctx.stroke();
+                }
+
+                // 巨人殭屍頭頂顯示專屬 Boss 血條
+                if (this.type === 'gargantuar') {
+                    ctx.fillStyle = 'rgba(0,0,0,0.7)';
+                    ctx.fillRect(-24, -54, 48, 6);
+                    ctx.fillStyle = '#ef4444';
+                    ctx.fillRect(-23, -53, 46 * Math.max(0, this.hp / this.maxHp), 4);
+                }
+
+                ctx.restore();
+            }
+        }
+
+        /**
+         * ==========================================
+         * 4. 遊戲主控引擎 (Game Controller)
+         * ==========================================
+         */
+        class Game {
+            constructor() {
+                this.canvas = document.getElementById('gameCanvas');
+                this.ctx = this.canvas.getContext('2d');
+                this.sound = new SoundManager();
+
+                this.state = 'START';
+                this.highScore = parseInt(localStorage.getItem('pvz_high_score') || '0', 10);
+                document.getElementById('high-score-start').textContent = this.highScore;
+
+                this.mouse = { x: -100, y: -100 };
+                this.selectedCard = null;
+                this.cooldowns = {};
+
+                this.reset();
+                this.lastTime = 0;
+                this.bindEvents();
+                this.loop = this.loop.bind(this);
+                requestAnimationFrame(this.loop);
+            }
+
+            reset() {
+                this.sun = 150;
+                this.score = 0;
+                this.kills = 0;
+                this.plants = [];
+                this.zombies = [];
+                this.projectiles = [];
+                this.suns = [];
+                this.particles = [];
+                this.floatingTexts = [];
+                this.shakeTimer = 0;
+
+                this.selectedCard = null;
+                this.cooldowns = {
+                    sunflower: 0, peashooter: 0, repeater: 0, snowpea: 0,
+                    torchwood: 0, wallnut: 0, potatomine: 0, chomper: 0, cherrybomb: 0
+                };
+
+                this.skySunTimer = 4.5;
+
+                // 波次系統配置 (共 5 大波，包含全 8 種殭屍，總計 36 隻)
+                this.waveQueue = this.buildWaveSchedule();
+                this.totalZombies = this.waveQueue.length;
+                this.spawnedZombies = 0;
+                this.gameTime = 0;
+                this.waveBannerTimer = 0;
+                this.waveBannerText = '';
+                this.triggeredWaves = { 1: false, 2: false, 3: false, 4: false, 5: false };
+            }
+
+            buildWaveSchedule() {
+                const schedule = [];
+                // 第一波：前哨試探 (6隻)
+                for (let i = 0; i < 6; i++) {
+                    schedule.push({
+                        time: 8 + i * 6.5,
+                        type: i >= 4 ? 'cone' : 'basic',
+                        wave: 1
+                    });
+                }
+                // 第二波：疾速突襲 (7隻 - 加入撐竿跳與讀報殭屍)
+                const wave2Types = ['basic', 'cone', 'pole', 'newspaper', 'cone', 'pole', 'bucket'];
+                for (let i = 0; i < wave2Types.length; i++) {
+                    schedule.push({
+                        time: 52 + i * 4.2,
+                        type: wave2Types[i],
+                        wave: 2
+                    });
+                }
+                // 第三波：舞王狂歡派對 (7隻 - 舞王殭屍與鐵桶裝甲)
+                const wave3Types = ['cone', 'dancer', 'bucket', 'newspaper', 'pole', 'dancer', 'bucket'];
+                for (let i = 0; i < wave3Types.length; i++) {
+                    schedule.push({
+                        time: 90 + i * 3.8,
+                        type: wave3Types[i],
+                        wave: 3
+                    });
+                }
+                // 第四波：重裝橄欖球軍團 (8隻)
+                const wave4Types = ['bucket', 'football', 'newspaper', 'dancer', 'football', 'pole', 'bucket', 'football'];
+                for (let i = 0; i < wave4Types.length; i++) {
+                    schedule.push({
+                        time: 126 + i * 3.2,
+                        type: wave4Types[i],
+                        wave: 4
+                    });
+                }
+                // 第五波：最終決戰！巨人 Boss 降臨 (8隻)
+                const wave5Types = ['football', 'dancer', 'gargantuar', 'bucket', 'football', 'newspaper', 'gargantuar', 'football'];
+                for (let i = 0; i < wave5Types.length; i++) {
+                    schedule.push({
+                        time: 162 + i * 3.0,
+                        type: wave5Types[i],
+                        wave: 5
+                    });
+                }
+                return schedule;
+            }
+
+            bindEvents() {
+                document.getElementById('btn-start').addEventListener('click', () => {
+                    this.sound.init();
+                    this.startGame();
+                });
+
+                document.getElementById('btn-resume').addEventListener('click', () => {
+                    this.togglePause();
+                });
+
+                document.getElementById('btn-restart-pause').addEventListener('click', () => {
+                    this.startGame();
+                });
+
+                document.getElementById('btn-restart-end').addEventListener('click', () => {
+                    this.startGame();
+                });
+
+                window.addEventListener('keydown', (e) => {
+                    if (e.key === 'Escape' || e.key === 'p' || e.key === 'P') {
+                        if (this.state === 'PLAYING' || this.state === 'PAUSED') {
+                            this.togglePause();
+                        }
+                    }
+                });
+
+                this.canvas.addEventListener('mousemove', (e) => {
+                    const pos = this.getCanvasCoordinates(e);
+                    this.mouse.x = pos.x;
+                    this.mouse.y = pos.y;
+                    this.checkSunHover();
+                });
+
+                this.canvas.addEventListener('pointerdown', (e) => {
+                    e.preventDefault();
+                    this.sound.init();
+                    const pos = this.getCanvasCoordinates(e);
+                    this.mouse.x = pos.x;
+                    this.mouse.y = pos.y;
+                    this.handleCanvasClick(pos.x, pos.y);
+                });
+            }
+
+            getCanvasCoordinates(event) {
+                const rect = this.canvas.getBoundingClientRect();
+                const scaleX = CANVAS_WIDTH / rect.width;
+                const scaleY = CANVAS_HEIGHT / rect.height;
+                return {
+                    x: (event.clientX - rect.left) * scaleX,
+                    y: (event.clientY - rect.top) * scaleY
+                };
+            }
+
+            startGame() {
+                this.reset();
+                this.state = 'PLAYING';
+                document.getElementById('start-screen').classList.add('hidden');
+                document.getElementById('pause-screen').classList.add('hidden');
+                document.getElementById('gameover-screen').classList.add('hidden');
+            }
+
+            togglePause() {
+                if (this.state === 'PLAYING') {
+                    this.state = 'PAUSED';
+                    document.getElementById('pause-screen').classList.remove('hidden');
+                } else if (this.state === 'PAUSED') {
+                    this.state = 'PLAYING';
+                    document.getElementById('pause-screen').classList.add('hidden');
+                    this.lastTime = performance.now();
+                }
+            }
+
+            triggerGameOver(isVictory) {
+                if (this.state === 'GAME_OVER') return;
+                this.state = 'GAME_OVER';
+
+                if (isVictory) {
+                    this.score += 1000;
+                    this.sound.playWin();
+                    document.getElementById('gameover-title').textContent = '🎉 花園成功守住了！';
+                    document.getElementById('gameover-title').style.color = '#4ade80';
+                    document.getElementById('gameover-desc').textContent = '你成功擊退了包含巨人 Boss 在內的 5 大波殭屍軍團！';
+                } else {
+                    this.sound.playLose();
+                    document.getElementById('gameover-title').textContent = '🧟 殭屍吃掉了你的腦子！';
+                    document.getElementById('gameover-title').style.color = '#f87171';
+                    document.getElementById('gameover-desc').textContent = '防線被突破了，善用火炬樹樁與大嘴花再試一次吧！';
+                }
+
+                if (this.score > this.highScore) {
+                    this.highScore = this.score;
+                    localStorage.setItem('pvz_high_score', this.highScore.toString());
+                }
+
+                document.getElementById('final-score').textContent = this.score;
+                document.getElementById('final-kills').textContent = this.kills;
+                document.getElementById('high-score-end').textContent = this.highScore;
+                document.getElementById('gameover-screen').classList.remove('hidden');
+            }
+
+            checkSunHover() {
+                if (this.state !== 'PLAYING') return;
+                for (const s of this.suns) {
+                    if (!s.collected && !s.dead) {
+                        const dist = Math.hypot(this.mouse.x - s.x, this.mouse.y - s.y);
+                        if (dist <= s.radius + 14) {
+                            this.collectSun(s);
+                        }
+                    }
+                }
+            }
+
+            collectSun(sunObj) {
+                sunObj.collected = true;
+                this.sun += sunObj.value;
+                this.score += 10;
+                this.sound.playSunCollect();
+                this.addFloatingText(sunObj.x, sunObj.y, `+${sunObj.value}`, '#fde047');
+            }
+
+            handleCanvasClick(x, y) {
+                if (this.state !== 'PLAYING') return;
+
+                // 1. 優先檢查是否點擊到陽光
+                for (const s of this.suns) {
+                    if (!s.collected && !s.dead) {
+                        if (Math.hypot(x - s.x, y - s.y) <= s.radius + 18) {
+                            this.collectSun(s);
+                            return;
+                        }
+                    }
+                }
+
+                // 2. 檢查右上角功能按鈕 (音效 / 暫停)
+                if (y >= 14 && y <= 50) {
+                    if (x >= 804 && x <= 842) {
+                        this.sound.toggleMute();
+                        return;
+                    }
+                    if (x >= 848 && x <= 886) {
+                        this.togglePause();
+                        return;
+                    }
+                }
+
+                // 3. 檢查頂部植物卡片欄 (9 張緊湊卡片 + 鏟子)
+                const cardKeys = Object.keys(PLANT_TYPES);
+                const cardStartX = 92;
+                const cardW = 68;
+                const cardGap = 4;
+                if (y >= 8 && y <= 84) {
+                    for (let i = 0; i < cardKeys.length; i++) {
+                        const cx = cardStartX + i * (cardW + cardGap);
+                        if (x >= cx && x <= cx + cardW) {
+                            const key = cardKeys[i];
+                            const cfg = PLANT_TYPES[key];
+                            if (this.sun >= cfg.cost && this.cooldowns[key] <= 0) {
+                                this.selectedCard = (this.selectedCard === key) ? null : key;
+                            }
+                            return;
+                        }
+                    }
+                    // 鏟子工具點擊判定
+                    const shovelX = cardStartX + cardKeys.length * (cardW + cardGap) + 4;
+                    if (x >= shovelX && x <= shovelX + 46) {
+                        this.selectedCard = (this.selectedCard === 'shovel') ? null : 'shovel';
+                        return;
+                    }
+                }
+
+                // 4. 檢查草地網格種植或剷除
+                if (this.selectedCard) {
+                    const col = Math.floor((x - GRID_START_X) / CELL_WIDTH);
+                    const row = Math.floor((y - GRID_START_Y) / CELL_HEIGHT);
+
+                    if (row >= 0 && row < GRID_ROWS && col >= 0 && col < GRID_COLS) {
+                        const existingIndex = this.plants.findIndex(p => !p.dead && p.row === row && p.col === col);
+
+                        if (this.selectedCard === 'shovel') {
+                            if (existingIndex !== -1) {
+                                const removed = this.plants[existingIndex];
+                                removed.dead = true;
+                                this.sound.playShovel();
+                                this.spawnParticles(removed.x, removed.y, '#854d0e', 10);
+                                this.selectedCard = null;
+                            }
+                        } else if (existingIndex === -1) {
+                            const cfg = PLANT_TYPES[this.selectedCard];
+                            if (this.sun >= cfg.cost && this.cooldowns[this.selectedCard] <= 0) {
+                                this.sun -= cfg.cost;
+                                this.cooldowns[this.selectedCard] = cfg.cooldown;
+                                const newPlant = new Plant(this.selectedCard, row, col);
+                                this.plants.push(newPlant);
+                                this.sound.playPlant();
+                                this.spawnParticles(newPlant.x, newPlant.y + 20, '#854d0e', 10);
+                                this.selectedCard = null;
+                            }
+                        }
+                    } else {
+                        this.selectedCard = null;
+                    }
+                }
+            }
+
+            spawnParticles(x, y, color, count = 8) {
+                for (let i = 0; i < count; i++) {
+                    this.particles.push(new Particle(x, y, color));
+                }
+            }
+
+            triggerExplosion(x, y, radius, damage, label = 'BOOM!') {
+                this.sound.playExplosion();
+                this.shakeTimer = 0.35;
+                this.spawnParticles(x, y, '#ef4444', 22);
+                this.spawnParticles(x, y, '#facc15', 18);
+                this.spawnParticles(x, y, '#1e293b', 12);
+                this.addFloatingText(x, y - 20, label, '#ef4444');
+
+                for (const z of this.zombies) {
+                    if (!z.dead && Math.hypot(z.x - x, z.y - y) <= radius) {
+                        z.takeDamage(damage, false);
+                        if (z.dead) {
+                            this.kills++;
+                            const pts = z.type === 'gargantuar' ? 500 : (z.type === 'football' ? 200 : 120);
+                            this.score += pts;
+                            this.addFloatingText(z.x, z.y - 35, `+${pts}`, '#fde047');
+                        }
+                    }
+                }
+            }
+
+            addFloatingText(x, y, text, color) {
+                this.floatingTexts.push({ x, y, text, color, life: 0.9 });
+            }
+
+            update(dt) {
+                if (this.state !== 'PLAYING') return;
+
+                this.gameTime += dt;
+                if (this.waveBannerTimer > 0) this.waveBannerTimer -= dt;
+                if (this.shakeTimer > 0) this.shakeTimer -= dt;
+
+                // 冷卻倒數
+                for (const key in this.cooldowns) {
+                    if (this.cooldowns[key] > 0) {
+                        this.cooldowns[key] = Math.max(0, this.cooldowns[key] - dt);
+                    }
+                }
+
+                // 自然掉落陽光
+                this.skySunTimer -= dt;
+                if (this.skySunTimer <= 0) {
+                    this.skySunTimer = 7.2;
+                    const rx = GRID_START_X + 60 + Math.random() * (GRID_COLS * CELL_WIDTH - 120);
+                    const ry = GRID_START_Y + 80 + Math.random() * (GRID_ROWS * CELL_HEIGHT - 120);
+                    this.suns.push(new Sun(rx, 85, ry, 25, false));
+                }
+
+                // 生成波次殭屍
+                while (this.waveQueue.length > 0 && this.gameTime >= this.waveQueue[0].time) {
+                    const nextSpawn = this.waveQueue.shift();
+                    const randRow = Math.floor(Math.random() * GRID_ROWS);
+                    this.zombies.push(new Zombie(nextSpawn.type, randRow));
+                    this.spawnedZombies++;
+
+                    if (nextSpawn.wave >= 2 && !this.triggeredWaves[nextSpawn.wave]) {
+                        this.triggeredWaves[nextSpawn.wave] = true;
+                        this.waveBannerTimer = 3.5;
+                        const bannerMsgs = {
+                            2: '⚠️ 第 2 波：撐竿跳與讀報殭屍突襲！',
+                            3: '⚠️ 第 3 波：舞王殭屍派對登場！',
+                            4: '⚠️ 第 4 波：橄欖球裝甲軍團進攻！',
+                            5: '🚨 最終波：巨人 Boss 降臨戰場！'
+                        };
+                        this.waveBannerText = bannerMsgs[nextSpawn.wave] || '⚠️ 大波殭屍正在接近！';
+                        this.sound.playWaveAlert();
+                    }
+                }
+
+                // 更新植物
+                for (const p of this.plants) p.update(dt, this);
+                this.plants = this.plants.filter(p => !p.dead);
+
+                // 更新子彈與碰撞檢測
+                for (const proj of this.projectiles) {
+                    proj.update(dt);
+                    if (proj.dead) continue;
+
+                    for (const z of this.zombies) {
+                        if (!z.dead && z.row === proj.row) {
+                            if (Math.abs(proj.x - z.x) < 26) {
+                                proj.dead = true;
+                                z.takeDamage(proj.damage, proj.isIce);
+                                this.sound.playHit(proj.isFire ? 'fire' : (proj.isIce ? 'ice' : 'normal'));
+                                const hitColor = proj.isFire ? '#f97316' : (proj.isIce ? '#38bdf8' : '#4ade80');
+                                this.spawnParticles(proj.x, proj.y, hitColor, proj.isFire ? 9 : 5);
+
+                                if (z.dead) {
+                                    this.kills++;
+                                    const pts = z.type === 'gargantuar' ? 500 : (z.type === 'football' ? 200 : (z.type === 'bucket' ? 150 : 100));
+                                    this.score += pts;
+                                    this.addFloatingText(z.x, z.y - 30, `+${pts}`, '#4ade80');
+                                }
+                                break;
+                            }
+                        }
+                    }
+                }
+                this.projectiles = this.projectiles.filter(p => !p.dead);
+
+                // 更新殭屍
+                for (const z of this.zombies) z.update(dt, this);
+                this.zombies = this.zombies.filter(z => !z.dead);
+
+                // 更新陽光與粒子
+                for (const s of this.suns) s.update(dt);
+                this.suns = this.suns.filter(s => !s.dead);
+
+                for (const pt of this.particles) pt.update(dt);
+                this.particles = this.particles.filter(pt => pt.life > 0);
+
+                for (const ft of this.floatingTexts) {
+                    ft.y -= 35 * dt;
+                    ft.life -= dt;
+                }
+                this.floatingTexts = this.floatingTexts.filter(ft => ft.life > 0);
+
+                // 勝利條件檢查
+                if (this.waveQueue.length === 0 && this.zombies.length === 0) {
+                    this.triggerGameOver(true);
+                }
+            }
+
+            draw() {
+                const ctx = this.ctx;
+                ctx.save();
+                if (this.shakeTimer > 0) {
+                    const mag = this.shakeTimer * 18;
+                    ctx.translate((Math.random() - 0.5) * mag, (Math.random() - 0.5) * mag);
+                }
+                ctx.clearRect(-20, -20, CANVAS_WIDTH + 40, CANVAS_HEIGHT + 40);
+
+                // 1. 繪製草地背景與 5x9 格紋戰場
+                this.drawLawn(ctx);
+
+                // 2. 繪製種植網格懸停預覽
+                this.drawGridHighlight(ctx);
+
+                // 3. 繪製植物
+                for (const p of this.plants) p.draw(ctx);
+
+                // 4. 繪製殭屍 (依 Y 軸排序增加前後景深)
+                const sortedZombies = [...this.zombies].sort((a, b) => a.y - b.y);
+                for (const z of sortedZombies) z.draw(ctx);
+
+                // 5. 繪製豌豆子彈與粒子特效
+                for (const proj of this.projectiles) proj.draw(ctx);
+                for (const pt of this.particles) pt.draw(ctx);
+
+                // 6. 繪製陽光
+                for (const s of this.suns) s.draw(ctx);
+
+                // 7. 繪製飄浮文字
+                for (const ft of this.floatingTexts) {
+                    ctx.save();
+                    ctx.globalAlpha = Math.max(0, ft.life);
+                    ctx.font = 'bold 18px sans-serif';
+                    ctx.fillStyle = ft.color;
+                    ctx.strokeStyle = '#000';
+                    ctx.lineWidth = 3;
+                    ctx.strokeText(ft.text, ft.x - 18, ft.y);
+                    ctx.fillText(ft.text, ft.x - 18, ft.y);
+                    ctx.restore();
+                }
+
+                // 8. 繪製頂部 UI (陽光槽、9 張卡片欄、鏟子、按鈕) & 波次進度條
+                this.drawTopHUD(ctx);
+                this.drawWaveProgress(ctx);
+
+                // 9. 繪製波次警告橫幅
+                if (this.waveBannerTimer > 0) {
+                    ctx.save();
+                    ctx.fillStyle = 'rgba(185, 28, 28, 0.88)';
+                    ctx.fillRect(0, CANVAS_HEIGHT / 2 - 36, CANVAS_WIDTH, 72);
+                    ctx.strokeStyle = '#fde047';
+                    ctx.lineWidth = 3;
+                    ctx.strokeRect(0, CANVAS_HEIGHT / 2 - 36, CANVAS_WIDTH, 72);
+
+                    ctx.fillStyle = '#fef08a';
+                    ctx.font = '900 28px "Microsoft JhengHei", sans-serif';
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    ctx.fillText(this.waveBannerText, CANVAS_WIDTH / 2, CANVAS_HEIGHT / 2);
+                    ctx.restore();
+                }
+                ctx.restore();
+            }
+
+            drawLawn(ctx) {
+                ctx.fillStyle = '#5c4033';
+                ctx.fillRect(0, 0, GRID_START_X, CANVAS_HEIGHT);
+                ctx.fillStyle = '#4a3520';
+                ctx.fillRect(GRID_START_X - 12, 95, 12, CANVAS_HEIGHT - 95);
+
+                for (let r = 0; r < GRID_ROWS; r++) {
+                    for (let c = 0; c < GRID_COLS; c++) {
+                        const x = GRID_START_X + c * CELL_WIDTH;
+                        const y = GRID_START_Y + r * CELL_HEIGHT;
+                        ctx.fillStyle = (r + c) % 2 === 0 ? '#4d9e39' : '#3e892c';
+                        ctx.fillRect(x, y, CELL_WIDTH, CELL_HEIGHT);
+                    }
+                }
+
+                ctx.fillStyle = '#2e6f20';
+                ctx.fillRect(GRID_START_X + GRID_COLS * CELL_WIDTH, 95, CANVAS_WIDTH, CANVAS_HEIGHT - 95);
+            }
+
+            drawGridHighlight(ctx) {
+                if (!this.selectedCard || this.state !== 'PLAYING') return;
+
+                const col = Math.floor((this.mouse.x - GRID_START_X) / CELL_WIDTH);
+                const row = Math.floor((this.mouse.y - GRID_START_Y) / CELL_HEIGHT);
+
+                if (row >= 0 && row < GRID_ROWS && col >= 0 && col < GRID_COLS) {
+                    const x = GRID_START_X + col * CELL_WIDTH;
+                    const y = GRID_START_Y + row * CELL_HEIGHT;
+                    const occupied = this.plants.some(p => !p.dead && p.row === row && p.col === col);
+
+                    if (this.selectedCard === 'shovel') {
+                        ctx.fillStyle = occupied ? 'rgba(239, 68, 68, 0.45)' : 'rgba(255, 255, 255, 0.15)';
+                    } else {
+                        ctx.fillStyle = !occupied ? 'rgba(254, 240, 138, 0.35)' : 'rgba(239, 68, 68, 0.35)';
+                    }
+                    ctx.fillRect(x + 2, y + 2, CELL_WIDTH - 4, CELL_HEIGHT - 4);
+                    ctx.strokeStyle = '#fde047';
+                    ctx.lineWidth = 2;
+                    ctx.strokeRect(x + 2, y + 2, CELL_WIDTH - 4, CELL_HEIGHT - 4);
+                }
+            }
+
+            drawTopHUD(ctx) {
+                // 頂部木質橫條背景
+                ctx.fillStyle = '#3b2613';
+                ctx.fillRect(0, 0, CANVAS_WIDTH, 94);
+                ctx.fillStyle = '#24160a';
+                ctx.fillRect(0, 90, CANVAS_WIDTH, 4);
+
+                // 陽光計數器面板 (緊湊設計以容納 9 張卡片)
+                ctx.fillStyle = '#5c3d21';
+                ctx.beginPath();
+                ctx.roundRect(8, 8, 76, 76, 10);
+                ctx.fill();
+                ctx.strokeStyle = '#d97706';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+
+                ctx.fillStyle = '#facc15';
+                ctx.beginPath();
+                ctx.arc(46, 33, 14, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.fillStyle = '#fef9c3';
+                ctx.beginPath();
+                ctx.arc(46, 33, 9, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.fillStyle = '#fff';
+                ctx.font = '900 18px sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText(this.sun.toString(), 46, 73);
+
+                // 9 張植物卡片繪製
+                const cardKeys = Object.keys(PLANT_TYPES);
+                const cardStartX = 92;
+                const cardW = 68;
+                const cardGap = 4;
+
+                cardKeys.forEach((key, i) => {
+                    const cfg = PLANT_TYPES[key];
+                    const cx = cardStartX + i * (cardW + cardGap);
+                    const cy = 8;
+                    const ch = 76;
+                    const canAfford = this.sun >= cfg.cost;
+                    const cd = this.cooldowns[key];
+                    const isSelected = this.selectedCard === key;
+
+                    ctx.save();
+                    ctx.fillStyle = isSelected ? '#fef08a' : '#e2e8f0';
+                    ctx.beginPath();
+                    ctx.roundRect(cx, cy, cardW, ch, 8);
+                    ctx.fill();
+
+                    ctx.strokeStyle = isSelected ? '#ef4444' : '#64748b';
+                    ctx.lineWidth = isSelected ? 2.5 : 1.5;
+                    ctx.stroke();
+
+                    // 植物專屬色塊圖示
+                    ctx.fillStyle = cfg.color;
+                    ctx.beginPath();
+                    ctx.arc(cx + cardW / 2, cy + 25, 13, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.strokeStyle = '#1e293b';
+                    ctx.lineWidth = 1.5;
+                    ctx.stroke();
+
+                    // 名稱與花費
+                    ctx.fillStyle = '#0f172a';
+                    ctx.font = 'bold 11.5px "Microsoft JhengHei", sans-serif';
+                    ctx.textAlign = 'center';
+                    ctx.fillText(cfg.name, cx + cardW / 2, cy + 52);
+
+                    ctx.fillStyle = canAfford ? '#15803d' : '#dc2626';
+                    ctx.font = '900 13px sans-serif';
+                    ctx.fillText(cfg.cost.toString(), cx + cardW / 2, cy + 69);
+
+                    // 陽光不足暗化遮罩
+                    if (!canAfford) {
+                        ctx.fillStyle = 'rgba(15, 23, 42, 0.55)';
+                        ctx.beginPath();
+                        ctx.roundRect(cx, cy, cardW, ch, 8);
+                        ctx.fill();
+                    }
+
+                    // 冷卻時間遮罩
+                    if (cd > 0) {
+                        const ratio = cd / cfg.cooldown;
+                        ctx.fillStyle = 'rgba(0, 0, 0, 0.65)';
+                        ctx.fillRect(cx, cy, cardW, ch * ratio);
+                    }
+                    ctx.restore();
+                });
+
+                // 鏟子按鈕
+                const shovelX = cardStartX + cardKeys.length * (cardW + cardGap) + 4;
+                const isShovel = this.selectedCard === 'shovel';
+                ctx.fillStyle = isShovel ? '#fca5a5' : '#cbd5e1';
+                ctx.beginPath();
+                ctx.roundRect(shovelX, 8, 46, 76, 8);
+                ctx.fill();
+                ctx.strokeStyle = isShovel ? '#dc2626' : '#475569';
+                ctx.lineWidth = isShovel ? 2.5 : 1.5;
+                ctx.stroke();
+
+                ctx.font = '22px sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText('⛏️', shovelX + 23, 42);
+                ctx.fillStyle = '#1e293b';
+                ctx.font = 'bold 11px "Microsoft JhengHei", sans-serif';
+                ctx.fillText('鏟子', shovelX + 23, 66);
+
+                // 右上角分數與按鈕
+                ctx.textAlign = 'right';
+                ctx.fillStyle = '#fde047';
+                ctx.font = 'bold 13px sans-serif';
+                ctx.fillText(`分數: ${this.score}`, 886, 74);
+
+                // 音效按鈕
+                ctx.fillStyle = '#475569';
+                ctx.beginPath();
+                ctx.roundRect(804, 14, 38, 36, 8);
+                ctx.fill();
+                ctx.font = '18px sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText(this.sound.muted ? '🔇' : '🔊', 823, 38);
+
+                // 暫停按鈕
+                ctx.fillStyle = '#d97706';
+                ctx.beginPath();
+                ctx.roundRect(848, 14, 38, 36, 8);
+                ctx.fill();
+                ctx.fillStyle = '#fff';
+                ctx.font = 'bold 16px sans-serif';
+                ctx.fillText('⏸', 867, 38);
+            }
+
+            drawWaveProgress(ctx) {
+                const barW = 210;
+                const barH = 14;
+                const bx = CANVAS_WIDTH - barW - 18;
+                const by = CANVAS_HEIGHT - 24;
+
+                ctx.fillStyle = 'rgba(0, 0, 0, 0.65)';
+                ctx.beginPath();
+                ctx.roundRect(bx - 4, by - 4, barW + 8, barH + 8, 8);
+                ctx.fill();
+
+                const progress = this.totalZombies > 0 ? (this.spawnedZombies / this.totalZombies) : 0;
+                ctx.fillStyle = '#4ade80';
+                ctx.beginPath();
+                ctx.roundRect(bx, by, barW * progress, barH, 6);
+                ctx.fill();
+
+                ctx.fillStyle = '#fff';
+                ctx.font = 'bold 12px "Microsoft JhengHei", sans-serif';
+                ctx.textAlign = 'left';
+                ctx.fillText(`進攻波次進度 (${this.kills}/${this.totalZombies})`, bx, by - 8);
+            }
+
+            loop(timestamp) {
+                if (!this.lastTime) this.lastTime = timestamp;
+                const dt = Math.min((timestamp - this.lastTime) / 1000, 0.1);
+                this.lastTime = timestamp;
+
+                this.update(dt);
+                this.draw();
+
+                requestAnimationFrame(this.loop);
+            }
+        }
+
+        // 啟動遊戲實例 (確保 DOM 載入完成後立即啟動)
+        function initPvZGame() {
+            if (!window.__pvzGameInstance) {
+                window.__pvzGameInstance = new Game();
+            }
+        }
+
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', initPvZGame);
+        } else {
+            initPvZGame();
+        }
+    </script>
+</body>
+</html>

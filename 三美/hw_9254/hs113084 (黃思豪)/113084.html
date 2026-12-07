@@ -1,0 +1,745 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <title>2D 咖啡大亨 - V16.0 完整版</title>
+    <style>
+        /* 基礎設定 */
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { 
+            background: #1a1a1a; 
+            overflow: hidden; 
+            font-family: "Segoe UI", "Microsoft JhengHei", sans-serif; 
+            user-select: none; 
+            color: white;
+        }
+        canvas { display: block; }
+        
+        /* 介面 UI */
+        #ui {
+            position: absolute; top: 20px; left: 20px;
+            background: rgba(18, 18, 18, 0.95); color: #ecf0f1;
+            padding: 20px;
+            border-radius: 12px; border-left: 6px solid #f1c40f;
+            z-index: 10; 
+            min-width: 320px;
+            box-shadow: 0 8px 16px rgba(0,0,0,0.5); 
+            font-size: 15px;
+            display: none; /* 初始隱藏，開始遊戲後顯示 */
+        }
+        .row { display: flex; justify-content: space-between; margin-bottom: 6px; font-weight: bold; align-items: center; }
+        .btn-hint { 
+            background: #bdc3c7; color: #000; padding: 2px 8px; 
+            border-radius: 4px; margin-right: 8px; font-family: monospace; font-size: 14px; display:inline-block; width: 30px; text-align:center;
+        }
+        .upgrade-item { margin-bottom: 6px; cursor: pointer; color: #bdc3c7; transition: 0.2s; padding: 4px; border-radius: 4px;}
+        .upgrade-item:hover { color: white; background: rgba(255,255,255,0.1); transform: translateX(5px); }
+
+        /* 開始畫面 & 結算畫面共用樣式 */
+        .modal-screen {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0, 0, 0, 0.85); 
+            display: flex; flex-direction: column; justify-content: center; align-items: center;
+            z-index: 1000; backdrop-filter: blur(5px);
+        }
+        .modal-content {
+            background: #2c3e50; color: #ecf0f1; padding: 40px; border-radius: 20px;
+            text-align: center; box-shadow: 0 0 50px rgba(0,0,0,0.8); max-width: 600px; width: 90%;
+            border: 2px solid #f1c40f;
+        }
+        .modal-title { font-size: 3em; color: #f1c40f; margin-bottom: 10px; font-weight: bold; text-shadow: 2px 2px 0 #000; }
+        .modal-desc { font-size: 1.2em; margin-bottom: 30px; line-height: 1.6; color: #bdc3c7; }
+        .key-list { text-align: left; margin: 20px auto; display: inline-block; background: rgba(0,0,0,0.3); padding: 20px; border-radius: 10px; }
+        .key-row { margin: 10px 0; font-size: 1.1em; }
+        .key-badge { background: #eee; color: #333; padding: 2px 8px; border-radius: 4px; font-family: monospace; font-weight: bold; margin-right: 10px; }
+
+        button.action-btn {
+            background: #27ae60; color: white; border: none; padding: 15px 40px;
+            font-size: 24px; border-radius: 50px; cursor: pointer; margin-top: 20px; font-weight: bold;
+            transition: transform 0.1s, background 0.1s;
+            box-shadow: 0 5px 15px rgba(39, 174, 96, 0.4);
+        }
+        button.action-btn:hover { background: #2ecc71; transform: scale(1.05); }
+        button.action-btn:active { transform: scale(0.95); }
+        button:disabled { background: #95a5a6; cursor: not-allowed; }
+
+        /* 錯誤訊息視窗 */
+        #error-box {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.9); color: #ff5555; z-index: 9999;
+            display: none; padding: 50px; font-family: monospace; font-size: 16px;
+        }
+
+        /* 每日結算與時間條 */
+        #time-bar-container { position: absolute; top: 0; left: 0; width: 100%; height: 10px; background: #333; }
+        #time-bar { width: 0%; height: 100%; background: linear-gradient(90deg, #3498db, #e74c3c); transition: width 0.1s linear; }
+        
+        /* 隱藏的結算框 */
+        #summary-modal { display: none; }
+
+        /* 音效按鈕 */
+        #sound-btn {
+            position: absolute; top: 10px; right: 10px;
+            background: none; border: 1px solid #555; color: #888;
+            padding: 5px 10px; border-radius: 5px; cursor: pointer; font-size: 12px;
+        }
+        #sound-btn.active { color: #2ecc71; border-color: #2ecc71; }
+    </style>
+</head>
+<body>
+
+<!-- 錯誤顯示區 -->
+<div id="error-box">
+    <h1>遊戲發生錯誤 (Error)</h1>
+    <p>請將下方訊息截圖：</p>
+    <pre id="error-msg"></pre>
+</div>
+
+<!-- 1. 開始畫面 -->
+<div id="start-screen" class="modal-screen">
+    <div class="modal-content">
+        <div class="modal-title">☕ 2D 咖啡大亨</div>
+        <div class="modal-desc">
+            歡迎來到你的夢想咖啡廳！<br>
+            親手製作咖啡與甜點，擴建店面，僱用專業員工。<br>
+            小心壞人，努力賺取第一桶金吧！
+        </div>
+        <div class="key-list">
+            <div class="key-row"><span class="key-badge">WASD</span> 移動角色</div>
+            <div class="key-row"><span class="key-badge">空白鍵</span> 互動 / 清潔 / 製作</div>
+            <div class="key-row"><span class="key-badge">R</span> 叫貨 (補充豆子/蛋糕)</div>
+            <div class="key-row"><span class="key-badge">滑鼠</span> 點擊左側面板購買升級</div>
+        </div>
+        <button class="action-btn" onclick="game.startGame()">開始營業</button>
+    </div>
+</div>
+
+<!-- 2. 日結畫面 -->
+<div id="summary-modal" class="modal-screen" style="background: rgba(0,0,0,0.6);">
+    <div class="modal-content">
+        <h2 style="font-size: 2.5em; margin-bottom: 20px; color:#3498db;">📅 日結報告</h2>
+        <div style="font-size: 1.5em; margin: 20px 0;">
+            今日淨利: <span id="daily-profit" style="font-weight:bold; color: #27ae60;">0</span>
+        </div>
+        <div style="color: #95a5a6; font-size: 0.9em;">( 已扣除員工薪水與成本 )</div>
+        <button class="action-btn" onclick="game.nextDay()">開始下一天</button>
+    </div>
+</div>
+
+<!-- 3. 遊戲介面 -->
+<div id="time-bar-container"><div id="time-bar"></div></div>
+
+<div id="ui">
+    <button id="sound-btn" onclick="sound.toggle()">🔊 音效: 開</button>
+    <div class="row" style="border-bottom: 1px solid #444; padding-bottom: 10px; margin-bottom: 10px;">
+        <span style="color:#f1c40f; font-size:2em; line-height: 1;">Day <span id="day-val">1</span></span>
+    </div>
+    <div class="row" style="color:#2ecc71; font-size: 1.1em;">現金: $<span id="money">0</span></div>
+    <div class="row">☕ 豆子: <span id="beans">0</span>/20</div>
+    <div class="row">🍰 蛋糕: <span id="cakes">0</span>/10</div>
+    
+    <button class="action-btn" id="restock-btn" style="width:100%; margin-bottom:10px; background:#e67e22; font-size: 15px; padding: 8px; margin-top:5px;" onclick="game.orderRestock()">📞 叫貨 ($50)</button>
+    
+    <div class="upgrade-item" onclick="game.buyUpgrade('upgrade')"> <span class="btn-hint">U</span> 升級價格 ($<span id="up-cost">0</span>)</div>
+    <div class="upgrade-item" onclick="game.buyUpgrade('table')"> <span class="btn-hint">T</span> 擴建座位 ($<span id="table-cost">0</span>)</div>
+    <div class="upgrade-item" onclick="game.buyUpgrade('staff')"> <span class="btn-hint">H</span> 僱用店員 ($<span id="hire-cost">500</span>)</div>
+    <div class="upgrade-item" onclick="game.buyUpgrade('barista')"> <span class="btn-hint" style="background:#e67e22; color:white">M</span> 咖啡師 ($1000) <span id="barista-count">0</span></div>
+    <div class="upgrade-item" onclick="game.buyUpgrade('chef')"> <span class="btn-hint" style="background:#e91e63; color:white">P</span> 甜點師 ($1000) <span id="chef-count">0</span></div>
+    <div class="upgrade-item" onclick="game.buyUpgrade('cleaner')"> <span class="btn-hint" style="background:#2ecc71; color:white">C</span> 清潔員 ($500) <span id="cleaner-count">0</span></div>
+    <div class="upgrade-item" onclick="game.buyUpgrade('delivery')"> <span class="btn-hint">V</span> 購買外送車 ($1500)</div>
+</div>
+
+<canvas id="gameCanvas"></canvas>
+
+<script>
+    window.onerror = function(msg, url, lineNo, columnNo, error) {
+        document.getElementById('error-box').style.display = 'block';
+        document.getElementById('error-msg').innerText = `${msg}\nLine: ${lineNo}`;
+        return false;
+    };
+
+    const CONFIG = {
+        SPEED: { PLAYER: 350, STAFF: 180, WORKER: 130, CLEANER: 120, CUSTOMER: 160, THIEF: 190 },
+        COLORS: { 
+            PLAYER: '#3498db', STAFF: '#9b59b6', BARISTA: '#e67e22', 
+            CHEF: '#e91e63', CLEANER: '#2ecc71', THIEF: '#c0392b' 
+        },
+        DAY_TIME: 120
+    };
+
+    // --- 音效系統 ---
+    class SoundSystem {
+        constructor() {
+            this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+            this.enabled = true;
+            this.updateBtn();
+        }
+
+        toggle() {
+            this.enabled = !this.enabled;
+            this.updateBtn();
+            if(this.enabled && this.ctx.state === 'suspended') this.ctx.resume();
+        }
+
+        resume() {
+            if (this.ctx.state === 'suspended') this.ctx.resume();
+        }
+
+        updateBtn() {
+            const btn = document.getElementById('sound-btn');
+            btn.innerText = `🔊 音效: ${this.enabled ? '開' : '關'}`;
+            btn.className = this.enabled ? 'active' : '';
+        }
+
+        playTone(freq, type, duration, vol=0.1) {
+            if (!this.enabled) return;
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = type;
+            osc.frequency.setValueAtTime(freq, this.ctx.currentTime);
+            gain.gain.setValueAtTime(vol, this.ctx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + duration);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start();
+            osc.stop(this.ctx.currentTime + duration);
+        }
+
+        cash() { this.playTone(1200, 'square', 0.1, 0.1); setTimeout(() => this.playTone(1600, 'square', 0.2, 0.1), 100); }
+        upgrade() { this.playTone(400, 'sine', 0.1); setTimeout(() => this.playTone(600, 'sine', 0.1), 100); setTimeout(() => this.playTone(800, 'sine', 0.3), 200); }
+        alert() { this.playTone(150, 'sawtooth', 0.3, 0.15); setTimeout(() => this.playTone(100, 'sawtooth', 0.3, 0.15), 150); }
+        pop() { this.playTone(600, 'triangle', 0.1, 0.05); }
+        clean() { 
+            if (!this.enabled) return;
+            const bufferSize = this.ctx.sampleRate * 0.2; 
+            const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+            const data = buffer.getChannelData(0);
+            for (let i = 0; i < bufferSize; i++) data[i] = Math.random() * 2 - 1;
+            const noise = this.ctx.createBufferSource();
+            noise.buffer = buffer;
+            const gain = this.ctx.createGain();
+            gain.gain.value = 0.05;
+            gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + 0.2);
+            noise.connect(gain);
+            gain.connect(this.ctx.destination);
+            noise.start();
+        }
+    }
+    const sound = new SoundSystem();
+
+    class FloatingText {
+        constructor(x, y, text, color) {
+            this.x = x; this.y = y; this.text = text; this.color = color; 
+            this.life = 1.0; this.zOffset = 999; 
+        }
+        get footY() { return this.y + this.zOffset; } 
+        update(dt) { this.y -= 50 * dt; this.life -= dt; }
+        draw(ctx) {
+            ctx.save();
+            ctx.globalAlpha = Math.max(0, this.life);
+            ctx.fillStyle = this.color;
+            ctx.font = "bold 24px Arial"; 
+            ctx.strokeStyle = 'black'; ctx.lineWidth = 3;
+            ctx.strokeText(this.text, this.x, this.y);
+            ctx.fillText(this.text, this.x, this.y);
+            ctx.restore();
+        }
+    }
+
+    class Game {
+        constructor() {
+            this.canvas = document.getElementById('gameCanvas');
+            this.ctx = this.canvas.getContext('2d');
+            this.width = this.canvas.width = window.innerWidth;
+            this.height = this.canvas.height = window.innerHeight;
+            
+            this.keys = {};
+            this.state = 'start'; // 初始狀態改為 start
+            
+            // 遊戲數據
+            this.money = 300;
+            this.beans = 20;
+            this.cakes = 10;
+            this.day = 1;
+            this.dayTimer = 0;
+            this.dailyIncome = 0;
+            
+            this.level = 1;
+            this.price = 30;
+            this.upgradeCost = 100;
+            this.tableCost = 200;
+            this.activeTables = 1;
+            
+            this.hasStaff = false;
+            this.cleanerCount = 0;
+            this.baristaCount = 0;
+            this.chefCount = 0;
+            this.hasDelivery = false;
+            this.restockTimer = 0;
+
+            this.spawnTimer = 0;
+
+            this.player = { x: this.width/2, y: this.height/2, r: 20 };
+            this.staff = null;
+            this.cleaners = [];
+            this.baristas = [];
+            this.chefs = [];
+            this.customers = [];
+            this.thieves = [];
+            this.drivers = [];
+            this.floatTexts = [];
+            
+            this.counter = { x: this.width/2 - 160, y: this.height/2 - 250, w: 320, h: 80 };
+            this.machines = [];
+            this.tables = [];
+            this.seats = [];
+
+            // 實體初始化但暫停邏輯
+            this.initWorld();
+            this.bindInput();
+            
+            this.lastTime = performance.now();
+            requestAnimationFrame(t => this.loop(t));
+        }
+
+        startGame() {
+            document.getElementById('start-screen').style.display = 'none';
+            document.getElementById('ui').style.display = 'block';
+            sound.resume(); // 啟動音效
+            sound.upgrade(); // 播放開始音效
+            this.state = 'playing';
+            
+            // 啟動計時器
+            setInterval(() => this.spawnThief(), 12000);
+            setInterval(() => this.spawnDriver(), 6000);
+        }
+
+        initWorld() {
+            const cx = this.width/2;
+            const startY = this.counter.y + 150; 
+
+            this.machines = [
+                { type: 'coffee', x: this.counter.x - 70, y: this.counter.y + 10, w: 60, h: 60, timer: 0 },
+                { type: 'cake', x: this.counter.x + this.counter.w + 10, y: this.counter.y + 10, w: 60, h: 60, timer: 0 }
+            ];
+
+            this.tables = []; this.seats = [];
+            const gapX = 180;
+            const gapY = 140;
+            const gridStartX = cx - (gapX * 1.5); 
+
+            for(let r=0; r<4; r++) {
+                for(let c=0; c<4; c++) {
+                    let idx = r * 4 + c;
+                    let tx = gridStartX + c * gapX;
+                    let ty = startY + r * gapY;
+                    let isActive = idx < this.activeTables;
+
+                    this.tables.push({ x: tx-40, y: ty, w: 80, h: 80, active: isActive });
+                    this.seats.push({ x: tx-70, y: ty+40, tableIdx: idx, active: isActive, occupied: false, dirty: false, cleanProgress: 0 });
+                    this.seats.push({ x: tx+70, y: ty+40, tableIdx: idx, active: isActive, occupied: false, dirty: false, cleanProgress: 0 });
+                }
+            }
+
+            if (this.hasStaff && !this.staff) this.staff = { x: cx, y: this.counter.y + 40, dir: 1 };
+            
+            this.adjustEmployeeCount(this.cleaners, this.cleanerCount, cx, this.height/2);
+            this.adjustEmployeeCount(this.baristas, this.baristaCount, this.machines[0].x, this.machines[0].y + 80);
+            this.adjustEmployeeCount(this.chefs, this.chefCount, this.machines[1].x, this.machines[1].y + 80);
+        }
+
+        adjustEmployeeCount(arr, count, startX, startY) {
+            while(arr.length < count) arr.push({ x: startX, y: startY, target: null });
+            while(arr.length > count) arr.pop();
+        }
+
+        bindInput() {
+            window.addEventListener('keydown', e => {
+                const k = e.key.toLowerCase();
+                this.keys[k] = true;
+                
+                if (k === 'k') { this.money += 10000; this.addFloatText(this.player.x, this.player.y - 50, "🤫 +$10,000", "#ffd700"); sound.cash(); this.updateUI(); }
+                if (k === 'r') this.orderRestock();
+                if (k === 'u') this.buyUpgrade('upgrade');
+                if (k === 't') this.buyUpgrade('table');
+                if (k === 'h') this.buyUpgrade('staff');
+                if (k === 'm') this.buyUpgrade('barista');
+                if (k === 'p') this.buyUpgrade('chef');
+                if (k === 'c') this.buyUpgrade('cleaner');
+                if (k === 'v') this.buyUpgrade('delivery');
+            });
+            window.addEventListener('keyup', e => this.keys[e.key.toLowerCase()] = false);
+            window.addEventListener('resize', () => {
+                this.width = this.canvas.width = window.innerWidth;
+                this.height = this.canvas.height = window.innerHeight;
+                this.initWorld();
+            });
+        }
+
+        update(dt) {
+            if (this.state !== 'playing') return;
+
+            this.dayTimer += dt;
+            document.getElementById('time-bar').style.width = (this.dayTimer / CONFIG.DAY_TIME * 100) + '%';
+            if (this.dayTimer >= CONFIG.DAY_TIME) this.endDay();
+
+            const spawnInterval = Math.max(0.6, 3.5 - (this.activeTables * 0.18));
+            this.spawnTimer += dt;
+            if (this.spawnTimer > spawnInterval) {
+                this.spawnCustomer();
+                this.spawnTimer = 0;
+            }
+
+            if (this.restockTimer > 0) {
+                this.restockTimer -= dt;
+                document.getElementById('restock-btn').innerText = `補貨中... ${Math.ceil(this.restockTimer)}s`;
+                if (this.restockTimer <= 0) {
+                    this.beans = 20; this.cakes = 10;
+                    document.getElementById('restock-btn').innerText = "📞 叫貨 ($50)";
+                    document.getElementById('restock-btn').disabled = false;
+                    this.addFloatText(this.player.x, this.player.y, "📦 到貨!");
+                    sound.pop();
+                }
+            }
+
+            let dx = 0, dy = 0;
+            if (this.keys['w']) dy = -1; if (this.keys['s']) dy = 1;
+            if (this.keys['a']) dx = -1; if (this.keys['d']) dx = 1;
+            if (dx || dy) {
+                const len = Math.hypot(dx, dy);
+                this.player.x += (dx/len) * CONFIG.SPEED.PLAYER * dt;
+                this.player.y += (dy/len) * CONFIG.SPEED.PLAYER * dt;
+            }
+
+            this.seats.forEach(s => {
+                if (s.active && s.dirty) {
+                    if (Math.hypot(this.player.x - s.x, this.player.y - s.y) < 60) {
+                        s.cleanProgress += dt * 1.5;
+                        if (s.cleanProgress >= 1) {
+                            s.dirty = false; s.cleanProgress = 0;
+                            this.addFloatText(s.x, s.y, "✨ 乾淨!", "#2ecc71");
+                            sound.clean();
+                        }
+                    }
+                }
+            });
+
+            if (this.staff) {
+                const targetCustomer = this.customers.find(c => c.state === 'waiting');
+                let targetX = this.counter.x + this.counter.w / 2;
+                if (targetCustomer) targetX = targetCustomer.x;
+                const staffTargetY = this.counter.y + 40;
+                const distToTarget = Math.hypot(targetX - this.staff.x, staffTargetY - this.staff.y);
+                if (distToTarget > 5) {
+                    const angle = Math.atan2(staffTargetY - this.staff.y, targetX - this.staff.x);
+                    this.staff.x += Math.cos(angle) * CONFIG.SPEED.STAFF * dt;
+                    this.staff.y += Math.sin(angle) * CONFIG.SPEED.STAFF * dt;
+                }
+            }
+
+            this.machines.forEach(m => {
+                let workerNear = false;
+                if (Math.hypot(this.player.x - (m.x+30), this.player.y - (m.y+30)) < 60) workerNear = true;
+                
+                if (m.type === 'coffee') {
+                    this.baristas.forEach(b => { if (Math.hypot(b.x - (m.x+30), b.y - (m.y+30)) < 60) workerNear = true; });
+                } else {
+                    this.chefs.forEach(c => { if (Math.hypot(c.x - (m.x+30), c.y - (m.y+30)) < 60) workerNear = true; });
+                }
+
+                if (workerNear) {
+                    let needsRes = (m.type === 'coffee' && this.beans < 20) || (m.type === 'cake' && this.cakes < 10);
+                    if (needsRes) {
+                        let speedMultiplier = 1;
+                        if (m.type === 'coffee') speedMultiplier += this.baristaCount;
+                        else speedMultiplier += this.chefCount;
+
+                        m.timer += dt * speedMultiplier; 
+
+                        if (m.timer > 1.5) {
+                            m.timer = 0;
+                            if (m.type === 'coffee') { this.beans++; this.addFloatText(m.x, m.y, "+1 ☕"); }
+                            else { this.cakes++; this.addFloatText(m.x, m.y, "+1 🍰", "#e91e63"); }
+                            sound.pop();
+                        }
+                    }
+                } else { m.timer = 0; }
+            });
+
+            this.baristas.forEach(b => this.updateWorkerAI(b, this.machines[0], this.beans < 20, dt));
+            this.chefs.forEach(c => this.updateWorkerAI(c, this.machines[1], this.cakes < 10, dt));
+
+            this.cleaners.forEach(c => {
+                if (c.target && !c.target.dirty) c.target = null;
+                if (!c.target) {
+                    const dirtySeats = this.seats.filter(s => s.active && s.dirty);
+                    const availableSeats = dirtySeats.filter(s => !this.cleaners.some(other => other !== c && other.target === s));
+                    let closest = null; let minD = Infinity;
+                    availableSeats.forEach(s => {
+                        const d = Math.hypot(s.x - c.x, s.y - c.y);
+                        if (d < minD) { minD = d; closest = s; }
+                    });
+                    if (closest) c.target = closest;
+                }
+                if (c.target) {
+                    const d = Math.hypot(c.target.x - c.x, c.target.y - c.y);
+                    if (d < 30) {
+                        c.target.cleanProgress += dt;
+                        if (c.target.cleanProgress > 1) {
+                            c.target.dirty = false; c.target.cleanProgress = 0; c.target = null;
+                            this.addFloatText(c.x, c.y, "✨");
+                            sound.clean();
+                        }
+                    } else {
+                        c.x += (c.target.x - c.x)/d * CONFIG.SPEED.CLEANER * dt;
+                        c.y += (c.target.y - c.y)/d * CONFIG.SPEED.CLEANER * dt;
+                    }
+                }
+            });
+
+            this.customers.forEach(c => {
+                if (c.state === 'walking') {
+                    c.x += CONFIG.SPEED.CUSTOMER * dt;
+                    if (c.x > this.counter.x + 50) c.state = 'waiting';
+                } else if (c.state === 'waiting') {
+                    c.patience -= dt;
+                    if (c.patience <= 0) { c.state = 'leaving'; this.addFloatText(c.x, c.y, "😡", "red"); sound.alert(); }
+                    
+                    let distP = Math.hypot(this.player.x - c.x, this.player.y - c.y);
+                    let distS = this.staff ? Math.hypot(this.staff.x - c.x, this.staff.y - c.y) : 999;
+                    
+                    if (distP < 90 || distS < 90) {
+                        let served = false;
+                        if (c.wantsCake && this.cakes > 0) { this.cakes--; served = true; }
+                        else if (!c.wantsCake && this.beans > 0) { this.beans--; served = true; }
+                        
+                        if (served) {
+                            let earn = this.price * (c.wantsCake ? 2.5 : 1);
+                            this.money += earn; this.dailyIncome += earn;
+                            this.addFloatText(c.x, c.y, `+$${Math.floor(earn)}`, "#f1c40f");
+                            c.state = 'seated';
+                            sound.cash();
+                        }
+                    }
+                } else if (c.state === 'seated') {
+                    const seat = c.seat;
+                    const d = Math.hypot(seat.x - c.x, seat.y - c.y);
+                    if (d > 5) {
+                        c.x += (seat.x - c.x)/d * CONFIG.SPEED.CUSTOMER * dt;
+                        c.y += (seat.y - c.y)/d * CONFIG.SPEED.CUSTOMER * dt;
+                    } else {
+                        c.timer += dt;
+                        if (c.timer > 4) { 
+                            c.state = 'leaving'; seat.occupied = false; seat.dirty = true;
+                        }
+                    }
+                } else if (c.state === 'leaving') {
+                    c.x += CONFIG.SPEED.CUSTOMER * dt;
+                    if (c.x > this.width + 50) c.dead = true;
+                }
+            });
+            this.customers = this.customers.filter(c => !c.dead);
+
+            this.thieves.forEach(t => {
+                if (t.state === 'stealing') {
+                    const tx = this.counter.x + 100, ty = this.counter.y + 80;
+                    const d = Math.hypot(tx - t.x, ty - t.y);
+                    if (d > 10) { t.x += (tx - t.x)/d * CONFIG.SPEED.THIEF * dt; t.y += (ty - t.y)/d * CONFIG.SPEED.THIEF * dt; }
+                    else {
+                        t.timer += dt;
+                        if (t.timer > 1) { 
+                            this.money = Math.max(0, this.money - 5); 
+                            this.addFloatText(t.x, t.y, "-$5", "red"); 
+                            t.timer = 0; 
+                            sound.alert(); // 音效
+                        }
+                    }
+                    if (Math.hypot(this.player.x - t.x, this.player.y - t.y) < 40) { t.state = 'fleeing'; this.addFloatText(t.x, t.y, "👮 抓到!", "white"); sound.pop(); }
+                } else {
+                    t.x -= CONFIG.SPEED.THIEF * 1.5 * dt;
+                    if (t.x < -50) t.dead = true;
+                }
+            });
+            this.thieves = this.thieves.filter(t => !t.dead);
+
+            this.drivers.forEach(d => {
+                if (d.state === 'in') { d.x += 300 * dt; if (d.x > 100) d.state = 'wait'; }
+                else if (d.state === 'wait') {
+                    d.timer += dt;
+                    if (d.timer > 2) {
+                        let earn = this.price * 1.5 + 20;
+                        this.money += earn; this.dailyIncome += earn;
+                        this.addFloatText(d.x, d.y, `+$${Math.floor(earn)} 外送`, "#1abc9c");
+                        sound.cash();
+                        d.state = 'out';
+                    }
+                } else { d.x += 400 * dt; if (d.x > this.width + 50) d.dead = true; }
+            });
+            this.drivers = this.drivers.filter(d => !d.dead);
+
+            this.floatTexts.forEach(t => t.update(dt));
+            this.floatTexts = this.floatTexts.filter(t => t.life > 0);
+
+            this.updateUI();
+        }
+
+        updateWorkerAI(worker, machine, needsWork, dt) {
+            let targetX = machine.x + 30;
+            let targetY = machine.y + 30;
+            if (!needsWork) {
+                targetX = this.width / 2;
+                targetY = this.counter.y + 40;
+            }
+
+            const d = Math.hypot(targetX - worker.x, targetY - worker.y);
+            if (d > 50) { 
+                worker.x += (targetX - worker.x)/d * CONFIG.SPEED.WORKER * dt;
+                worker.y += (targetY - worker.y)/d * CONFIG.SPEED.WORKER * dt;
+            }
+        }
+
+        draw() {
+            this.ctx.fillStyle = '#2c3e50'; this.ctx.fillRect(0, 0, this.width, this.height);
+
+            // 地板與裝飾
+            this.ctx.fillStyle = '#34495e'; this.ctx.fillRect(this.counter.x, this.counter.y, this.counter.w, this.counter.h);
+            this.ctx.strokeStyle = '#f1c40f'; this.ctx.lineWidth = 3; this.ctx.strokeRect(this.counter.x, this.counter.y, this.counter.w, this.counter.h);
+
+            // 繪製機器 (移除故障)
+            this.machines.forEach(m => {
+                this.ctx.fillStyle = m.type === 'coffee' ? '#795548' : '#e91e63';
+                this.ctx.fillRect(m.x, m.y, m.w, m.h);
+                this.ctx.fillStyle = 'white'; this.ctx.font = '24px Arial';
+                this.ctx.fillText(m.type==='coffee'?'☕':'🍰', m.x+15, m.y+40);
+                if (m.timer > 0) {
+                    this.ctx.fillStyle = '#2ecc71'; this.ctx.fillRect(m.x, m.y-10, m.w * (m.timer/1.5), 5);
+                }
+            });
+
+            // 座位
+            this.tables.forEach(t => {
+                if(!t.active) return;
+                this.ctx.fillStyle = '#5d4037'; this.ctx.fillRect(t.x, t.y, t.w, t.h);
+            });
+            this.seats.forEach(s => {
+                if(!s.active) return;
+                this.ctx.fillStyle = s.dirty ? '#7f8c8d' : (s.occupied ? '#333' : '#95a5a6');
+                this.ctx.beginPath(); this.ctx.arc(s.x, s.y, 15, 0, Math.PI*2); this.ctx.fill();
+                if(s.dirty) { this.ctx.fillStyle='black'; this.ctx.fillText("💩", s.x-8, s.y+5); }
+                if(s.cleanProgress > 0) {
+                    this.ctx.fillStyle='#2ecc71'; this.ctx.fillRect(s.x-15, s.y-25, 30*s.cleanProgress, 4);
+                }
+            });
+
+            const drawChar = (obj, color) => {
+                this.ctx.fillStyle = color; this.ctx.beginPath(); this.ctx.arc(obj.x, obj.y-20, 18, 0, Math.PI*2); this.ctx.fill();
+            };
+
+            drawChar(this.player, CONFIG.COLORS.PLAYER);
+            this.ctx.strokeStyle = 'white'; this.ctx.lineWidth = 2; this.ctx.stroke();
+
+            if (this.staff) { drawChar(this.staff, CONFIG.COLORS.STAFF); this.ctx.fillStyle='#f1c40f'; this.ctx.fillRect(this.staff.x-10, this.staff.y-45, 20, 8); }
+            this.cleaners.forEach(c => drawChar(c, CONFIG.COLORS.CLEANER));
+            this.baristas.forEach(b => drawChar(b, CONFIG.COLORS.BARISTA));
+            this.chefs.forEach(c => drawChar(c, CONFIG.COLORS.CHEF));
+            
+            this.customers.forEach(c => {
+                drawChar(c, c.state==='seated' ? '#555' : (c.isVIP ? '#f1c40f' : '#e74c3c'));
+                if(c.state==='waiting') {
+                    this.ctx.fillStyle = 'white'; this.ctx.font='12px Arial';
+                    this.ctx.fillText(c.wantsCake?'🍰':'☕', c.x-8, c.y-40);
+                }
+            });
+
+            this.thieves.forEach(t => { drawChar(t, CONFIG.COLORS.THIEF); this.ctx.fillStyle='black'; this.ctx.fillRect(t.x-10, t.y-30, 20, 5); });
+            this.drivers.forEach(d => { this.ctx.fillStyle = '#1abc9c'; this.ctx.fillRect(d.x-20, d.y-20, 40, 30); if(d.state==='wait') this.ctx.fillText("📦", d.x-10, d.y-30); });
+
+            this.floatTexts.forEach(t => t.draw(this.ctx));
+        }
+
+        loop(time) {
+            const dt = Math.min((time - this.lastTime) / 1000, 0.1);
+            this.lastTime = time;
+            try { this.update(dt); this.draw(); } catch (e) { console.error(e); }
+            requestAnimationFrame(t => this.loop(t));
+        }
+
+        addFloatText(x, y, text, color="#fff") { 
+            this.floatTexts.push(new FloatingText(x, y, text, color)); 
+        }
+        
+        spawnCustomer() {
+            if (this.state !== 'playing') return;
+            const emptySeat = this.seats.find(s => s.active && !s.occupied && !s.dirty && Math.random() > 0.5);
+            if (emptySeat) {
+                emptySeat.occupied = true;
+                this.customers.push({
+                    x: -50, y: this.counter.y + 100,
+                    seat: emptySeat, state: 'walking', patience: 15, timer: 0,
+                    wantsCake: Math.random() < 0.4, isVIP: Math.random() < 0.1, dead: false
+                });
+            }
+        }
+        
+        spawnThief() { if (this.state === 'playing' && Math.random() < 0.3) this.thieves.push({ x: -50, y: this.counter.y + 200, state: 'stealing', timer: 0, dead: false }); }
+        spawnDriver() { if (this.state === 'playing' && this.hasDelivery && Math.random() < 0.4) this.drivers.push({ x: -60, y: this.height - 50, state: 'in', timer: 0, dead: false }); }
+
+        orderRestock() {
+            if (this.money >= 50 && this.restockTimer <= 0) {
+                this.money -= 50; this.restockTimer = 5; document.getElementById('restock-btn').disabled = true;
+            }
+        }
+
+        buyUpgrade(type) {
+            let success = false;
+            if (type === 'upgrade' && this.money >= this.upgradeCost) { this.money -= this.upgradeCost; this.level++; this.price += 10; this.upgradeCost += 100; success=true;}
+            if (type === 'table' && this.money >= this.tableCost && this.activeTables < 16) { 
+                this.money -= this.tableCost; this.activeTables++; this.tableCost += 200; this.initWorld(); success=true;
+            }
+            if (type === 'staff' && this.money >= 500 && !this.hasStaff) { this.money -= 500; this.hasStaff = true; this.initWorld(); success=true; }
+            if (type === 'barista' && this.money >= 1000) { this.money -= 1000; this.baristaCount++; this.initWorld(); success=true; }
+            if (type === 'chef' && this.money >= 1000) { this.money -= 1000; this.chefCount++; this.initWorld(); success=true; }
+            if (type === 'cleaner' && this.money >= 500) { this.money -= 500; this.cleanerCount++; this.initWorld(); success=true; }
+            if (type === 'delivery' && this.money >= 1500 && !this.hasDelivery) { this.money -= 1500; this.hasDelivery = true; success=true; }
+            
+            if (success) {
+                sound.upgrade(); // 音效
+                this.updateUI();
+            }
+        }
+
+        endDay() {
+            this.state = 'summary';
+            const cost = (this.hasStaff?100:0) + (this.cleanerCount*50) + (this.baristaCount*80) + (this.chefCount*80);
+            const net = this.dailyIncome - cost;
+            this.money = this.money - cost;
+            document.getElementById('daily-profit').innerText = `$${Math.floor(net)}`;
+            document.getElementById('summary-modal').style.display = 'block';
+        }
+
+        nextDay() {
+            this.day++; this.dayTimer = 0; this.dailyIncome = 0;
+            this.state = 'playing'; this.customers = []; this.initWorld();
+            document.getElementById('summary-modal').style.display = 'none';
+        }
+
+        updateUI() {
+            document.getElementById('day-val').innerText = this.day;
+            document.getElementById('money').innerText = Math.floor(this.money);
+            document.getElementById('beans').innerText = Math.floor(this.beans);
+            document.getElementById('cakes').innerText = Math.floor(this.cakes);
+            document.getElementById('up-cost').innerText = this.upgradeCost;
+            document.getElementById('table-cost').innerText = this.activeTables < 16 ? this.tableCost : "MAX";
+            document.getElementById('hire-cost').innerText = this.hasStaff ? "---" : "500";
+            document.getElementById('barista-count').innerText = this.baristaCount;
+            document.getElementById('chef-count').innerText = this.chefCount;
+            document.getElementById('cleaner-count').innerText = this.cleanerCount;
+        }
+    }
+
+    let game;
+    window.onload = () => { game = new Game(); };
+
+</script>
+</body>
+</html>

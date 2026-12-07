@@ -1,0 +1,1421 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>3D 經典魔術方塊 (3D Rubik's Cube)</title>
+    <!-- 引入 Tailwind CSS 與 Inter 字體 -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;900&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+    <!-- 引入 Three.js r128 -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            touch-action: none; /* 防止手機端滑動觸發下拉重整或捲動 */
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            background: radial-gradient(circle at 50% 40%, #1e293b 0%, #0f172a 60%, #020617 100%);
+            color: #f8fafc;
+        }
+        #game-canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            display: block;
+            z-index: 1;
+            cursor: grab;
+        }
+        #game-canvas:active {
+            cursor: grabbing;
+        }
+        #confetti-canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 40;
+        }
+        .font-mono-num {
+            font-family: 'JetBrains Mono', monospace;
+            font-variant-numeric: tabular-nums;
+        }
+        .glass-panel {
+            background: rgba(15, 23, 42, 0.72);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.35);
+        }
+        .move-btn {
+            transition: all 0.12s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .move-btn:hover:not(:disabled) {
+            transform: translateY(-2px);
+            background: rgba(56, 189, 248, 0.25);
+            border-color: rgba(56, 189, 248, 0.6);
+        }
+        .move-btn:active:not(:disabled) {
+            transform: translateY(1px) scale(0.95);
+        }
+        .move-btn:disabled {
+            opacity: 0.4;
+            cursor: not-allowed;
+        }
+        @keyframes pulse-glow {
+            0%, 100% { box-shadow: 0 0 20px rgba(56, 189, 248, 0.4); }
+            50% { box-shadow: 0 0 35px rgba(56, 189, 248, 0.8); }
+        }
+        .btn-primary-glow {
+            animation: pulse-glow 2.5s infinite;
+        }
+    </style>
+</head>
+<body class="relative">
+
+    <!-- 3D 渲染畫布 -->
+    <canvas id="game-canvas"></canvas>
+    <!-- 勝利五彩紙屑畫布 -->
+    <canvas id="confetti-canvas"></canvas>
+
+    <!-- 頂部 HUD 資訊列 -->
+    <header class="relative z-20 w-full px-3 pt-3 sm:px-6 sm:pt-5 pointer-events-none flex flex-col items-center">
+        <div class="w-full max-w-4xl flex items-center justify-between gap-2">
+            <!-- 左側標題與提示按鈕 -->
+            <div class="flex items-center gap-2 pointer-events-auto">
+                <div class="glass-panel px-3 py-2 sm:px-4 sm:py-2.5 rounded-2xl flex items-center gap-2.5">
+                    <div class="w-3 h-3 rounded-full bg-sky-400 shadow-[0_0_8px_#38bdf8]"></div>
+                    <h1 class="text-sm sm:text-base font-bold tracking-wide text-slate-100 hidden xs:block">3D 魔術方塊</h1>
+                </div>
+                <button id="btn-help" title="操作說明" class="glass-panel p-2.5 rounded-2xl text-slate-300 hover:text-white hover:bg-slate-800/80 transition active:scale-95">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8.228 9c.549-1.165 2.03-2 3.772-2 2.21 0 4 1.343 4 3 0 1.4-1.278 2.575-3.006 2.907-.542.104-.994.54-.994 1.093m0 3h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                </button>
+            </div>
+
+            <!-- 中央計時器、步數、最佳紀錄 -->
+            <div class="glass-panel px-4 py-2 sm:px-6 sm:py-2.5 rounded-2xl flex items-center gap-4 sm:gap-7 pointer-events-auto">
+                <div class="text-center">
+                    <div class="text-[10px] sm:text-xs uppercase tracking-wider text-slate-400 font-semibold">時間</div>
+                    <div id="hud-timer" class="font-mono-num text-base sm:text-xl font-bold text-sky-400">00:00.00</div>
+                </div>
+                <div class="h-7 w-px bg-slate-700/80"></div>
+                <div class="text-center">
+                    <div class="text-[10px] sm:text-xs uppercase tracking-wider text-slate-400 font-semibold">步數</div>
+                    <div id="hud-moves" class="font-mono-num text-base sm:text-xl font-bold text-slate-100">0</div>
+                </div>
+                <div class="h-7 w-px bg-slate-700/80"></div>
+                <div class="text-center">
+                    <div class="text-[10px] sm:text-xs uppercase tracking-wider text-amber-400/90 font-semibold">最佳紀錄</div>
+                    <div id="hud-best" class="font-mono-num text-base sm:text-xl font-bold text-amber-300">--:--.--</div>
+                </div>
+            </div>
+
+            <!-- 右側控制按鈕（暫停、重來、音效） -->
+            <div class="flex items-center gap-1.5 sm:gap-2 pointer-events-auto">
+                <button id="btn-pause" title="暫停遊戲" class="hidden glass-panel p-2.5 rounded-2xl text-slate-300 hover:text-white hover:bg-slate-800/80 transition active:scale-95">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 9v6m4-6v6m7-3a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                </button>
+                <button id="btn-reset" title="重置復原" class="glass-panel p-2.5 rounded-2xl text-slate-300 hover:text-white hover:bg-slate-800/80 transition active:scale-95">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
+                </button>
+                <button id="btn-sound" title="切換音效" class="glass-panel p-2.5 rounded-2xl text-sky-400 hover:bg-slate-800/80 transition active:scale-95">
+                    <!-- 音效開啟圖示 -->
+                    <svg id="icon-sound-on" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"></path></svg>
+                    <!-- 靜音圖示 -->
+                    <svg id="icon-sound-off" class="w-5 h-5 hidden text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2"></path></svg>
+                </button>
+            </div>
+        </div>
+
+        <!-- 狀態提示標籤 -->
+        <div id="status-banner" class="mt-3 px-4 py-1.5 rounded-full glass-panel text-xs sm:text-sm font-medium text-slate-300 transition-all duration-300 opacity-90">
+            左鍵按住方塊「即時拖曳轉動」 • 背景拖曳或右鍵旋轉視角
+        </div>
+    </header>
+
+    <!-- 浮動開始挑戰按鈕 (不遮擋畫面，隨時可用滑鼠直接轉動方塊) -->
+    <div id="overlay-start" class="fixed bottom-20 sm:bottom-24 left-0 right-0 z-30 pointer-events-none flex flex-col items-center px-4">
+        <div class="pointer-events-auto">
+            <button id="btn-start-game" class="btn-primary-glow px-6 py-3 rounded-2xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-400 hover:to-blue-500 text-white font-bold text-sm sm:text-base tracking-wide shadow-xl transition transform hover:scale-105 active:scale-95 flex items-center gap-2.5">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                隨機打亂並計時挑戰
+            </button>
+        </div>
+    </div>
+
+    <!-- 暫停遮罩 (PAUSED Overlay - 遮蔽方塊防止作弊) -->
+    <div id="overlay-pause" class="hidden fixed inset-0 z-30 bg-slate-950/90 backdrop-blur-xl flex flex-col items-center justify-center p-6">
+        <div class="glass-panel max-w-sm w-full p-8 rounded-3xl text-center flex flex-col items-center gap-5">
+            <div class="w-16 h-16 rounded-2xl bg-sky-500/20 text-sky-400 flex items-center justify-center">
+                <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 9v6m4-6v6m7-3a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+            </div>
+            <div>
+                <h2 class="text-2xl font-bold text-white mb-1">遊戲已暫停</h2>
+                <p class="text-sm text-slate-400">為維持計時公平性，暫停期間已隱藏方塊</p>
+            </div>
+            <div class="w-full flex flex-col gap-3 mt-2">
+                <button id="btn-resume" class="w-full py-3.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-white font-bold transition active:scale-95">
+                    繼續挑戰
+                </button>
+                <button id="btn-pause-restart" class="w-full py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold transition active:scale-95">
+                    放棄並重新打亂
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 勝利結算彈窗 (SOLVED Modal) -->
+    <div id="overlay-win" class="hidden fixed inset-0 z-30 bg-slate-950/75 backdrop-blur-md flex flex-col items-center justify-center p-4">
+        <div class="glass-panel max-w-md w-full p-7 sm:p-8 rounded-3xl text-center flex flex-col items-center gap-5 border-sky-400/30 shadow-[0_0_50px_rgba(56,189,248,0.25)]">
+            <div class="w-16 h-16 rounded-2xl bg-gradient-to-br from-amber-400 to-orange-500 text-slate-950 flex items-center justify-center shadow-lg">
+                <svg class="w-9 h-9" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z"></path></svg>
+            </div>
+            <div>
+                <div id="win-new-record" class="hidden inline-block px-3 py-1 rounded-full bg-amber-400/20 text-amber-300 text-xs font-bold tracking-wider uppercase mb-2 border border-amber-400/40">
+                    🏆 刷新歷史最佳紀錄！
+                </div>
+                <h2 class="text-2xl sm:text-3xl font-black text-white">魔術方塊已還原！</h2>
+                <p class="text-sm text-slate-400 mt-1">太神啦！六面顏色已完美歸位</p>
+            </div>
+
+            <div class="w-full grid grid-cols-2 gap-3 my-1">
+                <div class="bg-slate-900/80 p-4 rounded-2xl border border-slate-800">
+                    <div class="text-xs text-slate-400 font-semibold">總耗時</div>
+                    <div id="win-time" class="font-mono-num text-xl sm:text-2xl font-bold text-sky-400 mt-1">00:00.00</div>
+                </div>
+                <div class="bg-slate-900/80 p-4 rounded-2xl border border-slate-800">
+                    <div class="text-xs text-slate-400 font-semibold">總步數</div>
+                    <div id="win-moves" class="font-mono-num text-xl sm:text-2xl font-bold text-emerald-400 mt-1">0 步</div>
+                </div>
+            </div>
+
+            <button id="btn-play-again" class="w-full py-4 rounded-2xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-400 hover:to-blue-500 text-white font-bold text-lg shadow-lg transition transform hover:scale-[1.02] active:scale-95">
+                再挑戰一局
+            </button>
+        </div>
+    </div>
+
+    <!-- 操作說明彈窗 (Help Modal) -->
+    <div id="overlay-help" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-md flex flex-col items-center justify-center p-4">
+        <div class="glass-panel max-w-md w-full p-6 sm:p-7 rounded-3xl flex flex-col gap-4">
+            <div class="flex items-center justify-between">
+                <h3 class="text-xl font-bold text-white">操作與公式指南</h3>
+                <button id="btn-close-help" class="p-1.5 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                </button>
+            </div>
+            <div class="space-y-3 text-sm text-slate-300 leading-relaxed">
+                <div class="p-3 rounded-xl bg-slate-900/70 border border-slate-800">
+                    <span class="font-bold text-sky-400 block mb-1">🖱️ 滑鼠 / 觸控即時拖曳轉層</span>
+                    在魔術方塊「表面」按住左鍵並拖曳，方塊層會即時跟著滑鼠轉動；放開滑鼠即自動對齊歸位！
+                </div>
+                <div class="p-3 rounded-xl bg-slate-900/70 border border-slate-800">
+                    <span class="font-bold text-emerald-400 block mb-1">🔄 360° 觀察視角</span>
+                    在「外部空白背景」按住拖曳，或於任意處按住「滑鼠右鍵」拖曳，即可自由旋轉視角。
+                </div>
+                <div class="p-3 rounded-xl bg-slate-900/70 border border-slate-800">
+                    <span class="font-bold text-emerald-400 block mb-1">🔄 360° 觀察視角</span>
+                    在魔術方塊「外部空白背景」按住拖曳，可自由旋轉觀察各個角落。
+                </div>
+                <div class="p-3 rounded-xl bg-slate-900/70 border border-slate-800">
+                    <span class="font-bold text-amber-400 block mb-1">⌨️ 鍵盤與標準公式按鈕</span>
+                    點擊下方按鈕或使用鍵盤 <code class="px-1.5 py-0.5 bg-slate-800 rounded text-amber-300">U D L R F B</code> 順時針轉動（按住 <code class="px-1.5 py-0.5 bg-slate-800 rounded text-amber-300">Shift</code> 為逆時針）。
+                </div>
+            </div>
+            <button id="btn-confirm-help" class="mt-2 w-full py-3 rounded-xl bg-sky-500 hover:bg-sky-400 text-white font-bold transition">
+                我知道了
+            </button>
+        </div>
+    </div>
+
+    <!-- 底部標準公式快捷控制列 -->
+    <footer class="fixed bottom-0 left-0 right-0 z-20 p-2 sm:p-4 pointer-events-none flex flex-col items-center">
+        <div class="glass-panel p-2 sm:p-2.5 rounded-2xl pointer-events-auto max-w-full overflow-x-auto">
+            <div class="grid grid-cols-6 sm:grid-cols-12 gap-1.5 sm:gap-2 min-w-[290px]">
+                <button data-move="U" class="move-btn px-2.5 py-2 sm:px-3 sm:py-2 rounded-xl bg-slate-800/90 border border-slate-700 font-mono-num text-xs sm:text-sm font-bold text-slate-100">U</button>
+                <button data-move="U'" class="move-btn px-2.5 py-2 sm:px-3 sm:py-2 rounded-xl bg-slate-800/90 border border-slate-700 font-mono-num text-xs sm:text-sm font-bold text-sky-300">U'</button>
+                <button data-move="D" class="move-btn px-2.5 py-2 sm:px-3 sm:py-2 rounded-xl bg-slate-800/90 border border-slate-700 font-mono-num text-xs sm:text-sm font-bold text-slate-100">D</button>
+                <button data-move="D'" class="move-btn px-2.5 py-2 sm:px-3 sm:py-2 rounded-xl bg-slate-800/90 border border-slate-700 font-mono-num text-xs sm:text-sm font-bold text-sky-300">D'</button>
+                <button data-move="L" class="move-btn px-2.5 py-2 sm:px-3 sm:py-2 rounded-xl bg-slate-800/90 border border-slate-700 font-mono-num text-xs sm:text-sm font-bold text-slate-100">L</button>
+                <button data-move="L'" class="move-btn px-2.5 py-2 sm:px-3 sm:py-2 rounded-xl bg-slate-800/90 border border-slate-700 font-mono-num text-xs sm:text-sm font-bold text-sky-300">L'</button>
+                <button data-move="R" class="move-btn px-2.5 py-2 sm:px-3 sm:py-2 rounded-xl bg-slate-800/90 border border-slate-700 font-mono-num text-xs sm:text-sm font-bold text-slate-100">R</button>
+                <button data-move="R'" class="move-btn px-2.5 py-2 sm:px-3 sm:py-2 rounded-xl bg-slate-800/90 border border-slate-700 font-mono-num text-xs sm:text-sm font-bold text-sky-300">R'</button>
+                <button data-move="F" class="move-btn px-2.5 py-2 sm:px-3 sm:py-2 rounded-xl bg-slate-800/90 border border-slate-700 font-mono-num text-xs sm:text-sm font-bold text-slate-100">F</button>
+                <button data-move="F'" class="move-btn px-2.5 py-2 sm:px-3 sm:py-2 rounded-xl bg-slate-800/90 border border-slate-700 font-mono-num text-xs sm:text-sm font-bold text-sky-300">F'</button>
+                <button data-move="B" class="move-btn px-2.5 py-2 sm:px-3 sm:py-2 rounded-xl bg-slate-800/90 border border-slate-700 font-mono-num text-xs sm:text-sm font-bold text-slate-100">B</button>
+                <button data-move="B'" class="move-btn px-2.5 py-2 sm:px-3 sm:py-2 rounded-xl bg-slate-800/90 border border-slate-700 font-mono-num text-xs sm:text-sm font-bold text-sky-300">B'</button>
+            </div>
+        </div>
+    </footer>
+
+    <script>
+        /**
+         * ============================================================================
+         * 1. Web Audio API 合成音效系統 (無需外部音檔)
+         * ============================================================================
+         */
+        class SoundEffects {
+            constructor() {
+                this.ctx = null;
+                this.muted = false;
+            }
+
+            init() {
+                if (!this.ctx) {
+                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                    if (AudioCtx) {
+                        this.ctx = new AudioCtx();
+                    }
+                }
+                if (this.ctx && this.ctx.state === 'suspended') {
+                    this.ctx.resume();
+                }
+            }
+
+            toggleMute() {
+                this.muted = !this.muted;
+                return this.muted;
+            }
+
+            // 合成清脆的魔術方塊轉動咔嗒聲
+            playClick(pitchMultiplier = 1) {
+                if (this.muted) return;
+                this.init();
+                if (!this.ctx) return;
+
+                const now = this.ctx.currentTime;
+
+                // 短促三角波衝擊
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(220 * pitchMultiplier, now);
+                osc.frequency.exponentialRampToValueAtTime(55, now + 0.045);
+
+                gain.gain.setValueAtTime(0.28, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.045);
+
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.05);
+
+                // 塑膠摩擦白噪音質感
+                const bufferSize = Math.floor(this.ctx.sampleRate * 0.03);
+                const noiseBuffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+                const data = noiseBuffer.getChannelData(0);
+                for (let i = 0; i < bufferSize; i++) {
+                    data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufferSize * 0.3));
+                }
+                const noise = this.ctx.createBufferSource();
+                noise.buffer = noiseBuffer;
+
+                const filter = this.ctx.createBiquadFilter();
+                filter.type = 'bandpass';
+                filter.frequency.value = 1400 * pitchMultiplier;
+
+                const noiseGain = this.ctx.createGain();
+                noiseGain.gain.setValueAtTime(0.18, now);
+                noiseGain.gain.exponentialRampToValueAtTime(0.001, now + 0.03);
+
+                noise.connect(filter);
+                filter.connect(noiseGain);
+                noiseGain.connect(this.ctx.destination);
+                noise.start(now);
+            }
+
+            // 勝利還原大三和弦琶音
+            playWin() {
+                if (this.muted) return;
+                this.init();
+                if (!this.ctx) return;
+
+                const notes = [523.25, 659.25, 783.99, 1046.50, 1318.51]; // C5, E5, G5, C6, E6
+                notes.forEach((freq, idx) => {
+                    const now = this.ctx.currentTime + idx * 0.09;
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(freq, now);
+
+                    gain.gain.setValueAtTime(0.001, now);
+                    gain.gain.linearRampToValueAtTime(0.22, now + 0.02);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
+
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(now);
+                    osc.stop(now + 0.46);
+                });
+            }
+        }
+
+        /**
+         * ============================================================================
+         * 2. 五彩紙屑慶祝粒子特效 (Confetti Canvas)
+         * ============================================================================
+         */
+        class ConfettiSystem {
+            constructor(canvas) {
+                this.canvas = canvas;
+                this.ctx = canvas.getContext('2d');
+                this.particles = [];
+                this.active = false;
+                this.colors = ['#38bdf8', '#fbbf24', '#34d399', '#f87171', '#a78bfa', '#ffffff'];
+                this.resize();
+                window.addEventListener('resize', () => this.resize());
+            }
+
+            resize() {
+                this.canvas.width = window.innerWidth;
+                this.canvas.height = window.innerHeight;
+            }
+
+            launch() {
+                this.particles = [];
+                this.active = true;
+                for (let i = 0; i < 140; i++) {
+                    this.particles.push({
+                        x: this.canvas.width * 0.5 + (Math.random() - 0.5) * 200,
+                        y: this.canvas.height * 0.45,
+                        vx: (Math.random() - 0.5) * 18,
+                        vy: (Math.random() - 0.8) * 18 - 4,
+                        size: Math.random() * 8 + 5,
+                        color: this.colors[Math.floor(Math.random() * this.colors.length)],
+                        rotation: Math.random() * Math.PI * 2,
+                        vRot: (Math.random() - 0.5) * 0.25,
+                        gravity: 0.35 + Math.random() * 0.15,
+                        drag: 0.98
+                    });
+                }
+            }
+
+            stop() {
+                this.active = false;
+                this.particles = [];
+                this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+            }
+
+            update() {
+                if (!this.active) return;
+                this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+
+                let aliveCount = 0;
+                for (const p of this.particles) {
+                    p.vx *= p.drag;
+                    p.vy = p.vy * p.drag + p.gravity;
+                    p.x += p.vx;
+                    p.y += p.vy;
+                    p.rotation += p.vRot;
+
+                    if (p.y < this.canvas.height + 30) {
+                        aliveCount++;
+                        this.ctx.save();
+                        this.ctx.translate(p.x, p.y);
+                        this.ctx.rotate(p.rotation);
+                        this.ctx.fillStyle = p.color;
+                        this.ctx.fillRect(-p.size / 2, -p.size / 4, p.size, p.size / 2);
+                        this.ctx.restore();
+                    }
+                }
+
+                if (aliveCount === 0) {
+                    this.active = false;
+                }
+            }
+        }
+
+        /**
+         * ============================================================================
+         * 3. 3D 魔術方塊核心引擎 (Three.js + 空間矩陣運算)
+         * ============================================================================
+         */
+        class RubiksCubeGame {
+            constructor() {
+                this.sound = new SoundEffects();
+                this.confetti = new ConfettiSystem(document.getElementById('confetti-canvas'));
+
+                // 遊戲狀態機: 'IDLE' | 'SCRAMBLING' | 'PLAYING' | 'PAUSED' | 'SOLVED'
+                this.state = 'IDLE';
+                this.movesCount = 0;
+                this.startTime = 0;
+                this.elapsedTime = 0;
+                this.bestTime = this.loadBestTime();
+
+                // 動畫與指令佇列控制 (Animation Lock)
+                this.isAnimating = false;
+                this.moveQueue = [];
+                this.activeRotation = null;
+                this.dragLayerState = null; // 滑鼠即時拖曳方塊層狀態
+
+                // 攝影機球座標控制 (Orbit)
+                this.camSpherical = {
+                    radius: 8.8,
+                    theta: Math.PI / 4,      // 水平角
+                    phi: Math.PI / 3.1       // 垂直俯仰角
+                };
+
+                // 互動指標狀態
+                this.pointer = {
+                    isDown: false,
+                    mode: null, // 'ORBIT' | 'LAYER_PENDING' | 'LAYER_DRAGGING'
+                    startX: 0,
+                    startY: 0,
+                    lastX: 0,
+                    lastY: 0,
+                    hitCubie: null,
+                    hitNormal: null,
+                    hitPoint: null
+                };
+
+                // 國際標準配色 (Right:+X紅, Left:-X橙, Top:+Y白, Bottom:-Y黃, Front:+Z綠, Back:-Z藍)
+                this.FACE_COLORS = {
+                    R: '#ef4444', // 紅
+                    L: '#f97316', // 橙
+                    U: '#f8fafc', // 白
+                    D: '#facc15', // 黃
+                    F: '#22c55e', // 綠
+                    B: '#3b82f6', // 藍
+                    CORE: '#111827' // 內部黑框
+                };
+
+                this.cubies = [];
+                this.stickers = []; // 用於射線檢測與勝利判斷
+
+                this.initThree();
+                this.buildCube();
+                this.bindEvents();
+                this.updateHUD();
+                this.animate();
+            }
+
+            // 載入歷史最佳紀錄
+            loadBestTime() {
+                try {
+                    const saved = localStorage.getItem('rubiks_best_time_ms');
+                    return saved ? parseInt(saved, 10) : null;
+                } catch (e) {
+                    return null;
+                }
+            }
+
+            saveBestTime(ms) {
+                try {
+                    localStorage.setItem('rubiks_best_time_ms', ms.toString());
+                } catch (e) {}
+            }
+
+            formatTime(ms) {
+                if (ms === null || ms === undefined) return '--:--.--';
+                const totalSeconds = Math.floor(ms / 1000);
+                const minutes = Math.floor(totalSeconds / 60);
+                const seconds = totalSeconds % 60;
+                const centiseconds = Math.floor((ms % 1000) / 10);
+                return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}.${String(centiseconds).padStart(2, '0')}`;
+            }
+
+            // 初始化 Three.js 場景、燈光與渲染器
+            initThree() {
+                this.canvas = document.getElementById('game-canvas');
+                this.scene = new THREE.Scene();
+
+                this.camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 100);
+                this.updateCameraPosition();
+
+                this.renderer = new THREE.WebGLRenderer({
+                    canvas: this.canvas,
+                    antialias: true,
+                    alpha: true,
+                    powerPreference: 'high-performance'
+                });
+                this.renderer.setSize(window.innerWidth, window.innerHeight);
+                this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+
+                // 環境光與多角度方向光，營造立體光澤
+                const ambientLight = new THREE.AmbientLight(0xffffff, 0.72);
+                this.scene.add(ambientLight);
+
+                const dirLight1 = new THREE.DirectionalLight(0xffffff, 0.55);
+                dirLight1.position.set(10, 15, 12);
+                this.scene.add(dirLight1);
+
+                const dirLight2 = new THREE.DirectionalLight(0x93c5fd, 0.35);
+                dirLight2.position.set(-10, -12, -8);
+                this.scene.add(dirLight2);
+
+                // 魔術方塊總群組與旋轉臨時群組
+                this.cubeGroup = new THREE.Group();
+                this.scene.add(this.cubeGroup);
+
+                this.pivotGroup = new THREE.Group();
+                this.cubeGroup.add(this.pivotGroup);
+
+                // 射線檢測器
+                this.raycaster = new THREE.Raycaster();
+                this.mouseNDC = new THREE.Vector2();
+                this.hoveredSticker = null;
+
+                // 根據螢幕尺寸調整攝影機距離 (手機直屏稍微拉遠)
+                this.adjustCameraForAspect();
+            }
+
+            adjustCameraForAspect() {
+                const aspect = window.innerWidth / window.innerHeight;
+                this.camSpherical.radius = aspect < 0.75 ? 10.6 : 8.5;
+                this.updateCameraPosition();
+            }
+
+            updateCameraPosition() {
+                const { radius, theta, phi } = this.camSpherical;
+                this.camera.position.x = radius * Math.sin(phi) * Math.sin(theta);
+                this.camera.position.y = radius * Math.cos(phi);
+                this.camera.position.z = radius * Math.sin(phi) * Math.cos(theta);
+                this.camera.lookAt(0, 0, 0);
+            }
+
+            // 建立圓角貼紙材質紋理 (使用 Canvas 繪製高質感圓角貼紙)
+            createStickerTexture(hexColor) {
+                const size = 256;
+                const canvas = document.createElement('canvas');
+                canvas.width = size;
+                canvas.height = size;
+                const ctx = canvas.getContext('2d');
+
+                // 黑色底框
+                ctx.fillStyle = this.FACE_COLORS.CORE;
+                ctx.fillRect(0, 0, size, size);
+
+                // 圓角貼紙主體
+                const pad = 16;
+                const radius = 32;
+                const w = size - pad * 2;
+                const h = size - pad * 2;
+
+                ctx.beginPath();
+                ctx.moveTo(pad + radius, pad);
+                ctx.lineTo(pad + w - radius, pad);
+                ctx.quadraticCurveTo(pad + w, pad, pad + w, pad + radius);
+                ctx.lineTo(pad + w, pad + h - radius);
+                ctx.quadraticCurveTo(pad + w, pad + h, pad + w - radius, pad + h);
+                ctx.lineTo(pad + radius, pad + h);
+                ctx.quadraticCurveTo(pad, pad + h, pad, pad + h - radius);
+                ctx.lineTo(pad, pad + radius);
+                ctx.quadraticCurveTo(pad, pad, pad + radius, pad);
+                ctx.closePath();
+
+                ctx.fillStyle = hexColor;
+                ctx.fill();
+
+                // 微弱高光邊緣增加立體質感
+                ctx.lineWidth = 4;
+                ctx.strokeStyle = 'rgba(255, 255, 255, 0.25)';
+                ctx.stroke();
+
+                const texture = new THREE.CanvasTexture(canvas);
+                texture.anisotropy = 4;
+                return texture;
+            }
+
+            // 建立 26 個外部小方塊 (3x3x3)
+            buildCube() {
+                // 清除舊方塊
+                while (this.cubeGroup.children.length > 0) {
+                    this.cubeGroup.remove(this.cubeGroup.children[0]);
+                }
+                this.pivotGroup = new THREE.Group();
+                this.cubeGroup.add(this.pivotGroup);
+                this.cubies = [];
+                this.stickers = [];
+
+                // 預先建立 6 種顏色材質 + 內部黑框材質
+                const materialsMap = {
+                    R: new THREE.MeshStandardMaterial({ map: this.createStickerTexture(this.FACE_COLORS.R), roughness: 0.25, metalness: 0.05 }),
+                    L: new THREE.MeshStandardMaterial({ map: this.createStickerTexture(this.FACE_COLORS.L), roughness: 0.25, metalness: 0.05 }),
+                    U: new THREE.MeshStandardMaterial({ map: this.createStickerTexture(this.FACE_COLORS.U), roughness: 0.25, metalness: 0.05 }),
+                    D: new THREE.MeshStandardMaterial({ map: this.createStickerTexture(this.FACE_COLORS.D), roughness: 0.25, metalness: 0.05 }),
+                    F: new THREE.MeshStandardMaterial({ map: this.createStickerTexture(this.FACE_COLORS.F), roughness: 0.25, metalness: 0.05 }),
+                    B: new THREE.MeshStandardMaterial({ map: this.createStickerTexture(this.FACE_COLORS.B), roughness: 0.25, metalness: 0.05 }),
+                    CORE: new THREE.MeshStandardMaterial({ color: this.FACE_COLORS.CORE, roughness: 0.6 })
+                };
+
+                const geometry = new THREE.BoxGeometry(0.96, 0.96, 0.96);
+
+                // BoxGeometry 材質索引順序: 0:+X(R), 1:-X(L), 2:+Y(U), 3:-Y(D), 4:+Z(F), 5:-Z(B)
+                for (let x = -1; x <= 1; x++) {
+                    for (let y = -1; y <= 1; y++) {
+                        for (let z = -1; z <= 1; z++) {
+                            if (x === 0 && y === 0 && z === 0) continue; // 略過最中心不可見方塊
+
+                            const cubieMaterials = [
+                                x === 1 ? materialsMap.R.clone() : materialsMap.CORE,
+                                x === -1 ? materialsMap.L.clone() : materialsMap.CORE,
+                                y === 1 ? materialsMap.U.clone() : materialsMap.CORE,
+                                y === -1 ? materialsMap.D.clone() : materialsMap.CORE,
+                                z === 1 ? materialsMap.F.clone() : materialsMap.CORE,
+                                z === -1 ? materialsMap.B.clone() : materialsMap.CORE
+                            ];
+
+                            // 記錄每個面的原始顏色標籤，供勝利檢測使用
+                            const faceColorKeys = [
+                                x === 1 ? 'R' : null,
+                                x === -1 ? 'L' : null,
+                                y === 1 ? 'U' : null,
+                                y === -1 ? 'D' : null,
+                                z === 1 ? 'F' : null,
+                                z === -1 ? 'B' : null
+                            ];
+
+                            const mesh = new THREE.Mesh(geometry, cubieMaterials);
+                            mesh.position.set(x, y, z);
+                            mesh.userData = {
+                                gridPos: new THREE.Vector3(x, y, z),
+                                faceColorKeys: faceColorKeys
+                            };
+
+                            this.cubeGroup.add(mesh);
+                            this.cubies.push(mesh);
+                        }
+                    }
+                }
+            }
+
+            /**
+             * 將標準魔術方塊符號 (U, U', D, D', L, L', R, R', F, F', B, B') 轉換為軸向旋轉指令
+             * 右手定則：繞 +X, +Y, +Z 逆時針為正角度
+             */
+            parseNotation(notation) {
+                const prime = notation.includes("'");
+                const base = notation.replace("'", "");
+                const dir = prime ? -1 : 1;
+
+                switch (base) {
+                    case 'U': return { axis: 'y', layer: 1, angle: -Math.PI / 2 * dir, notation };
+                    case 'D': return { axis: 'y', layer: -1, angle: Math.PI / 2 * dir, notation };
+                    case 'R': return { axis: 'x', layer: 1, angle: -Math.PI / 2 * dir, notation };
+                    case 'L': return { axis: 'x', layer: -1, angle: Math.PI / 2 * dir, notation };
+                    case 'F': return { axis: 'z', layer: 1, angle: -Math.PI / 2 * dir, notation };
+                    case 'B': return { axis: 'z', layer: -1, angle: Math.PI / 2 * dir, notation };
+                    default: return null;
+                }
+            }
+
+            // 將旋轉指令加入佇列 (支援快速連點或打亂連發)
+            enqueueMove(moveCmd, speedMs = 210, isScramble = false) {
+                if (!moveCmd) return;
+                if (this.dragLayerState) return; // 正在手動拖曳時不接受佇列指令
+                // 限制最大佇列長度防止過度堆積
+                if (!isScramble && this.moveQueue.length > 4) return;
+                this.moveQueue.push({ ...moveCmd, duration: speedMs, isScramble });
+                this.processQueue();
+            }
+
+            processQueue() {
+                if (this.isAnimating || this.dragLayerState || this.moveQueue.length === 0) return;
+                if (this.state === 'PAUSED') return;
+
+                const nextMove = this.moveQueue.shift();
+                this.startLayerRotation(nextMove);
+            }
+
+            // 開始執行某一層的 90 度旋轉動畫
+            startLayerRotation(move) {
+                this.isAnimating = true;
+
+                // 重置 pivotGroup
+                this.pivotGroup.rotation.set(0, 0, 0);
+                this.pivotGroup.position.set(0, 0, 0);
+                this.pivotGroup.updateMatrixWorld();
+
+                // 篩選屬於該層 (axis === layer) 的小方塊
+                const targetCubies = this.cubies.filter(c => Math.round(c.position[move.axis]) === move.layer);
+
+                // 將目標小方塊掛載到 pivotGroup 下
+                targetCubies.forEach(c => {
+                    this.pivotGroup.attach(c);
+                });
+
+                this.activeRotation = {
+                    axis: move.axis,
+                    targetAngle: move.angle,
+                    currentAngle: 0,
+                    duration: move.duration,
+                    elapsed: 0,
+                    cubies: targetCubies,
+                    isScramble: move.isScramble
+                };
+
+                // 播放機械咔嗒聲
+                this.sound.playClick(move.isScramble ? 1.25 : 1.0);
+            }
+
+            // 完成單次 90 度旋轉後的網格座標對齊與勝利檢測
+            finishLayerRotation() {
+                const rot = this.activeRotation;
+                if (!rot) return;
+
+                // 確保精準到達目標角度
+                this.pivotGroup.rotation[rot.axis] = rot.targetAngle;
+                this.pivotGroup.updateMatrixWorld();
+
+                // 將小方塊重新掛回 cubeGroup 並四捨五入座標消除浮點誤差
+                rot.cubies.forEach(c => {
+                    this.cubeGroup.attach(c);
+                    c.position.set(
+                        Math.round(c.position.x),
+                        Math.round(c.position.y),
+                        Math.round(c.position.z)
+                    );
+                    // 將旋轉四元數規整化
+                    c.updateMatrix();
+                });
+
+                this.pivotGroup.rotation.set(0, 0, 0);
+                this.activeRotation = null;
+                this.isAnimating = false;
+
+                // 只有實際完成 ±90 度（targetAngle !== 0）才計入步數與勝利判定
+                const isCompletedTurn = Math.abs(rot.targetAngle) > 0.1;
+
+                // 更新步數與狀態
+                if (isCompletedTurn && !rot.isScramble && this.state === 'PLAYING') {
+                    this.movesCount++;
+                    this.updateHUD();
+                    if (this.checkSolved()) {
+                        this.handleWin();
+                        return;
+                    }
+                } else if (isCompletedTurn && !rot.isScramble && this.state === 'IDLE') {
+                    this.movesCount++;
+                    this.updateHUD();
+                }
+
+                // 若打亂佇列全部執行完畢，正式開始計時！
+                if (this.state === 'SCRAMBLING' && this.moveQueue.length === 0) {
+                    this.startPlayingState();
+                    return;
+                }
+
+                this.processQueue();
+            }
+
+            // 檢測 6 個面是否各自顏色統一
+            checkSolved() {
+                const directions = [
+                    { axis: 'x', val: 1, normal: new THREE.Vector3(1, 0, 0) },
+                    { axis: 'x', val: -1, normal: new THREE.Vector3(-1, 0, 0) },
+                    { axis: 'y', val: 1, normal: new THREE.Vector3(0, 1, 0) },
+                    { axis: 'y', val: -1, normal: new THREE.Vector3(0, -1, 0) },
+                    { axis: 'z', val: 1, normal: new THREE.Vector3(0, 0, 1) },
+                    { axis: 'z', val: -1, normal: new THREE.Vector3(0, 0, -1) }
+                ];
+
+                // BoxGeometry 局部法向量
+                const localNormals = [
+                    new THREE.Vector3(1, 0, 0),
+                    new THREE.Vector3(-1, 0, 0),
+                    new THREE.Vector3(0, 1, 0),
+                    new THREE.Vector3(0, -1, 0),
+                    new THREE.Vector3(0, 0, 1),
+                    new THREE.Vector3(0, 0, -1)
+                ];
+
+                for (const dir of directions) {
+                    const faceCubies = this.cubies.filter(c => Math.round(c.position[dir.axis]) === dir.val);
+                    let expectedColor = null;
+
+                    for (const cubie of faceCubies) {
+                        const quat = cubie.quaternion;
+                        let matchedColor = null;
+
+                        for (let i = 0; i < 6; i++) {
+                            const colorKey = cubie.userData.faceColorKeys[i];
+                            if (!colorKey) continue;
+
+                            const worldNormal = localNormals[i].clone().applyQuaternion(quat);
+                            if (worldNormal.dot(dir.normal) > 0.9) {
+                                matchedColor = colorKey;
+                                break;
+                            }
+                        }
+
+                        if (!matchedColor) return false;
+                        if (expectedColor === null) {
+                            expectedColor = matchedColor;
+                        } else if (expectedColor !== matchedColor) {
+                            return false;
+                        }
+                    }
+                }
+                return true;
+            }
+
+            // 執行 20 步隨機打亂並開始挑戰
+            startScrambleChallenge() {
+                if (this.state === 'SCRAMBLING') return;
+
+                this.sound.init();
+                this.confetti.stop();
+                this.hideAllOverlays();
+
+                // 若方塊已被轉亂，先重建或直接從現狀打亂（直接從現狀打亂更順暢）
+                this.state = 'SCRAMBLING';
+                this.movesCount = 0;
+                this.elapsedTime = 0;
+                this.moveQueue = [];
+                this.updateHUD();
+                this.setStatusBanner('正在快速打亂魔術方塊，請準備...', 'text-amber-300');
+
+                const moves = ['U', "U'", 'D', "D'", 'L', "L'", 'R', "R'", 'F', "F'", 'B', "B'"];
+                let lastBase = '';
+
+                for (let i = 0; i < 20; i++) {
+                    let candidate = '';
+                    let base = '';
+                    do {
+                        candidate = moves[Math.floor(Math.random() * moves.length)];
+                        base = candidate.replace("'", "");
+                    } while (base === lastBase); // 避免連續轉動同一面抵銷
+                    lastBase = base;
+
+                    const cmd = this.parseNotation(candidate);
+                    this.enqueueMove(cmd, 65, true); // 快速打亂每步 65ms
+                }
+            }
+
+            startPlayingState() {
+                this.state = 'PLAYING';
+                this.movesCount = 0;
+                this.startTime = performance.now();
+                this.elapsedTime = 0;
+                this.updateHUD();
+                document.getElementById('btn-pause').classList.remove('hidden');
+                this.setStatusBanner('計時開始！還原所有六面即可獲勝', 'text-sky-300');
+            }
+
+            pauseGame() {
+                if (this.state !== 'PLAYING') return;
+                this.state = 'PAUSED';
+                this.elapsedTime = performance.now() - this.startTime;
+                document.getElementById('overlay-pause').classList.remove('hidden');
+            }
+
+            resumeGame() {
+                if (this.state !== 'PAUSED') return;
+                this.state = 'PLAYING';
+                this.startTime = performance.now() - this.elapsedTime;
+                document.getElementById('overlay-pause').classList.add('hidden');
+                this.processQueue();
+            }
+
+            resetToIdle() {
+                this.confetti.stop();
+                this.moveQueue = [];
+                this.activeRotation = null;
+                this.dragLayerState = null;
+                this.isAnimating = false;
+                this.state = 'IDLE';
+                this.movesCount = 0;
+                this.elapsedTime = 0;
+
+                // 重置視角與方塊
+                this.camSpherical.theta = Math.PI / 4;
+                this.camSpherical.phi = Math.PI / 3.1;
+                this.adjustCameraForAspect();
+                this.buildCube();
+                this.updateHUD();
+
+                this.hideAllOverlays();
+                document.getElementById('overlay-start').classList.remove('hidden');
+                document.getElementById('btn-pause').classList.add('hidden');
+                this.setStatusBanner('左鍵按住方塊「即時拖曳轉動」 • 背景拖曳或右鍵旋轉視角', 'text-slate-300');
+            }
+
+            handleWin() {
+                this.state = 'SOLVED';
+                this.elapsedTime = performance.now() - this.startTime;
+                document.getElementById('btn-pause').classList.add('hidden');
+
+                let isNewRecord = false;
+                if (this.bestTime === null || this.elapsedTime < this.bestTime) {
+                    this.bestTime = this.elapsedTime;
+                    this.saveBestTime(this.bestTime);
+                    isNewRecord = true;
+                }
+
+                this.updateHUD();
+                document.getElementById('win-time').textContent = this.formatTime(this.elapsedTime);
+                document.getElementById('win-moves').textContent = `${this.movesCount} 步`;
+                document.getElementById('win-new-record').classList.toggle('hidden', !isNewRecord);
+                document.getElementById('overlay-win').classList.remove('hidden');
+                this.setStatusBanner('恭喜還原成功！六面已全部歸位', 'text-emerald-300');
+
+                this.sound.playWin();
+                this.confetti.launch();
+            }
+
+            updateHUD() {
+                document.getElementById('hud-timer').textContent = this.formatTime(this.elapsedTime);
+                document.getElementById('hud-moves').textContent = this.movesCount;
+                document.getElementById('hud-best').textContent = this.formatTime(this.bestTime);
+            }
+
+            setStatusBanner(text, colorClass = 'text-slate-300') {
+                const banner = document.getElementById('status-banner');
+                banner.textContent = text;
+                banner.className = `mt-3 px-4 py-1.5 rounded-full glass-panel text-xs sm:text-sm font-medium transition-all duration-300 opacity-90 ${colorClass}`;
+            }
+
+            hideAllOverlays() {
+                document.getElementById('overlay-start').classList.add('hidden');
+                document.getElementById('overlay-pause').classList.add('hidden');
+                document.getElementById('overlay-win').classList.add('hidden');
+            }
+
+            /**
+             * ============================================================================
+             * 4. 3D 射線檢測與空間滑動方向判斷 (Raycasting & 3D Swipe Mapping)
+             * ============================================================================
+             */
+            getRaycastHit(clientX, clientY) {
+                const rect = this.canvas.getBoundingClientRect();
+                this.mouseNDC.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+                this.mouseNDC.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+
+                this.raycaster.setFromCamera(this.mouseNDC, this.camera);
+                const intersects = this.raycaster.intersectObjects(this.cubies, false);
+
+                if (intersects.length > 0) {
+                    const hit = intersects[0];
+                    // 將局部法向量轉換為世界空間法向量
+                    const worldNormal = hit.face.normal.clone().transformDirection(hit.object.matrixWorld).round();
+                    return {
+                        cubie: hit.object,
+                        point: hit.point,
+                        normal: worldNormal,
+                        faceIndex: hit.faceIndex
+                    };
+                }
+                return null;
+            }
+
+            clearHoverHighlight() {
+                if (this.hoveredSticker) {
+                    this.hoveredSticker.emissive.setHex(0x000000);
+                    this.hoveredSticker = null;
+                }
+            }
+
+            onPointerDown(clientX, clientY, isRightClick = false) {
+                if (this.state === 'PAUSED' || this.state === 'SCRAMBLING') return;
+
+                this.pointer.isDown = true;
+                this.pointer.startX = clientX;
+                this.pointer.startY = clientY;
+                this.pointer.lastX = clientX;
+                this.pointer.lastY = clientY;
+
+                // 右鍵永遠旋轉視角
+                if (isRightClick) {
+                    this.pointer.mode = 'ORBIT';
+                    this.canvas.style.cursor = 'grabbing';
+                    return;
+                }
+
+                // 若動畫正在歸位中，則等待下一幀
+                if (this.isAnimating) {
+                    this.pointer.mode = null;
+                    return;
+                }
+
+                const hit = this.getRaycastHit(clientX, clientY);
+                if (hit) {
+                    this.pointer.mode = 'LAYER_PENDING';
+                    this.pointer.hitCubie = hit.cubie;
+                    this.pointer.hitNormal = hit.normal;
+                    this.pointer.hitPoint = hit.point;
+                    this.canvas.style.cursor = 'grabbing';
+                } else {
+                    this.pointer.mode = 'ORBIT';
+                    this.canvas.style.cursor = 'grabbing';
+                }
+            }
+
+            onPointerMove(clientX, clientY) {
+                // 未按下時處理滑鼠懸停高光提示
+                if (!this.pointer.isDown) {
+                    if ((this.state === 'IDLE' || this.state === 'PLAYING' || this.state === 'SOLVED') && !this.isAnimating) {
+                        const hit = this.getRaycastHit(clientX, clientY);
+                        this.clearHoverHighlight();
+                        if (hit && hit.cubie && Array.isArray(hit.cubie.material)) {
+                            const matIdx = Math.floor(hit.faceIndex / 2);
+                            const mat = hit.cubie.material[matIdx];
+                            if (mat && hit.cubie.userData.faceColorKeys[matIdx]) {
+                                mat.emissive.setHex(0x282828);
+                                this.hoveredSticker = mat;
+                                this.canvas.style.cursor = 'grab';
+                            } else {
+                                this.canvas.style.cursor = 'default';
+                            }
+                        } else {
+                            this.canvas.style.cursor = 'default';
+                        }
+                    }
+                    return;
+                }
+
+                if (this.pointer.mode === 'ORBIT') {
+                    const dx = clientX - this.pointer.lastX;
+                    const dy = clientY - this.pointer.lastY;
+                    this.pointer.lastX = clientX;
+                    this.pointer.lastY = clientY;
+
+                    const rotSpeed = 0.0075;
+                    this.camSpherical.theta -= dx * rotSpeed;
+                    this.camSpherical.phi -= dy * rotSpeed;
+
+                    // 限制垂直俯仰角避免萬向節死鎖翻轉
+                    const minPhi = 0.18;
+                    const maxPhi = Math.PI - 0.18;
+                    this.camSpherical.phi = Math.max(minPhi, Math.min(maxPhi, this.camSpherical.phi));
+                    this.updateCameraPosition();
+                } else if (this.pointer.mode === 'LAYER_PENDING') {
+                    const totalDx = clientX - this.pointer.startX;
+                    const totalDy = clientY - this.pointer.startY;
+                    const dragDist = Math.hypot(totalDx, totalDy);
+
+                    // 滑動超過 10px 立即鎖定旋轉軸並進入「即時跟隨拖曳模式」
+                    if (dragDist > 10 && !this.isAnimating) {
+                        const lockedAxis = this.lockSwipeLayerAxis(totalDx, totalDy);
+                        if (lockedAxis) {
+                            this.pointer.mode = 'LAYER_DRAGGING';
+                            this.clearHoverHighlight();
+                            this.beginInteractiveLayerDrag(lockedAxis);
+                            this.updateInteractiveLayerDrag(totalDx, totalDy);
+                        }
+                    }
+                } else if (this.pointer.mode === 'LAYER_DRAGGING' && this.dragLayerState) {
+                    const totalDx = clientX - this.pointer.startX;
+                    const totalDy = clientY - this.pointer.startY;
+                    this.updateInteractiveLayerDrag(totalDx, totalDy);
+                }
+            }
+
+            onPointerUp() {
+                if (this.pointer.mode === 'LAYER_DRAGGING' && this.dragLayerState) {
+                    this.commitInteractiveLayerDrag();
+                }
+                this.pointer.isDown = false;
+                this.pointer.mode = null;
+                this.canvas.style.cursor = 'default';
+            }
+
+            /**
+             * 鎖定滑鼠拖曳的 3D 旋轉軸與螢幕 2D 投影正方向單位向量
+             */
+            lockSwipeLayerAxis(screenDx, screenDy) {
+                const { hitCubie, hitNormal, hitPoint } = this.pointer;
+                if (!hitCubie || !hitNormal) return null;
+
+                const worldAxes = [
+                    new THREE.Vector3(1, 0, 0),
+                    new THREE.Vector3(0, 1, 0),
+                    new THREE.Vector3(0, 0, 1)
+                ];
+
+                const tangentAxes = worldAxes.filter(ax => Math.abs(ax.dot(hitNormal)) < 0.1);
+                const swipeVec2 = new THREE.Vector2(screenDx, screenDy).normalize();
+
+                let bestAxis = null;
+                let bestDir2D = null;
+                let bestDot = 0;
+
+                const originScreen = this.projectToScreen(hitPoint);
+
+                for (const axis of tangentAxes) {
+                    const endPoint3D = hitPoint.clone().add(axis);
+                    const endScreen = this.projectToScreen(endPoint3D);
+                    const dir2D = new THREE.Vector2(endScreen.x - originScreen.x, endScreen.y - originScreen.y).normalize();
+
+                    const dot = swipeVec2.dot(dir2D);
+                    if (Math.abs(dot) > Math.abs(bestDot)) {
+                        bestDot = dot;
+                        bestAxis = axis;
+                        bestDir2D = dir2D;
+                    }
+                }
+
+                if (!bestAxis || Math.abs(bestDot) < 0.3) return null;
+
+                // 沿著 bestAxis 正方向移動時對應的旋轉軸 (右手定則: N × T)
+                const rotAxisVec = new THREE.Vector3().crossVectors(hitNormal, bestAxis).round();
+
+                let axisName = 'x';
+                let axisSign = 1;
+                if (Math.abs(rotAxisVec.x) > 0.5) {
+                    axisName = 'x';
+                    axisSign = Math.sign(rotAxisVec.x);
+                } else if (Math.abs(rotAxisVec.y) > 0.5) {
+                    axisName = 'y';
+                    axisSign = Math.sign(rotAxisVec.y);
+                } else if (Math.abs(rotAxisVec.z) > 0.5) {
+                    axisName = 'z';
+                    axisSign = Math.sign(rotAxisVec.z);
+                }
+
+                const layerCoord = Math.round(hitCubie.position[axisName]);
+                return {
+                    axis: axisName,
+                    layer: layerCoord,
+                    axisSign: axisSign,
+                    screenDir2D: bestDir2D // 螢幕空間對應 +axisSign 旋轉的 2D 單位向量
+                };
+            }
+
+            // 開始即時跟隨拖曳：將該層小方塊掛載至 pivotGroup
+            beginInteractiveLayerDrag(lockInfo) {
+                this.pivotGroup.rotation.set(0, 0, 0);
+                this.pivotGroup.position.set(0, 0, 0);
+                this.pivotGroup.updateMatrixWorld();
+
+                const targetCubies = this.cubies.filter(c => Math.round(c.position[lockInfo.axis]) === lockInfo.layer);
+                targetCubies.forEach(c => this.pivotGroup.attach(c));
+
+                this.dragLayerState = {
+                    ...lockInfo,
+                    cubies: targetCubies,
+                    currentAngle: 0
+                };
+            }
+
+            // 根據滑鼠位移即時更新方塊層旋轉角度
+            updateInteractiveLayerDrag(totalDx, totalDy) {
+                const drag = this.dragLayerState;
+                if (!drag) return;
+
+                // 將滑鼠位移向量投影到該軸的螢幕 2D 方向上
+                const projectedPixels = totalDx * drag.screenDir2D.x + totalDy * drag.screenDir2D.y;
+                // 約拖曳 125px 對應轉動 90 度 (PI / 2)，並限制單次拖曳最大 ±115 度
+                const pixelsPerRad = 125 / (Math.PI / 2);
+                const maxAngle = (Math.PI / 2) * 1.25;
+                const rawAngle = (projectedPixels / pixelsPerRad) * drag.axisSign;
+                const clampedAngle = Math.max(-maxAngle, Math.min(maxAngle, rawAngle));
+
+                drag.currentAngle = clampedAngle;
+                this.pivotGroup.rotation[drag.axis] = clampedAngle;
+            }
+
+            // 放開滑鼠時：自動磁吸至最近的 90 度（或若轉幅太小則彈回 0 度）
+            commitInteractiveLayerDrag() {
+                const drag = this.dragLayerState;
+                this.dragLayerState = null;
+                if (!drag) return;
+
+                const threshold = Math.PI / 6; // 超過 30 度即自動吸附完成 90 度轉動
+                let targetAngle = 0;
+                if (drag.currentAngle > threshold) {
+                    targetAngle = Math.PI / 2;
+                } else if (drag.currentAngle < -threshold) {
+                    targetAngle = -Math.PI / 2;
+                }
+
+                this.isAnimating = true;
+                this.activeRotation = {
+                    axis: drag.axis,
+                    startAngle: drag.currentAngle,
+                    targetAngle: targetAngle,
+                    duration: 130,
+                    elapsed: 0,
+                    cubies: drag.cubies,
+                    isScramble: false
+                };
+
+                if (targetAngle !== 0) {
+                    this.sound.playClick(1.0);
+                }
+            }
+
+            projectToScreen(vec3) {
+                const v = vec3.clone().project(this.camera);
+                return {
+                    x: (v.x + 1) * 0.5 * window.innerWidth,
+                    y: (-v.y + 1) * 0.5 * window.innerHeight
+                };
+            }
+
+            /**
+             * ============================================================================
+             * 5. 事件綁定 (滑鼠、觸控、鍵盤、UI 按鈕)
+             * ============================================================================
+             */
+            bindEvents() {
+                // 視窗尺寸自適應
+                window.addEventListener('resize', () => {
+                    this.camera.aspect = window.innerWidth / window.innerHeight;
+                    this.camera.updateProjectionMatrix();
+                    this.renderer.setSize(window.innerWidth, window.innerHeight);
+                    this.adjustCameraForAspect();
+                });
+
+                // 禁用畫布右鍵選單，讓右鍵可隨時旋轉視角
+                this.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+                // 滑鼠事件 (左鍵直接轉方塊/背景視角，右鍵強制旋轉視角)
+                this.canvas.addEventListener('mousedown', (e) => {
+                    if (e.button === 0) this.onPointerDown(e.clientX, e.clientY, false);
+                    else if (e.button === 2) this.onPointerDown(e.clientX, e.clientY, true);
+                });
+                window.addEventListener('mousemove', (e) => {
+                    this.onPointerMove(e.clientX, e.clientY);
+                });
+                window.addEventListener('mouseup', () => {
+                    this.onPointerUp();
+                });
+
+                // 觸控事件 (單指操作)
+                this.canvas.addEventListener('touchstart', (e) => {
+                    if (e.touches.length === 1) {
+                        this.onPointerDown(e.touches[0].clientX, e.touches[0].clientY, false);
+                    }
+                }, { passive: false });
+
+                window.addEventListener('touchmove', (e) => {
+                    if (e.touches.length === 1 && this.pointer.isDown) {
+                        this.onPointerMove(e.touches[0].clientX, e.touches[0].clientY);
+                    }
+                }, { passive: false });
+
+                window.addEventListener('touchend', () => {
+                    this.onPointerUp();
+                });
+
+                // 鍵盤快捷鍵 (U, D, L, R, F, B + Shift 逆時針)
+                window.addEventListener('keydown', (e) => {
+                    if (this.state === 'PAUSED' || this.state === 'SCRAMBLING') return;
+                    const key = e.key.toUpperCase();
+                    if (['U', 'D', 'L', 'R', 'F', 'B'].includes(key)) {
+                        const notation = e.shiftKey ? `${key}'` : key;
+                        const cmd = this.parseNotation(notation);
+                        this.enqueueMove(cmd, 190, false);
+                    }
+                });
+
+                // 底部標準公式按鈕
+                document.querySelectorAll('.move-btn').forEach(btn => {
+                    btn.addEventListener('click', () => {
+                        if (this.state === 'PAUSED' || this.state === 'SCRAMBLING') return;
+                        const notation = btn.getAttribute('data-move');
+                        const cmd = this.parseNotation(notation);
+                        this.enqueueMove(cmd, 190, false);
+                    });
+                });
+
+                // 遊戲狀態控制按鈕
+                document.getElementById('btn-start-game').addEventListener('click', () => {
+                    this.startScrambleChallenge();
+                });
+
+                document.getElementById('btn-play-again').addEventListener('click', () => {
+                    this.startScrambleChallenge();
+                });
+
+                document.getElementById('btn-pause').addEventListener('click', () => {
+                    this.pauseGame();
+                });
+
+                document.getElementById('btn-resume').addEventListener('click', () => {
+                    this.resumeGame();
+                });
+
+                document.getElementById('btn-pause-restart').addEventListener('click', () => {
+                    this.startScrambleChallenge();
+                });
+
+                document.getElementById('btn-reset').addEventListener('click', () => {
+                    this.resetToIdle();
+                });
+
+                // 音效切換
+                document.getElementById('btn-sound').addEventListener('click', () => {
+                    const isMuted = this.sound.toggleMute();
+                    document.getElementById('icon-sound-on').classList.toggle('hidden', isMuted);
+                    document.getElementById('icon-sound-off').classList.toggle('hidden', !isMuted);
+                });
+
+                // 操作說明彈窗
+                document.getElementById('btn-help').addEventListener('click', () => {
+                    document.getElementById('overlay-help').classList.remove('hidden');
+                });
+                document.getElementById('btn-close-help').addEventListener('click', () => {
+                    document.getElementById('overlay-help').classList.add('hidden');
+                });
+                document.getElementById('btn-confirm-help').addEventListener('click', () => {
+                    document.getElementById('overlay-help').classList.add('hidden');
+                });
+            }
+
+            /**
+             * ============================================================================
+             * 6. 主動畫迴圈 (60FPS Smooth Animation Loop)
+             * ============================================================================
+             */
+            animate() {
+                requestAnimationFrame(() => this.animate());
+
+                const now = performance.now();
+                const dt = 16.67; // 穩定幀步進
+
+                // 1. 進行中更新計時器
+                if (this.state === 'PLAYING') {
+                    this.elapsedTime = now - this.startTime;
+                    document.getElementById('hud-timer').textContent = this.formatTime(this.elapsedTime);
+                }
+
+                // 2. 待機或勝利時若無拖曳，緩慢優雅自轉展示
+                if ((this.state === 'IDLE' || this.state === 'SOLVED') && !this.pointer.isDown && !this.isAnimating && this.movesCount === 0) {
+                    this.camSpherical.theta += 0.003;
+                    this.updateCameraPosition();
+                }
+                // 3. 處理方塊層 90 度平滑插值旋轉動畫 (支援從拖曳半途角度平滑磁吸)
+                if (this.isAnimating && this.activeRotation) {
+                    const rot = this.activeRotation;
+                    rot.elapsed += dt;
+                    const progress = Math.min(rot.elapsed / rot.duration, 1);
+
+                    // 使用 EaseOutCubic 緩動曲線讓轉動與磁吸手感清脆有力
+                    const ease = 1 - Math.pow(1 - progress, 3);
+                    const startAng = rot.startAngle !== undefined ? rot.startAngle : 0;
+                    this.pivotGroup.rotation[rot.axis] = startAng + (rot.targetAngle - startAng) * ease;
+
+                    if (progress >= 1) {
+                        this.finishLayerRotation();
+                    }
+                }
+
+                // 4. 更新五彩紙屑特效
+                this.confetti.update();
+
+                // 5. 渲染 3D 場景
+                this.renderer.render(this.scene, this.camera);
+            }
+        }
+
+        // 網頁載入完成後啟動遊戲
+        window.onload = function () {
+            window.game = new RubiksCubeGame();
+        };
+    </script>
+</body>
+</html>

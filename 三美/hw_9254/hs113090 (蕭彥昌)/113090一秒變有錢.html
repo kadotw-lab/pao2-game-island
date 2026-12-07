@@ -1,0 +1,2120 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>一秒變有錢 - 商業大亨放置點擊遊戲</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Noto Sans TC & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@600;700;800&family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Noto Sans TC"', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'monospace'],
+          },
+          colors: {
+            navy: {
+              950: '#050914',
+              900: '#0a1128',
+              800: '#101d42',
+              700: '#192b5e',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    /* 全域基礎與防誤選設定 */
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    body {
+      background: radial-gradient(circle at 50% 20%, #132352 0%, #091026 55%, #040814 100%);
+      color: #f8fafc;
+      overflow-x: hidden;
+      min-height: 100dvh;
+    }
+
+    /* 背景網格光暈裝飾 */
+    .bg-grid-pattern {
+      background-image: 
+        linear-gradient(to right, rgba(251, 191, 36, 0.04) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(251, 191, 36, 0.04) 1px, transparent 1px);
+      background-size: 36px 36px;
+    }
+
+    /* 數字等寬對齊，防止跳動閃爍 */
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* 自訂精緻捲軸 */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: rgba(10, 17, 40, 0.6);
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(251, 191, 36, 0.35);
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(251, 191, 36, 0.65);
+    }
+
+    /* 巨大金幣按鈕立體光澤與按壓回饋 */
+    .coin-wrapper {
+      transition: transform 0.08s cubic-bezier(0.34, 1.56, 0.64, 1);
+      cursor: pointer;
+    }
+    .coin-wrapper:hover {
+      transform: scale(1.03);
+    }
+    .coin-wrapper:active,
+    .coin-wrapper.is-clicked {
+      transform: scale(0.91) rotate(-2deg);
+    }
+
+    .coin-glow {
+      box-shadow:
+        0 0 40px rgba(251, 191, 36, 0.35),
+        0 0 90px rgba(245, 158, 11, 0.18),
+        inset 0 0 25px rgba(254, 240, 138, 0.5);
+      animation: coinPulse 3s ease-in-out infinite;
+    }
+
+    @keyframes coinPulse {
+      0%, 100% {
+        box-shadow:
+          0 0 38px rgba(251, 191, 36, 0.35),
+          0 0 85px rgba(245, 158, 11, 0.16),
+          inset 0 0 22px rgba(254, 240, 138, 0.45);
+      }
+      50% {
+        box-shadow:
+          0 0 58px rgba(251, 191, 36, 0.55),
+          0 0 120px rgba(245, 158, 11, 0.32),
+          inset 0 0 34px rgba(254, 240, 138, 0.75);
+      }
+    }
+
+    /* 金幣表面掃光動畫 */
+    @keyframes sheenSweep {
+      0% { transform: translateX(-140%) rotate(25deg); }
+      35%, 100% { transform: translateX(240%) rotate(25deg); }
+    }
+    .coin-sheen {
+      animation: sheenSweep 4.2s ease-in-out infinite;
+    }
+
+    /* 浮動收益文字動畫 */
+    @keyframes floatUpFade {
+      0% {
+        opacity: 1;
+        transform: translate(-50%, 0) scale(0.85);
+      }
+      20% {
+        opacity: 1;
+        transform: translate(-50%, -18px) scale(1.1);
+      }
+      100% {
+        opacity: 0;
+        transform: translate(-50%, -95px) scale(0.95);
+      }
+    }
+
+    @keyframes floatUpCrit {
+      0% {
+        opacity: 1;
+        transform: translate(-50%, 0) scale(0.7) rotate(-4deg);
+      }
+      18% {
+        opacity: 1;
+        transform: translate(-50%, -26px) scale(1.38) rotate(3deg);
+      }
+      100% {
+        opacity: 0;
+        transform: translate(-50%, -130px) scale(1.05) rotate(0deg);
+      }
+    }
+
+    .floating-text {
+      position: fixed;
+      pointer-events: none;
+      z-index: 45;
+      font-weight: 900;
+      text-shadow: 0 3px 10px rgba(0, 0, 0, 0.85);
+      animation: floatUpFade 0.85s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    .floating-text.crit {
+      animation: floatUpCrit 1.05s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    /* 購買與升級閃光回饋 */
+    @keyframes flashGreen {
+      0% { background-color: rgba(16, 185, 129, 0.42); transform: scale(1.02); }
+      100% { background-color: rgba(16, 29, 66, 0.85); transform: scale(1); }
+    }
+    .purchase-flash {
+      animation: flashGreen 0.45s ease-out;
+    }
+
+    @keyframes flashPurple {
+      0% { box-shadow: 0 0 30px rgba(168, 85, 247, 0.8); transform: scale(1.03); }
+      100% { box-shadow: none; transform: scale(1); }
+    }
+    .upgrade-flash {
+      animation: flashPurple 0.55s ease-out;
+    }
+
+    /* 隨機事件浮動寶箱動畫 */
+    @keyframes bobFloat {
+      0%, 100% { transform: translateY(0px) rotate(-3deg); }
+      50% { transform: translateY(-10px) rotate(3deg); }
+    }
+    .event-orb {
+      animation: bobFloat 2.2s ease-in-out infinite;
+    }
+
+    /* 畫面微震動（暴擊與里程碑） */
+    @keyframes microShake {
+      0%, 100% { transform: translate(0, 0); }
+      25% { transform: translate(-3px, 2px); }
+      50% { transform: translate(3px, -2px); }
+      75% { transform: translate(-2px, -1px); }
+    }
+    .screen-shake {
+      animation: microShake 0.22s ease-in-out;
+    }
+
+    /* 玻璃擬態卡片 */
+    .glass-card {
+      background: rgba(15, 26, 61, 0.78);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+    }
+  </style>
+</head>
+<body class="bg-grid-pattern flex flex-col justify-between min-h-dvh">
+
+  <!-- 全螢幕粒子特效 Canvas（金幣飛散、煙火、金幣雨） -->
+  <canvas id="fx-canvas" class="fixed inset-0 pointer-events-none z-30"></canvas>
+
+  <!-- 成就解鎖滑入通知區（右上角） -->
+  <div id="toast-container" class="fixed top-20 right-3 sm:right-5 z-50 flex flex-col gap-2.5 max-w-[90vw] sm:max-w-sm pointer-events-none"></div>
+
+  <!-- 里程碑突破大型慶祝橫幅 -->
+  <div id="milestone-banner" class="fixed inset-x-0 top-24 z-40 flex justify-center pointer-events-none opacity-0 transition-all duration-500 scale-90">
+    <div class="bg-gradient-to-r from-amber-600 via-yellow-400 to-amber-600 p-[2px] rounded-2xl shadow-[0_0_50px_rgba(251,191,36,0.75)] mx-4">
+      <div class="bg-navy-950/95 px-6 py-4 rounded-2xl text-center">
+        <div class="text-xs font-bold tracking-widest text-amber-300 uppercase">🎉 財富里程碑達成 🎉</div>
+        <div id="milestone-banner-title" class="text-2xl sm:text-3xl font-black text-transparent bg-clip-text bg-gradient-to-r from-yellow-200 via-amber-400 to-yellow-200 mt-1">
+          百萬富翁
+        </div>
+        <div id="milestone-banner-sub" class="text-xs sm:text-sm text-emerald-300 font-medium mt-1">
+          您的商業版圖正在震撼全球！
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= 頂部 HUD 數據列 ================= -->
+  <header class="sticky top-0 z-20 glass-card border-b border-amber-400/20 px-3 sm:px-6 py-2.5 shadow-xl">
+    <div class="max-w-7xl mx-auto flex flex-col gap-2">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <!-- 品牌 Logo 與玩家等級 -->
+        <div class="flex items-center gap-2.5">
+          <div class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-gradient-to-br from-yellow-300 via-amber-500 to-amber-700 flex items-center justify-center shadow-lg shadow-amber-500/30 text-navy-950 font-black text-lg sm:text-xl">
+            $
+          </div>
+          <div>
+            <div class="flex items-center gap-2">
+              <h1 class="font-black text-base sm:text-lg tracking-wide text-amber-300">一秒變有錢</h1>
+              <span id="player-level-badge" class="px-2 py-0.5 text-[11px] font-bold rounded-full bg-purple-600/40 border border-purple-400/40 text-purple-200">
+                Lv.1
+              </span>
+            </div>
+            <div class="flex items-center gap-1.5 text-[11px] text-slate-300">
+              <span>階級：</span>
+              <span id="header-tier-name" class="font-bold text-amber-200">🪙 白手起家</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 核心資產數據卡片群 -->
+        <div class="flex items-center gap-2 sm:gap-4 flex-1 sm:flex-initial justify-end">
+          <!-- 總資產 -->
+          <div class="bg-navy-950/80 border border-amber-400/30 rounded-xl px-3 py-1.5 text-right min-w-[115px] sm:min-w-[165px]">
+            <div class="text-[10px] sm:text-xs text-slate-400 font-medium">當前總資產</div>
+            <div id="stat-cash" class="font-mono font-extrabold text-lg sm:text-2xl text-amber-300 tabular-nums leading-tight">
+              $0
+            </div>
+          </div>
+
+          <!-- 每秒收入 -->
+          <div class="bg-navy-950/80 border border-emerald-400/30 rounded-xl px-2.5 sm:px-3.5 py-1.5 text-right">
+            <div class="text-[10px] sm:text-xs text-slate-400 font-medium">每秒收入</div>
+            <div id="stat-cps" class="font-mono font-bold text-sm sm:text-lg text-emerald-400 tabular-nums leading-tight">
+              +$0/s
+            </div>
+          </div>
+
+          <!-- 點擊收入 -->
+          <div class="hidden md:block bg-navy-950/80 border border-sky-400/30 rounded-xl px-3.5 py-1.5 text-right">
+            <div class="text-[10px] sm:text-xs text-slate-400 font-medium">每次點擊</div>
+            <div id="stat-cpc" class="font-mono font-bold text-sm sm:text-lg text-sky-300 tabular-nums leading-tight">
+              +$1
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 下一階段財富里程碑進度條 -->
+      <div class="w-full flex items-center gap-2.5 text-[11px]">
+        <span class="text-slate-400 whitespace-nowrap">下個里程碑：<strong id="next-milestone-label" class="text-amber-200">小有積蓄 ($1K)</strong></span>
+        <div class="flex-1 h-2 bg-navy-950 rounded-full overflow-hidden border border-white/10">
+          <div id="milestone-progress-bar" class="h-full bg-gradient-to-r from-amber-500 via-yellow-300 to-emerald-400 transition-all duration-300 rounded-full" style="width: 0%;"></div>
+        </div>
+        <span id="milestone-progress-pct" class="font-mono text-amber-300 font-bold tabular-nums w-10 text-right">0%</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- ================= 主遊戲舞台（左/中點擊區 + 右側面板） ================= -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 py-3 sm:py-5 grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 items-stretch pb-24">
+
+    <!-- 左側 / 中央：巨大金幣點擊舞台 -->
+    <section id="click-arena" class="lg:col-span-6 xl:col-span-7 glass-card rounded-3xl p-4 sm:p-6 flex flex-col items-center justify-between relative overflow-hidden min-h-[370px] sm:min-h-[480px]">
+      
+      <!-- 啟動中的隨機事件增益橫幅 -->
+      <div id="active-event-bar" class="w-full hidden z-10">
+        <div class="bg-gradient-to-r from-purple-900/90 via-indigo-800/90 to-purple-900/90 border border-amber-300/60 rounded-2xl px-4 py-2.5 shadow-lg">
+          <div class="flex items-center justify-between text-xs sm:text-sm font-bold">
+            <span id="active-event-title" class="text-amber-300 flex items-center gap-1.5">💰 金幣雨進行中！</span>
+            <span id="active-event-timer" class="font-mono text-white bg-black/40 px-2 py-0.5 rounded-lg tabular-nums">20.0s</span>
+          </div>
+          <div class="w-full h-1.5 bg-black/50 rounded-full overflow-hidden mt-1.5">
+            <div id="active-event-progress" class="h-full bg-gradient-to-r from-amber-400 to-emerald-400 transition-all duration-100" style="width: 100%;"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 財富階級與 COMBO 狀態列 -->
+      <div class="w-full flex items-center justify-between z-10 mt-1">
+        <div class="bg-navy-950/75 border border-amber-400/25 rounded-2xl px-3.5 py-2">
+          <div class="text-[11px] text-slate-400">目前身價頭銜</div>
+          <div id="arena-tier-badge" class="text-sm sm:text-base font-black text-amber-300">🪙 白手起家</div>
+        </div>
+
+        <!-- COMBO 連擊顯示器 -->
+        <div id="combo-container" class="bg-navy-950/75 border border-purple-400/30 rounded-2xl px-3.5 py-2 text-right transition-all duration-200 opacity-60">
+          <div class="text-[11px] text-purple-300 font-bold">點擊連擊 COMBO</div>
+          <div class="flex items-baseline justify-end gap-1.5">
+            <span id="combo-count" class="font-mono font-black text-lg sm:text-xl text-white tabular-nums">0x</span>
+            <span id="combo-bonus" class="text-xs font-bold text-emerald-400 tabular-nums">(+0%)</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 隨機事件浮動觸發球（隨機出現於畫面中） -->
+      <button id="spawned-event-btn" type="button"
+        class="hidden event-orb absolute top-24 right-5 z-20 bg-gradient-to-br from-yellow-300 via-amber-500 to-orange-600 text-navy-950 font-black px-4 py-2.5 rounded-2xl shadow-[0_0_30px_rgba(251,191,36,0.9)] border-2 border-white flex items-center gap-2 cursor-pointer active:scale-95">
+        <span id="spawned-event-icon" class="text-2xl">🎁</span>
+        <div class="text-left leading-tight">
+          <div id="spawned-event-name" class="text-xs sm:text-sm font-black">神秘商機！</div>
+          <div class="text-[10px] font-bold opacity-85">點擊立即領取</div>
+        </div>
+      </button>
+
+      <!-- 中央巨型金幣點擊按鈕 -->
+      <div class="my-auto py-4 flex flex-col items-center justify-center relative z-10">
+        <!-- 外圈光環 -->
+        <div class="absolute w-56 h-56 sm:w-72 sm:h-72 rounded-full bg-amber-400/10 blur-2xl pointer-events-none"></div>
+
+        <button id="big-coin-btn" type="button" aria-label="點擊賺錢"
+          class="coin-wrapper relative w-44 h-44 sm:w-60 sm:h-60 rounded-full coin-glow flex items-center justify-center focus:outline-none">
+          <!-- 精緻金屬立體金幣 SVG -->
+          <svg viewBox="0 0 240 240" class="w-full h-full drop-shadow-2xl overflow-visible">
+            <defs>
+              <radialGradient id="coinOuterGrad" cx="35%" cy="30%" r="70%">
+                <stop offset="0%" stop-color="#fef08a" />
+                <stop offset="45%" stop-color="#f59e0b" />
+                <stop offset="85%" stop-color="#b45309" />
+                <stop offset="100%" stop-color="#78350f" />
+              </radialGradient>
+              <radialGradient id="coinInnerGrad" cx="40%" cy="35%" r="65%">
+                <stop offset="0%" stop-color="#fde047" />
+                <stop offset="55%" stop-color="#eab308" />
+                <stop offset="100%" stop-color="#a16207" />
+              </radialGradient>
+              <linearGradient id="coinRimGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#fef9c3" />
+                <stop offset="50%" stop-color="#d97706" />
+                <stop offset="100%" stop-color="#fef08a" />
+              </linearGradient>
+              <clipPath id="coinClip">
+                <circle cx="120" cy="120" r="108" />
+              </clipPath>
+            </defs>
+
+            <!-- 底部立體厚度陰影 -->
+            <circle cx="120" cy="126" r="110" fill="#78350f" />
+            <!-- 外圈金屬邊框 -->
+            <circle cx="120" cy="120" r="110" fill="url(#coinOuterGrad)" stroke="url(#coinRimGrad)" stroke-width="5" />
+            <!-- 內圈壓紋環 -->
+            <circle cx="120" cy="120" r="90" fill="url(#coinInnerGrad)" stroke="#fef08a" stroke-width="2.5" stroke-dasharray="8 5" opacity="0.9" />
+            <circle cx="120" cy="120" r="82" fill="none" stroke="#92400e" stroke-width="2" />
+
+            <!-- 中央立體金元寶 / $ 符號 -->
+            <text x="120" y="152" text-anchor="middle" font-family="'JetBrains Mono', sans-serif" font-weight="900" font-size="108" fill="#78350f" opacity="0.55">$</text>
+            <text x="120" y="148" text-anchor="middle" font-family="'JetBrains Mono', sans-serif" font-weight="900" font-size="108" fill="#fef9c3" stroke="#b45309" stroke-width="2">$</text>
+
+            <!-- 頂部高光弧線 -->
+            <path d="M 48 75 A 85 85 0 0 1 192 75" fill="none" stroke="#ffffff" stroke-width="4" stroke-linecap="round" opacity="0.45" />
+
+            <!-- 動態掃光效果 -->
+            <g clip-path="url(#coinClip)">
+              <rect class="coin-sheen" x="-60" y="0" width="45" height="240" fill="rgba(255,255,255,0.32)" />
+            </g>
+          </svg>
+        </button>
+
+        <p class="mt-3 text-xs sm:text-sm text-amber-200/80 font-medium tracking-wide">
+          點擊金幣快速印鈔 · 暴擊率 <span id="arena-crit-chance" class="font-mono font-bold text-amber-300">5%</span>
+          (<span id="arena-crit-mult" class="font-mono font-bold text-rose-400">3.0x</span>)
+        </p>
+      </div>
+
+      <!-- 底部即時收益摘要條（手機版也能看到點擊收益） -->
+      <div class="w-full grid grid-cols-3 gap-2 text-center bg-navy-950/75 border border-white/10 rounded-2xl p-2.5 z-10">
+        <div>
+          <div class="text-[10px] sm:text-xs text-slate-400">單次點擊</div>
+          <div id="sub-cpc" class="font-mono font-bold text-xs sm:text-sm text-sky-300 tabular-nums">+$1</div>
+        </div>
+        <div class="border-x border-white/10">
+          <div class="text-[10px] sm:text-xs text-slate-400">全局加成</div>
+          <div id="sub-global-mult" class="font-mono font-bold text-xs sm:text-sm text-purple-300 tabular-nums">1.00x</div>
+        </div>
+        <div>
+          <div class="text-[10px] sm:text-xs text-slate-400">設備折扣</div>
+          <div id="sub-discount" class="font-mono font-bold text-xs sm:text-sm text-emerald-400 tabular-nums">0%</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 右側：功能面板（桌面版預設為設備商店，並可透過底部選單切換升級/成就/統計/設定） -->
+    <section class="lg:col-span-6 xl:col-span-5 glass-card rounded-3xl flex flex-col overflow-hidden min-h-[420px] max-h-[68dvh] lg:max-h-[calc(100dvh-165px)]">
+      
+      <!-- 面板標題列與快捷控制 -->
+      <div class="px-4 py-3 border-b border-white/10 bg-navy-950/60 flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <span id="panel-icon" class="text-xl">🏪</span>
+          <h2 id="panel-title" class="font-black text-base sm:text-lg text-white">商業設備商店</h2>
+        </div>
+
+        <!-- 購買數量切換器（僅在商店分頁顯示） -->
+        <div id="buy-amount-controls" class="flex items-center bg-navy-900 rounded-xl p-1 border border-white/10">
+          <button type="button" data-buy-mode="1" class="buy-mode-btn px-2.5 py-1 rounded-lg text-xs font-bold bg-amber-400 text-navy-950 transition">x1</button>
+          <button type="button" data-buy-mode="10" class="buy-mode-btn px-2.5 py-1 rounded-lg text-xs font-bold text-slate-300 hover:text-white transition">x10</button>
+          <button type="button" data-buy-mode="max" class="buy-mode-btn px-2.5 py-1 rounded-lg text-xs font-bold text-slate-300 hover:text-white transition">MAX</button>
+        </div>
+      </div>
+
+      <!-- 動態分頁內容容器 -->
+      <div id="panel-content" class="flex-1 overflow-y-auto p-3 sm:p-4 space-y-2.5">
+        <!-- 由 JavaScript 動態渲染 商店 / 升級 / 成就 / 統計 / 設定 -->
+      </div>
+    </section>
+  </main>
+
+  <!-- ================= 底部固定功能導覽列 ================= -->
+  <nav class="fixed bottom-0 inset-x-0 z-30 glass-card border-t border-amber-400/25 px-2 py-1.5 sm:py-2 shadow-[0_-10px_30px_rgba(0,0,0,0.6)]">
+    <div class="max-w-3xl mx-auto grid grid-cols-5 gap-1.5 sm:gap-3">
+      <button type="button" data-tab="shop" class="nav-tab-btn active flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 py-2 px-2 rounded-2xl font-bold text-xs sm:text-sm bg-gradient-to-r from-amber-400 to-yellow-500 text-navy-950 shadow-lg shadow-amber-500/25 transition active:scale-95">
+        <span class="text-base sm:text-lg">🏪</span>
+        <span>商店</span>
+      </button>
+
+      <button type="button" data-tab="upgrades" class="nav-tab-btn relative flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 py-2 px-2 rounded-2xl font-bold text-xs sm:text-sm text-slate-300 hover:bg-white/10 transition active:scale-95">
+        <span class="text-base sm:text-lg">⚡</span>
+        <span>升級</span>
+        <span id="badge-upgrades" class="hidden absolute top-1 right-2 sm:static w-2 h-2 rounded-full bg-purple-400 animate-ping"></span>
+      </button>
+
+      <button type="button" data-tab="achievements" class="nav-tab-btn relative flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 py-2 px-2 rounded-2xl font-bold text-xs sm:text-sm text-slate-300 hover:bg-white/10 transition active:scale-95">
+        <span class="text-base sm:text-lg">🏆</span>
+        <span>成就</span>
+        <span id="badge-achievements" class="text-[10px] font-mono bg-amber-500/20 text-amber-300 px-1.5 rounded-full hidden sm:inline">0/24</span>
+      </button>
+
+      <button type="button" data-tab="stats" class="nav-tab-btn flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 py-2 px-2 rounded-2xl font-bold text-xs sm:text-sm text-slate-300 hover:bg-white/10 transition active:scale-95">
+        <span class="text-base sm:text-lg">📊</span>
+        <span>統計</span>
+      </button>
+
+      <button type="button" data-tab="settings" class="nav-tab-btn flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 py-2 px-2 rounded-2xl font-bold text-xs sm:text-sm text-slate-300 hover:bg-white/10 transition active:scale-95">
+        <span class="text-base sm:text-lg">⚙️</span>
+        <span>設定</span>
+      </button>
+    </div>
+  </nav>
+
+  <!-- ================= 通用自訂彈窗（離線收益結算 / 重置確認 / 匯入存檔） ================= -->
+  <div id="custom-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+    <div class="glass-card border border-amber-400/40 rounded-3xl max-w-md w-full p-6 shadow-2xl transform transition-all">
+      <div id="modal-icon" class="text-4xl text-center mb-2">💰</div>
+      <h3 id="modal-title" class="text-xl font-black text-center text-amber-300">標題</h3>
+      <div id="modal-body" class="text-sm text-slate-200 mt-3 text-center leading-relaxed">內容</div>
+      <div id="modal-actions" class="mt-6 flex items-center justify-center gap-3"></div>
+    </div>
+  </div>
+
+  <!-- ================= 核心遊戲引擎與 Firebase 雲端存檔模組 ================= -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, doc, getDoc, setDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    /* =========================================================================
+       1. 遊戲靜態設定表（設備、升級、里程碑、隨機事件、24項成就）
+       ========================================================================= */
+    const UNITS = ["", "K", "M", "B", "T", "Qa", "Qi", "Sx", "Sp", "Oc", "No", "Dc"];
+
+    const BUSINESSES_CONFIG = [
+      { id: "drink_stand",   icon: "🥤", name: "路邊飲料攤", baseCost: 15,            baseCps: 1,         desc: "夏日手搖飲，賺取人生第一桶金" },
+      { id: "burger_shop",   icon: "🍔", name: "漢堡店",     baseCost: 120,           baseCps: 8,         desc: "香噴噴連鎖速食，翻桌率極高" },
+      { id: "cafe",          icon: "☕", name: "咖啡廳",     baseCost: 1200,          baseCps: 48,        desc: "文青與商務人士最愛的精品咖啡" },
+      { id: "convenience",   icon: "🏪", name: "便利商店",   baseCost: 13500,         baseCps: 260,       desc: "24小時全年無休的現金印鈔機" },
+      { id: "office_tower",  icon: "🏢", name: "商業大樓",   baseCost: 150000,        baseCps: 1450,      desc: "黃金地段甲級商辦，躺著收天價租金" },
+      { id: "factory",       icon: "🏭", name: "工廠",       baseCost: 1650000,       baseCps: 8200,      desc: "全自動智慧工業園區，日夜不停量產" },
+      { id: "bank",          icon: "🏦", name: "銀行",       baseCost: 22000000,      baseCps: 46000,     desc: "掌控金融命脈，錢滾錢的終極藝術" },
+      { id: "resort_island", icon: "🏝️", name: "度假島",     baseCost: 350000000,     baseCps: 270000,    desc: "私人熱帶奢華島嶼，全球富豪朝聖地" },
+      { id: "space_corp",    icon: "🚀", name: "太空公司",   baseCost: 5500000000,    baseCps: 1650000,   desc: "小行星採礦與商業太空旅行霸主" },
+      { id: "galactic_emp",  icon: "🌌", name: "星際帝國",   baseCost: 85000000000,   baseCps: 11000000,  desc: "跨越銀河系的戴森球能源與星際貿易網" }
+    ];
+
+    const UPGRADES_CONFIG = [
+      {
+        id: "click_mult",
+        icon: "👆",
+        name: "黃金點金指",
+        desc: "每次點擊基礎收入提升 2 倍",
+        baseCost: 100,
+        costScale: 3.4,
+        maxLevel: 40,
+        effectText: (lv) => `目前倍率：${Math.pow(2, lv)}x`
+      },
+      {
+        id: "auto_mult",
+        icon: "⚙️",
+        name: "AI 自動化管理",
+        desc: "所有商業設備自動收入提升 2 倍",
+        baseCost: 500,
+        costScale: 4.2,
+        maxLevel: 35,
+        effectText: (lv) => `目前倍率：${Math.pow(2, lv)}x`
+      },
+      {
+        id: "crit_chance",
+        icon: "🎯",
+        name: "精準商業嗅覺",
+        desc: "點擊暴擊機率永久增加 +3%",
+        baseCost: 250,
+        costScale: 2.35,
+        maxLevel: 23, // 5% + 23*3% = 74%
+        effectText: (lv) => `目前暴擊率：${5 + lv * 3}%`
+      },
+      {
+        id: "crit_mult",
+        icon: "💥",
+        name: "資本槓桿暴擊",
+        desc: "暴擊觸發時的收益倍率增加 +1.5x",
+        baseCost: 600,
+        costScale: 2.6,
+        maxLevel: 30,
+        effectText: (lv) => `目前暴擊倍率：${(3 + lv * 1.5).toFixed(1)}x`
+      },
+      {
+        id: "shop_discount",
+        icon: "🏷️",
+        name: "併購談判專家",
+        desc: "購買所有設備價格永久折扣 -3%",
+        baseCost: 1500,
+        costScale: 2.8,
+        maxLevel: 16, // 最高 48% 折扣
+        effectText: (lv) => `目前購買折扣：-${lv * 3}%`
+      },
+      {
+        id: "offline_boost",
+        icon: "🌙",
+        name: "跨國時區睡後收入",
+        desc: "離線期間自動收益比例提升 +10%",
+        baseCost: 2000,
+        costScale: 2.9,
+        maxLevel: 10, // 50% -> 150%
+        effectText: (lv) => `離線收益效率：${50 + lv * 10}%`
+      }
+    ];
+
+    const MILESTONES = [
+      { threshold: 0,              icon: "🪙", title: "白手起家",   sub: "千里之行，始於第一枚金幣！" },
+      { threshold: 1e3,            icon: "💵", title: "小有積蓄",   sub: "突破 $1,000！你已經超越了街頭攤販！" },
+      { threshold: 1e5,            icon: "💼", title: "小富翁",     sub: "資產突破 $100,000！商業嗅覺日益敏銳！" },
+      { threshold: 1e6,            icon: "🎩", title: "百萬富翁",   sub: "恭喜晉升百萬富翁俱樂部！" },
+      { threshold: 1e8,            icon: "💎", title: "億萬富翁",   sub: "身價破億！財經雜誌爭相報導你的傳奇！" },
+      { threshold: 1e9,            icon: "👑", title: "頂級富豪",   sub: "十億級商業巨擘，你的名字就是財富的象徵！" },
+      { threshold: 1e12,           icon: "🌍", title: "世界首富",   sub: "資產突破 $1T！全球經濟都在為你運轉！" },
+      { threshold: 1e15,           icon: "🌌", title: "宇宙級富豪", sub: "資產突破 $1Qa！全宇宙的財富皆歸你所有！" }
+    ];
+
+    const RANDOM_EVENTS = [
+      {
+        id: "coin_rain",
+        icon: "💰",
+        name: "金幣雨",
+        desc: "天降橫財！所有收入（點擊與自動）暴增 3 倍！",
+        duration: 20,
+        clickMult: 3,
+        cpsMult: 3,
+        instantCashFactor: 0
+      },
+      {
+        id: "stock_boom",
+        icon: "📈",
+        name: "股市暴漲",
+        desc: "牛市狂潮！所有設備自動收入提升 4 倍！",
+        duration: 25,
+        clickMult: 1,
+        cpsMult: 4,
+        instantCashFactor: 0
+      },
+      {
+        id: "mystery_gift",
+        icon: "🎁",
+        name: "神秘禮物",
+        desc: "神秘投資人送上鉅額現金紅包！",
+        duration: 0, // 立即結算
+        clickMult: 1,
+        cpsMult: 1,
+        instantCashFactor: 1
+      },
+      {
+        id: "hyper_click",
+        icon: "⚡",
+        name: "超級加速",
+        desc: "手速覺醒！每次點擊收入暴增 5 倍！",
+        duration: 15,
+        clickMult: 5,
+        cpsMult: 1,
+        instantCashFactor: 0
+      },
+      {
+        id: "tycoon_blessing",
+        icon: "👑",
+        name: "富豪降臨",
+        desc: "傳奇財神眷顧！點擊與自動收入同時 3 倍，並獲得紅利！",
+        duration: 20,
+        clickMult: 3,
+        cpsMult: 3,
+        instantCashFactor: 0.5
+      }
+    ];
+
+    const ACHIEVEMENTS_CONFIG = [
+      { id: "first_dollar",    icon: "🪙", name: "第一桶金",     desc: "第一次賺到錢",             rewardMult: 0.02, check: (s) => s.totalEarned >= 1 },
+      { id: "click_10",        icon: "👆", name: "熱身運動",     desc: "累積點擊 10 次",           rewardMult: 0.02, check: (s) => s.totalClicks >= 10 },
+      { id: "click_100",       icon: "🔥", name: "黃金手指",     desc: "累積點擊 100 次",          rewardMult: 0.03, check: (s) => s.totalClicks >= 100 },
+      { id: "click_1000",      icon: "⚡", name: "無影手大亨",   desc: "累積點擊 1,000 次",        rewardMult: 0.05, check: (s) => s.totalClicks >= 1000 },
+      { id: "click_5000",      icon: "🦾", name: "機械式狂點",   desc: "累積點擊 5,000 次",        rewardMult: 0.08, check: (s) => s.totalClicks >= 5000 },
+      { id: "combo_15",        icon: "🎶", name: "節奏大師",     desc: "達成 15 連擊 COMBO",       rewardMult: 0.03, check: (s) => s.maxCombo >= 15 },
+      { id: "combo_40",        icon: "🚀", name: "狂熱連擊王",   desc: "達成 40 連擊 COMBO",       rewardMult: 0.05, check: (s) => s.maxCombo >= 40 },
+      { id: "crit_1",          icon: "🎯", name: "幸運暴擊",     desc: "觸發第 1 次點擊暴擊",     rewardMult: 0.02, check: (s) => s.totalCrits >= 1 },
+      { id: "crit_100",        icon: "💥", name: "暴擊收割機",   desc: "累積觸發 100 次暴擊",      rewardMult: 0.05, check: (s) => s.totalCrits >= 100 },
+      { id: "wealth_1k",       icon: "💵", name: "小有積蓄",     desc: "累積賺取 $1,000",          rewardMult: 0.03, check: (s) => s.totalEarned >= 1e3 },
+      { id: "wealth_100k",     icon: "💼", name: "小富翁之路",   desc: "累積賺取 $100,000",        rewardMult: 0.04, check: (s) => s.totalEarned >= 1e5 },
+      { id: "wealth_1m",       icon: "🎩", name: "第一個百萬",   desc: "累積賺取 $1,000,000",      rewardMult: 0.05, check: (s) => s.totalEarned >= 1e6 },
+      { id: "wealth_100m",     icon: "💎", name: "億萬俱樂部",   desc: "累積賺取 $100,000,000",    rewardMult: 0.06, check: (s) => s.totalEarned >= 1e8 },
+      { id: "wealth_1b",       icon: "👑", name: "十億大亨",     desc: "累積賺取 $1B",             rewardMult: 0.08, check: (s) => s.totalEarned >= 1e9 },
+      { id: "wealth_1t",       icon: "🌍", name: "世界首富",     desc: "累積賺取 $1T",             rewardMult: 0.10, check: (s) => s.totalEarned >= 1e12 },
+      { id: "wealth_1qa",      icon: "🌌", name: "宇宙級富豪",   desc: "累積賺取 $1Qa",            rewardMult: 0.15, check: (s) => s.totalEarned >= 1e15 },
+      { id: "buy_drink_1",     icon: "🥤", name: "創業起步",     desc: "購買第 1 間路邊飲料攤",    rewardMult: 0.02, check: (s) => (s.businesses.drink_stand?.count || 0) >= 1 },
+      { id: "buy_factory_1",   icon: "🏭", name: "工業巨頭",     desc: "購買第 1 間工廠",          rewardMult: 0.05, check: (s) => (s.businesses.factory?.count || 0) >= 1 },
+      { id: "buy_bank_1",      icon: "🏦", name: "金融帝國",     desc: "購買第 1 間銀行",          rewardMult: 0.06, check: (s) => (s.businesses.bank?.count || 0) >= 1 },
+      { id: "buy_space_1",     icon: "🚀", name: "衝出大氣層",   desc: "購買第 1 間太空公司",      rewardMult: 0.08, check: (s) => (s.businesses.space_corp?.count || 0) >= 1 },
+      { id: "buy_galactic_1",  icon: "🛸", name: "銀河統治者",   desc: "購買第 1 座星際帝國",      rewardMult: 0.12, check: (s) => (s.businesses.galactic_emp?.count || 0) >= 1 },
+      { id: "buildings_100",   icon: "🏙️", name: "商業地產大王", desc: "同時擁有 100 個設備",      rewardMult: 0.06, check: (s) => getTotalBuildings(s) >= 100 },
+      { id: "cps_100k",        icon: "📈", name: "日進斗金",     desc: "每秒收入突破 $100,000",    rewardMult: 0.06, check: (_, cps) => cps >= 1e5 },
+      { id: "events_5",        icon: "🎁", name: "天選之人",     desc: "捕捉並觸發 5 次隨機事件",  rewardMult: 0.05, check: (s) => s.eventsTriggered >= 5 }
+    ];
+
+    /* =========================================================================
+       2. 遊戲核心狀態（State）
+       ========================================================================= */
+    function createInitialState() {
+      const businesses = {};
+      BUSINESSES_CONFIG.forEach(b => {
+        businesses[b.id] = { count: 0, tier: 0 }; // tier 為該設備專屬升級等級 (每次x2)
+      });
+
+      const upgrades = {};
+      UPGRADES_CONFIG.forEach(u => {
+        upgrades[u.id] = 0;
+      });
+
+      return {
+        cash: 0,
+        totalEarned: 0,
+        totalClicks: 0,
+        totalCrits: 0,
+        maxCombo: 0,
+        eventsTriggered: 0,
+        playTimeSec: 0,
+        highestMilestoneIdx: 0,
+        businesses,
+        upgrades,
+        unlockedAchievements: [],
+        settings: {
+          sfx: true,
+          bgm: false
+        },
+        lastSavedAt: Date.now()
+      };
+    }
+
+    let state = createInitialState();
+
+    // 執行期暫態變數（不需存檔或即時計算）
+    let runtime = {
+      activeTab: "shop",
+      buyMode: "1", // "1" | "10" | "max"
+      combo: 0,
+      lastClickTime: 0,
+      activeEvent: null, // { config, endTime, totalDuration }
+      spawnedEvent: null, // { config, expiresAt }
+      nextEventSpawnAt: Date.now() + 22000,
+      lastTickTime: performance.now(),
+      lastAutoSaveTime: Date.now(),
+      cloudStatus: "本機記憶體模式",
+      db: null,
+      userId: null,
+      appId: typeof __app_id !== "undefined" ? __app_id : "rich-in-one-second"
+    };
+
+    /* =========================================================================
+       3. 數字格式化與數學公式工具
+       ========================================================================= */
+    function formatMoney(num) {
+      if (!isFinite(num) || isNaN(num)) return "$0";
+      if (num < 0) return "-$" + formatMoney(Math.abs(num)).slice(1);
+      if (num < 1000) {
+        return "$" + (num < 10 && num % 1 !== 0 ? num.toFixed(1) : Math.floor(num).toLocaleString("en-US"));
+      }
+      const tier = Math.min(Math.floor(Math.log10(num) / 3), UNITS.length - 1);
+      const scale = Math.pow(10, tier * 3);
+      const scaled = num / scale;
+      return "$" + scaled.toFixed(2) + UNITS[tier];
+    }
+
+    function getTotalBuildings(s = state) {
+      return Object.values(s.businesses).reduce((acc, b) => acc + (b.count || 0), 0);
+    }
+
+    // 成就帶來的永久全局利潤加成倍率
+    function getAchievementMultiplier() {
+      let bonus = 0;
+      state.unlockedAchievements.forEach(id => {
+        const ach = ACHIEVEMENTS_CONFIG.find(a => a.id === id);
+        if (ach) bonus += ach.rewardMult;
+      });
+      return 1 + bonus;
+    }
+
+    // 計算單一設備的目前每秒產出
+    function getBusinessCps(bizId) {
+      const cfg = BUSINESSES_CONFIG.find(b => b.id === bizId);
+      const data = state.businesses[bizId];
+      if (!cfg || !data || data.count <= 0) return 0;
+
+      const autoUpgradeMult = Math.pow(2, state.upgrades.auto_mult || 0);
+      const bizTierMult = Math.pow(2, data.tier || 0);
+      // 每擁有 25 個額外獲得 x1.5 里程碑產量加成
+      const quantityMilestoneMult = Math.pow(1.5, Math.floor(data.count / 25));
+      const eventMult = runtime.activeEvent ? runtime.activeEvent.config.cpsMult : 1;
+
+      return cfg.baseCps * data.count * autoUpgradeMult * bizTierMult * quantityMilestoneMult * getAchievementMultiplier() * eventMult;
+    }
+
+    // 計算總每秒收入 (CPS)
+    function getTotalCps() {
+      let sum = 0;
+      for (const b of BUSINESSES_CONFIG) {
+        sum += getBusinessCps(b.id);
+      }
+      return sum;
+    }
+
+    // 計算基礎點擊收入（不含暴擊）
+    function getClickIncome() {
+      const baseClick = 1;
+      const clickUpgradeMult = Math.pow(2, state.upgrades.click_mult || 0);
+      // 每秒收入的 2% 也會回饋到點擊威力上，讓後期點擊依然極具存在感！
+      const cpsSynergy = getTotalCps() * 0.02;
+      const comboBonus = 1 + Math.min(runtime.combo * 0.02, 1.5); // 最高 +150%
+      const eventMult = runtime.activeEvent ? runtime.activeEvent.config.clickMult : 1;
+
+      return (baseClick * clickUpgradeMult + cpsSynergy) * comboBonus * getAchievementMultiplier() * eventMult;
+    }
+
+    function getCritChance() {
+      return Math.min(0.05 + (state.upgrades.crit_chance || 0) * 0.03, 0.85);
+    }
+
+    function getCritMultiplier() {
+      return 3 + (state.upgrades.crit_mult || 0) * 1.5;
+    }
+
+    function getDiscountRate() {
+      return Math.min((state.upgrades.shop_discount || 0) * 0.03, 0.50);
+    }
+
+    function getOfflineEfficiency() {
+      return 0.50 + (state.upgrades.offline_boost || 0) * 0.10;
+    }
+
+    // 計算購買 N 個設備的總花費（等比級數精準公式）
+    function getBusinessBulkCost(bizId, quantity) {
+      const cfg = BUSINESSES_CONFIG.find(b => b.id === bizId);
+      const owned = state.businesses[bizId]?.count || 0;
+      const r = 1.15;
+      const discount = 1 - getDiscountRate();
+      const firstPrice = cfg.baseCost * Math.pow(r, owned) * discount;
+      if (quantity <= 1) return Math.ceil(firstPrice);
+      return Math.ceil(firstPrice * (Math.pow(r, quantity) - 1) / (r - 1));
+    }
+
+    // 計算目前資金最多可買幾個設備
+    function getMaxAffordableBusiness(bizId) {
+      const cfg = BUSINESSES_CONFIG.find(b => b.id === bizId);
+      const owned = state.businesses[bizId]?.count || 0;
+      const r = 1.15;
+      const discount = 1 - getDiscountRate();
+      const firstPrice = cfg.baseCost * Math.pow(r, owned) * discount;
+      if (state.cash < firstPrice) return 0;
+      const maxN = Math.floor(Math.log(1 + (state.cash * (r - 1)) / firstPrice) / Math.log(r));
+      return Math.max(1, Math.min(maxN, 500));
+    }
+
+    // 設備專屬升級（星級雙倍）價格
+    function getBusinessTierCost(bizId) {
+      const cfg = BUSINESSES_CONFIG.find(b => b.id === bizId);
+      const tier = state.businesses[bizId]?.tier || 0;
+      return Math.ceil(cfg.baseCost * 12 * Math.pow(4.5, tier) * (1 - getDiscountRate()));
+    }
+
+    // 全局升級項目價格
+    function getUpgradeCost(upgId) {
+      const cfg = UPGRADES_CONFIG.find(u => u.id === upgId);
+      const lv = state.upgrades[upgId] || 0;
+      return Math.ceil(cfg.baseCost * Math.pow(cfg.costScale, lv));
+    }
+
+    // 計算玩家等級（依據總累積財富對數成長）
+    function getPlayerLevel() {
+      if (state.totalEarned < 10) return 1;
+      return Math.floor(Math.log10(state.totalEarned) * 3.2) + 1;
+    }
+
+    /* =========================================================================
+       4. Web Audio 原生合成音效與背景音樂引擎（零外部音檔依賴）
+       ========================================================================= */
+    const AudioEngine = {
+      ctx: null,
+      bgmTimer: null,
+      bgmStep: 0,
+
+      init() {
+        if (!this.ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (AudioCtx) this.ctx = new AudioCtx();
+        }
+        if (this.ctx && this.ctx.state === "suspended") {
+          this.ctx.resume().catch(() => {});
+        }
+      },
+
+      playTone(freq, type = "sine", duration = 0.12, gainVal = 0.12, delay = 0) {
+        if (!state.settings.sfx) return;
+        this.init();
+        if (!this.ctx) return;
+
+        const now = this.ctx.currentTime + delay;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, now);
+
+        gain.gain.setValueAtTime(gainVal, now);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + duration);
+      },
+
+      playCoinClick(isCrit = false, combo = 0) {
+        if (!state.settings.sfx) return;
+        const pitchBoost = Math.min(combo * 12, 360);
+        if (isCrit) {
+          this.playTone(987.77 + pitchBoost * 0.5, "triangle", 0.16, 0.18, 0);
+          this.playTone(1318.5 + pitchBoost * 0.5, "sine", 0.22, 0.18, 0.04);
+          this.playTone(1760.0, "sine", 0.28, 0.14, 0.08);
+        } else {
+          this.playTone(880 + pitchBoost, "sine", 0.09, 0.11, 0);
+          this.playTone(1320 + pitchBoost, "triangle", 0.08, 0.06, 0.02);
+        }
+      },
+
+      playPurchase() {
+        this.playTone(523.25, "triangle", 0.1, 0.14, 0);
+        this.playTone(659.25, "triangle", 0.1, 0.14, 0.05);
+        this.playTone(1046.5, "sine", 0.2, 0.16, 0.1);
+      },
+
+      playUpgrade() {
+        [440, 554.37, 659.25, 880, 1108.73].forEach((f, idx) => {
+          this.playTone(f, "sine", 0.18, 0.12, idx * 0.045);
+        });
+      },
+
+      playFanfare() {
+        const notes = [523.25, 659.25, 783.99, 1046.5, 783.99, 1046.5];
+        const times = [0, 0.09, 0.18, 0.27, 0.42, 0.52];
+        notes.forEach((f, i) => {
+          this.playTone(f, "triangle", 0.25, 0.16, times[i]);
+        });
+      },
+
+      toggleBgm(enabled) {
+        state.settings.bgm = enabled;
+        if (this.bgmTimer) {
+          clearInterval(this.bgmTimer);
+          this.bgmTimer = null;
+        }
+        if (enabled) {
+          this.init();
+          const chords = [
+            [261.63, 329.63, 392.00], // C
+            [220.00, 261.63, 329.63], // Am
+            [174.61, 220.00, 261.63], // F
+            [196.00, 246.94, 293.66]  // G
+          ];
+          this.bgmTimer = setInterval(() => {
+            if (!state.settings.bgm || !this.ctx || this.ctx.state !== "running") return;
+            const chord = chords[this.bgmStep % chords.length];
+            const note = chord[this.bgmStep % 3];
+            const now = this.ctx.currentTime;
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = "sine";
+            osc.frequency.setValueAtTime(note, now);
+            gain.gain.setValueAtTime(0.028, now);
+            gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.65);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now);
+            osc.stop(now + 0.68);
+            this.bgmStep++;
+          }, 550);
+        }
+      }
+    };
+
+    /* =========================================================================
+       5. HTML5 Canvas 粒子特效引擎（飛散金幣、暴擊火花、金幣雨、慶祝煙火）
+       ========================================================================= */
+    const ParticleEngine = {
+      canvas: document.getElementById("fx-canvas"),
+      ctx: null,
+      particles: [],
+
+      init() {
+        this.ctx = this.canvas.getContext("2d");
+        this.resize();
+        window.addEventListener("resize", () => this.resize());
+      },
+
+      resize() {
+        this.canvas.width = window.innerWidth;
+        this.canvas.height = window.innerHeight;
+      },
+
+      spawnCoinBurst(x, y, count = 8, isCrit = false) {
+        // 控制粒子總數上限，確保低階手機也維持 60FPS 流暢度
+        if (this.particles.length > 220) {
+          this.particles.splice(0, count);
+        }
+        for (let i = 0; i < count; i++) {
+          const angle = -Math.PI / 2 + (Math.random() - 0.5) * (isCrit ? Math.PI * 1.7 : Math.PI * 1.25);
+          const speed = (isCrit ? 6 : 4) + Math.random() * (isCrit ? 9 : 6);
+          this.particles.push({
+            type: "coin",
+            x,
+            y,
+            vx: Math.cos(angle) * speed,
+            vy: Math.sin(angle) * speed - 2,
+            gravity: 0.36,
+            size: (isCrit ? 11 : 8) + Math.random() * 5,
+            rot: Math.random() * Math.PI * 2,
+            vRot: (Math.random() - 0.5) * 0.25,
+            alpha: 1,
+            decay: 0.018 + Math.random() * 0.01,
+            isCrit
+          });
+        }
+      },
+
+      spawnFireworks() {
+        const colors = ["#fbbf24", "#34d399", "#a855f7", "#38bdf8", "#f43f5e"];
+        for (let b = 0; b < 4; b++) {
+          const cx = this.canvas.width * (0.2 + Math.random() * 0.6);
+          const cy = this.canvas.height * (0.2 + Math.random() * 0.35);
+          const color = colors[b % colors.length];
+          for (let i = 0; i < 32; i++) {
+            const angle = (Math.PI * 2 * i) / 32;
+            const speed = 2.5 + Math.random() * 6.5;
+            this.particles.push({
+              type: "spark",
+              x: cx,
+              y: cy,
+              vx: Math.cos(angle) * speed,
+              vy: Math.sin(angle) * speed,
+              gravity: 0.14,
+              size: 4 + Math.random() * 3,
+              color,
+              alpha: 1,
+              decay: 0.014 + Math.random() * 0.008
+            });
+          }
+        }
+      },
+
+      spawnRainDrop() {
+        if (this.particles.length > 240) return;
+        this.particles.push({
+          type: "coin",
+          x: Math.random() * this.canvas.width,
+          y: -20,
+          vx: (Math.random() - 0.5) * 1.5,
+          vy: 4 + Math.random() * 4,
+          gravity: 0.05,
+          size: 9 + Math.random() * 5,
+          rot: Math.random() * Math.PI,
+          vRot: 0.12,
+          alpha: 0.95,
+          decay: 0.006,
+          isCrit: false
+        });
+      },
+
+      updateAndRender() {
+        if (!this.ctx) return;
+        const ctx = this.ctx;
+        ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+
+        for (let i = this.particles.length - 1; i >= 0; i--) {
+          const p = this.particles[i];
+          p.x += p.vx;
+          p.y += p.vy;
+          p.vy += p.gravity;
+          p.alpha -= p.decay;
+
+          if (p.alpha <= 0 || p.y > this.canvas.height + 40) {
+            this.particles.splice(i, 1);
+            continue;
+          }
+
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, p.alpha);
+          ctx.translate(p.x, p.y);
+
+          if (p.type === "coin") {
+            p.rot += p.vRot;
+            const scaleX = Math.max(0.25, Math.abs(Math.cos(p.rot)));
+            ctx.scale(scaleX, 1);
+
+            // 金幣外圓
+            ctx.beginPath();
+            ctx.arc(0, 0, p.size, 0, Math.PI * 2);
+            ctx.fillStyle = p.isCrit ? "#fde047" : "#f59e0b";
+            ctx.fill();
+            ctx.lineWidth = 2;
+            ctx.strokeStyle = "#fef9c3";
+            ctx.stroke();
+
+            // 金幣 $ 符號
+            ctx.fillStyle = "#78350f";
+            ctx.font = `900 ${Math.floor(p.size * 1.15)}px sans-serif`;
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            ctx.fillText("$", 0, 1);
+          } else {
+            ctx.beginPath();
+            ctx.arc(0, 0, p.size, 0, Math.PI * 2);
+            ctx.fillStyle = p.color;
+            ctx.fill();
+          }
+
+          ctx.restore();
+        }
+      }
+    };
+
+    /* =========================================================================
+       6. 遊戲核心邏輯（賺錢、購買、升級、事件、成就、里程碑）
+       ========================================================================= */
+    function addMoney(amount) {
+      if (amount <= 0) return;
+      state.cash += amount;
+      state.totalEarned += amount;
+      checkMilestones();
+    }
+
+    function spawnFloatingText(x, y, text, isCrit = false) {
+      const el = document.createElement("div");
+      el.className = `floating-text font-mono ${isCrit ? "crit text-amber-300 text-2xl sm:text-3xl" : "text-emerald-300 text-lg sm:text-xl"}`;
+      const jitterX = (Math.random() - 0.5) * 44;
+      el.style.left = `${x + jitterX}px`;
+      el.style.top = `${y - 12}px`;
+      el.textContent = text;
+      document.body.appendChild(el);
+      setTimeout(() => el.remove(), 1050);
+    }
+
+    function handleCoinClick(clientX, clientY) {
+      AudioEngine.init();
+      const now = Date.now();
+
+      // 連擊 COMBO 計算（1.2秒內連續點擊累加）
+      if (now - runtime.lastClickTime < 1200) {
+        runtime.combo = Math.min(runtime.combo + 1, 75);
+      } else {
+        runtime.combo = 1;
+      }
+      runtime.lastClickTime = now;
+      state.totalClicks += 1;
+      if (runtime.combo > state.maxCombo) {
+        state.maxCombo = runtime.combo;
+      }
+
+      // 暴擊判定
+      const isCrit = Math.random() < getCritChance();
+      let earned = getClickIncome();
+      if (isCrit) {
+        earned *= getCritMultiplier();
+        state.totalCrits += 1;
+      }
+
+      addMoney(earned);
+
+      // 視覺與音效回饋
+      const coinBtn = document.getElementById("big-coin-btn");
+      coinBtn.classList.remove("is-clicked");
+      void coinBtn.offsetWidth; // 強制重繪以重觸發動畫
+      coinBtn.classList.add("is-clicked");
+      setTimeout(() => coinBtn.classList.remove("is-clicked"), 90);
+
+      const rect = coinBtn.getBoundingClientRect();
+      const fxX = clientX || rect.left + rect.width / 2;
+      const fxY = clientY || rect.top + rect.height / 2;
+
+      ParticleEngine.spawnCoinBurst(fxX, fxY, isCrit ? 16 : 6, isCrit);
+      spawnFloatingText(
+        fxX,
+        fxY,
+        isCrit ? `暴擊! +${formatMoney(earned)}` : `+${formatMoney(earned)}`,
+        isCrit
+      );
+      AudioEngine.playCoinClick(isCrit, runtime.combo);
+
+      if (isCrit) {
+        const arena = document.getElementById("click-arena");
+        arena.classList.remove("screen-shake");
+        void arena.offsetWidth;
+        arena.classList.add("screen-shake");
+      }
+
+      checkAchievements();
+      updateTopHud();
+    }
+
+    function buyBusiness(bizId) {
+      const qty = runtime.buyMode === "max"
+        ? getMaxAffordableBusiness(bizId)
+        : parseInt(runtime.buyMode, 10);
+
+      if (qty <= 0) return;
+      const cost = getBusinessBulkCost(bizId, qty);
+      if (state.cash < cost) return;
+
+      state.cash -= cost;
+      state.businesses[bizId].count += qty;
+
+      AudioEngine.playPurchase();
+      checkAchievements();
+      renderPanel(bizId, "purchase");
+      updateTopHud();
+    }
+
+    function upgradeBusinessTier(bizId) {
+      const data = state.businesses[bizId];
+      if (!data || data.count <= 0) return;
+      const cost = getBusinessTierCost(bizId);
+      if (state.cash < cost) return;
+
+      state.cash -= cost;
+      data.tier += 1;
+
+      AudioEngine.playUpgrade();
+      ParticleEngine.spawnCoinBurst(window.innerWidth * 0.72, window.innerHeight * 0.45, 14, true);
+      checkAchievements();
+      renderPanel(bizId, "upgrade");
+      updateTopHud();
+    }
+
+    function buyGlobalUpgrade(upgId) {
+      const cfg = UPGRADES_CONFIG.find(u => u.id === upgId);
+      const lv = state.upgrades[upgId] || 0;
+      if (!cfg || lv >= cfg.maxLevel) return;
+
+      const cost = getUpgradeCost(upgId);
+      if (state.cash < cost) return;
+
+      state.cash -= cost;
+      state.upgrades[upgId] = lv + 1;
+
+      AudioEngine.playUpgrade();
+      ParticleEngine.spawnCoinBurst(window.innerWidth * 0.72, window.innerHeight * 0.45, 16, true);
+      checkAchievements();
+      renderPanel(upgId, "upgrade");
+      updateTopHud();
+    }
+
+    /* =========================================================================
+       7. 財富里程碑、隨機事件與成就檢查
+       ========================================================================= */
+    function checkMilestones() {
+      let newIdx = state.highestMilestoneIdx;
+      for (let i = MILESTONES.length - 1; i >= 0; i--) {
+        if (state.totalEarned >= MILESTONES[i].threshold) {
+          newIdx = Math.max(newIdx, i);
+          break;
+        }
+      }
+
+      if (newIdx > state.highestMilestoneIdx) {
+        state.highestMilestoneIdx = newIdx;
+        const m = MILESTONES[newIdx];
+        triggerMilestoneCelebration(m);
+      }
+    }
+
+    function triggerMilestoneCelebration(milestone) {
+      AudioEngine.playFanfare();
+      ParticleEngine.spawnFireworks();
+
+      const banner = document.getElementById("milestone-banner");
+      document.getElementById("milestone-banner-title").textContent = `${milestone.icon} ${milestone.title}`;
+      document.getElementById("milestone-banner-sub").textContent = milestone.sub;
+
+      banner.classList.remove("opacity-0", "scale-90");
+      banner.classList.add("opacity-100", "scale-100");
+
+      setTimeout(() => {
+        banner.classList.remove("opacity-100", "scale-100");
+        banner.classList.add("opacity-0", "scale-90");
+      }, 4200);
+    }
+
+    function spawnRandomEventOrb() {
+      const cfg = RANDOM_EVENTS[Math.floor(Math.random() * RANDOM_EVENTS.length)];
+      runtime.spawnedEvent = {
+        config: cfg,
+        expiresAt: Date.now() + 14000 // 14秒內點擊領取
+      };
+
+      const btn = document.getElementById("spawned-event-btn");
+      document.getElementById("spawned-event-icon").textContent = cfg.icon;
+      document.getElementById("spawned-event-name").textContent = `${cfg.name}！`;
+      btn.classList.remove("hidden");
+    }
+
+    function activateSpawnedEvent() {
+      if (!runtime.spawnedEvent) return;
+      const cfg = runtime.spawnedEvent.config;
+      runtime.spawnedEvent = null;
+      document.getElementById("spawned-event-btn").classList.add("hidden");
+
+      state.eventsTriggered += 1;
+      AudioEngine.playFanfare();
+      ParticleEngine.spawnFireworks();
+
+      // 立即現金獎勵計算
+      if (cfg.instantCashFactor > 0) {
+        const bonus = Math.max(50, state.cash * 0.15, getTotalCps() * 45) * cfg.instantCashFactor;
+        addMoney(bonus);
+        showToast(cfg.icon, `${cfg.name}獎勵！`, `立即獲得 ${formatMoney(bonus)} 現金紅利！`, "amber");
+      }
+
+      if (cfg.duration > 0) {
+        runtime.activeEvent = {
+          config: cfg,
+          endTime: Date.now() + cfg.duration * 1000,
+          totalDuration: cfg.duration * 1000
+        };
+        showToast(cfg.icon, `觸發事件：${cfg.name}`, cfg.desc, "purple");
+      }
+
+      checkAchievements();
+      updateTopHud();
+    }
+
+    function checkAchievements() {
+      const cps = getTotalCps();
+      let newlyUnlocked = false;
+
+      for (const ach of ACHIEVEMENTS_CONFIG) {
+        if (state.unlockedAchievements.includes(ach.id)) continue;
+        if (ach.check(state, cps)) {
+          state.unlockedAchievements.push(ach.id);
+          newlyUnlocked = true;
+
+          // 發放成就即時獎金 + 永久利潤加成
+          const instantBonus = Math.max(25, cps * 15, state.totalEarned * 0.03);
+          addMoney(instantBonus);
+
+          AudioEngine.playFanfare();
+          showToast(
+            ach.icon,
+            `成就解鎖：${ach.name}`,
+            `${ach.desc}（永久收益 +${Math.round(ach.rewardMult * 100)}%，獎金 ${formatMoney(instantBonus)}）`,
+            "emerald"
+          );
+        }
+      }
+
+      if (newlyUnlocked) {
+        const badge = document.getElementById("badge-achievements");
+        badge.textContent = `${state.unlockedAchievements.length}/${ACHIEVEMENTS_CONFIG.length}`;
+        if (runtime.activeTab === "achievements") {
+          renderPanel();
+        }
+      }
+    }
+
+    function showToast(icon, title, subtitle, color = "amber") {
+      const container = document.getElementById("toast-container");
+      const borderMap = {
+        amber: "border-amber-400/60",
+        emerald: "border-emerald-400/60",
+        purple: "border-purple-400/60"
+      };
+      const toast = document.createElement("div");
+      toast.className = `glass-card ${borderMap[color] || borderMap.amber} rounded-2xl p-3.5 shadow-2xl flex items-start gap-3 transform translate-x-8 opacity-0 transition-all duration-300`;
+      toast.innerHTML = `
+        <div class="text-2xl mt-0.5">${icon}</div>
+        <div class="flex-1 min-w-0">
+          <div class="font-black text-xs sm:text-sm text-amber-300 truncate">${title}</div>
+          <div class="text-[11px] sm:text-xs text-slate-200 mt-0.5 leading-snug">${subtitle}</div>
+        </div>
+      `;
+      container.appendChild(toast);
+
+      requestAnimationFrame(() => {
+        toast.classList.remove("translate-x-8", "opacity-0");
+      });
+
+      setTimeout(() => {
+        toast.classList.add("translate-x-8", "opacity-0");
+        setTimeout(() => toast.remove(), 320);
+      }, 4000);
+    }
+
+    /* =========================================================================
+       8. UI 渲染引擎（Top HUD 與 5大功能分頁）
+       ========================================================================= */
+    function updateTopHud() {
+      const cps = getTotalCps();
+      const cpc = getClickIncome();
+      const level = getPlayerLevel();
+      const currentMilestone = MILESTONES[state.highestMilestoneIdx];
+      const nextMilestone = MILESTONES[Math.min(state.highestMilestoneIdx + 1, MILESTONES.length - 1)];
+
+      document.getElementById("stat-cash").textContent = formatMoney(state.cash);
+      document.getElementById("stat-cps").textContent = `+${formatMoney(cps)}/s`;
+      document.getElementById("stat-cpc").textContent = `+${formatMoney(cpc)}`;
+      document.getElementById("sub-cpc").textContent = `+${formatMoney(cpc)}`;
+      document.getElementById("player-level-badge").textContent = `Lv.${level}`;
+
+      const tierText = `${currentMilestone.icon} ${currentMilestone.title}`;
+      document.getElementById("header-tier-name").textContent = tierText;
+      document.getElementById("arena-tier-badge").textContent = tierText;
+
+      // 里程碑進度條
+      if (state.highestMilestoneIdx >= MILESTONES.length - 1) {
+        document.getElementById("next-milestone-label").textContent = "已登頂宇宙級富豪！";
+        document.getElementById("milestone-progress-bar").style.width = "100%";
+        document.getElementById("milestone-progress-pct").textContent = "MAX";
+      } else {
+        const pct = Math.min(100, Math.max(0, (state.totalEarned / nextMilestone.threshold) * 100));
+        document.getElementById("next-milestone-label").textContent = `${nextMilestone.title} (${formatMoney(nextMilestone.threshold)})`;
+        document.getElementById("milestone-progress-bar").style.width = `${pct.toFixed(1)}%`;
+        document.getElementById("milestone-progress-pct").textContent = `${Math.floor(pct)}%`;
+      }
+
+      // 暴擊與加成數據
+      document.getElementById("arena-crit-chance").textContent = `${Math.round(getCritChance() * 100)}%`;
+      document.getElementById("arena-crit-mult").textContent = `${getCritMultiplier().toFixed(1)}x`;
+      document.getElementById("sub-global-mult").textContent = `${getAchievementMultiplier().toFixed(2)}x`;
+      document.getElementById("sub-discount").textContent = `-${Math.round(getDiscountRate() * 100)}%`;
+
+      // COMBO UI
+      const comboContainer = document.getElementById("combo-container");
+      document.getElementById("combo-count").textContent = `${runtime.combo}x`;
+      const comboPct = Math.round(Math.min(runtime.combo * 2, 150));
+      document.getElementById("combo-bonus").textContent = `(+${comboPct}%)`;
+      if (runtime.combo > 0) {
+        comboContainer.classList.remove("opacity-60");
+        comboContainer.classList.add("border-amber-400/70");
+      } else {
+        comboContainer.classList.add("opacity-60");
+        comboContainer.classList.remove("border-amber-400/70");
+      }
+
+      // 啟動中的隨機事件倒數條
+      const eventBar = document.getElementById("active-event-bar");
+      if (runtime.activeEvent) {
+        const remaining = Math.max(0, runtime.activeEvent.endTime - Date.now());
+        if (remaining <= 0) {
+          runtime.activeEvent = null;
+          eventBar.classList.add("hidden");
+        } else {
+          eventBar.classList.remove("hidden");
+          document.getElementById("active-event-title").textContent = `${runtime.activeEvent.config.icon} ${runtime.activeEvent.config.name} 增益中！`;
+          document.getElementById("active-event-timer").textContent = `${(remaining / 1000).toFixed(1)}s`;
+          const pct = (remaining / runtime.activeEvent.totalDuration) * 100;
+          document.getElementById("active-event-progress").style.width = `${pct}%`;
+        }
+      } else {
+        eventBar.classList.add("hidden");
+      }
+
+      // 即時更新商店/升級按鈕的可購買狀態（不重建 DOM 以免中斷點擊）
+      updateAffordabilityStates();
+    }
+
+    function updateAffordabilityStates() {
+      if (runtime.activeTab === "shop") {
+        BUSINESSES_CONFIG.forEach(b => {
+          const buyBtn = document.getElementById(`buy-btn-${b.id}`);
+          const tierBtn = document.getElementById(`tier-btn-${b.id}`);
+          if (buyBtn) {
+            const qty = runtime.buyMode === "max" ? Math.max(1, getMaxAffordableBusiness(b.id)) : parseInt(runtime.buyMode, 10);
+            const cost = getBusinessBulkCost(b.id, qty);
+            const canAfford = state.cash >= cost;
+            buyBtn.querySelector(".btn-qty").textContent = `購買 x${qty}`;
+            buyBtn.querySelector(".btn-cost").textContent = formatMoney(cost);
+            buyBtn.disabled = !canAfford;
+            buyBtn.className = canAfford
+              ? "buy-biz-btn px-3.5 py-2 rounded-xl font-black text-xs sm:text-sm bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-navy-950 shadow-lg shadow-emerald-500/25 transition active:scale-95 cursor-pointer text-right min-w-[105px]"
+              : "buy-biz-btn px-3.5 py-2 rounded-xl font-bold text-xs sm:text-sm bg-slate-800/90 text-slate-500 border border-white/5 cursor-not-allowed text-right min-w-[105px]";
+          }
+          if (tierBtn) {
+            const owned = state.businesses[b.id].count;
+            const tierCost = getBusinessTierCost(b.id);
+            const canTier = owned > 0 && state.cash >= tierCost;
+            tierBtn.disabled = !canTier;
+            tierBtn.className = canTier
+              ? "tier-biz-btn px-2.5 py-1 rounded-lg text-[11px] font-bold bg-purple-600/80 hover:bg-purple-500 text-white border border-purple-300/40 transition active:scale-95 cursor-pointer"
+              : "tier-biz-btn px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-800/70 text-slate-500 border border-white/5 cursor-not-allowed";
+          }
+        });
+      } else if (runtime.activeTab === "upgrades") {
+        UPGRADES_CONFIG.forEach(u => {
+          const btn = document.getElementById(`upg-btn-${u.id}`);
+          if (!btn) return;
+          const lv = state.upgrades[u.id] || 0;
+          if (lv >= u.maxLevel) return;
+          const cost = getUpgradeCost(u.id);
+          const canAfford = state.cash >= cost;
+          btn.disabled = !canAfford;
+          btn.className = canAfford
+            ? "upg-buy-btn px-4 py-2 rounded-xl font-black text-xs sm:text-sm bg-gradient-to-r from-purple-500 to-fuchsia-500 hover:from-purple-400 hover:to-fuchsia-400 text-white shadow-lg shadow-purple-500/30 transition active:scale-95 cursor-pointer min-w-[100px]"
+            : "upg-buy-btn px-4 py-2 rounded-xl font-bold text-xs sm:text-sm bg-slate-800/90 text-slate-500 border border-white/5 cursor-not-allowed min-w-[100px]";
+        });
+      }
+
+      // 檢查是否有可買的升級，亮起底部紫色提示點
+      const hasAffordableUpg = UPGRADES_CONFIG.some(u => {
+        const lv = state.upgrades[u.id] || 0;
+        return lv < u.maxLevel && state.cash >= getUpgradeCost(u.id);
+      });
+      const upgBadge = document.getElementById("badge-upgrades");
+      if (hasAffordableUpg) upgBadge.classList.remove("hidden");
+      else upgBadge.classList.add("hidden");
+    }
+
+    function renderPanel(highlightId = null, flashType = null) {
+      const container = document.getElementById("panel-content");
+      const titleEl = document.getElementById("panel-title");
+      const iconEl = document.getElementById("panel-icon");
+      const buyControls = document.getElementById("buy-amount-controls");
+
+      buyControls.classList.toggle("hidden", runtime.activeTab !== "shop");
+
+      if (runtime.activeTab === "shop") {
+        iconEl.textContent = "🏪";
+        titleEl.textContent = "商業設備商店";
+
+        container.innerHTML = BUSINESSES_CONFIG.map(b => {
+          const data = state.businesses[b.id];
+          const qty = runtime.buyMode === "max" ? Math.max(1, getMaxAffordableBusiness(b.id)) : parseInt(runtime.buyMode, 10);
+          const cost = getBusinessBulkCost(b.id, qty);
+          const tierCost = getBusinessTierCost(b.id);
+          const singleUnitCps = b.baseCps * Math.pow(2, state.upgrades.auto_mult || 0) * Math.pow(2, data.tier || 0) * Math.pow(1.5, Math.floor(data.count / 25)) * getAchievementMultiplier();
+          const totalBizCps = getBusinessCps(b.id);
+          const flashClass = highlightId === b.id ? (flashType === "upgrade" ? "upgrade-flash" : "purchase-flash") : "";
+
+          return `
+            <div id="biz-card-${b.id}" class="${flashClass} bg-navy-900/85 border border-white/10 hover:border-amber-400/35 rounded-2xl p-3 transition">
+              <div class="flex items-center justify-between gap-2.5">
+                <div class="flex items-center gap-3 min-w-0">
+                  <div class="w-12 h-12 rounded-2xl bg-navy-950 border border-amber-400/25 flex items-center justify-center text-2xl shrink-0 relative">
+                    ${b.icon}
+                    ${data.tier > 0 ? `<span class="absolute -top-1.5 -right-1.5 bg-purple-600 text-white text-[10px] font-black px-1.5 rounded-full border border-purple-300">★${data.tier}</span>` : ""}
+                  </div>
+                  <div class="min-w-0">
+                    <div class="flex items-center gap-2">
+                      <span class="font-black text-sm sm:text-base text-white truncate">${b.name}</span>
+                      <span class="font-mono text-xs font-bold px-2 py-0.5 rounded-md bg-amber-400/15 text-amber-300">擁有 ${data.count}</span>
+                    </div>
+                    <div class="text-[11px] text-slate-400 truncate mt-0.5">${b.desc}</div>
+                    <div class="text-[11px] font-mono text-emerald-400 mt-0.5">
+                      單間 +${formatMoney(singleUnitCps)}/s · 總計 +${formatMoney(totalBizCps)}/s
+                    </div>
+                  </div>
+                </div>
+
+                <button id="buy-btn-${b.id}" type="button" data-action="buy-biz" data-id="${b.id}"
+                  class="buy-biz-btn px-3.5 py-2 rounded-xl font-black text-xs sm:text-sm bg-slate-800 text-slate-400 text-right min-w-[105px]">
+                  <div class="btn-qty">購買 x${qty}</div>
+                  <div class="btn-cost font-mono text-xs">${formatMoney(cost)}</div>
+                </button>
+              </div>
+
+              <!-- 設備專屬星級升級列 -->
+              <div class="mt-2.5 pt-2 border-t border-white/5 flex items-center justify-between text-[11px]">
+                <span class="text-slate-400">設備產能強化 (Lv.${data.tier} → 產量 x2)</span>
+                <button id="tier-btn-${b.id}" type="button" data-action="tier-biz" data-id="${b.id}"
+                  class="tier-biz-btn px-2.5 py-1 rounded-lg font-bold bg-slate-800 text-slate-500">
+                  ⚡ 升級 (${formatMoney(tierCost)})
+                </button>
+              </div>
+            </div>
+          `;
+        }).join("");
+
+        updateAffordabilityStates();
+
+      } else if (runtime.activeTab === "upgrades") {
+        iconEl.textContent = "⚡";
+        titleEl.textContent = "商業科技與能力升級";
+
+        container.innerHTML = UPGRADES_CONFIG.map(u => {
+          const lv = state.upgrades[u.id] || 0;
+          const isMax = lv >= u.maxLevel;
+          const cost = isMax ? 0 : getUpgradeCost(u.id);
+          const flashClass = highlightId === u.id ? "upgrade-flash" : "";
+
+          return `
+            <div class="${flashClass} bg-navy-900/85 border border-purple-400/25 hover:border-purple-400/55 rounded-2xl p-3.5 flex items-center justify-between gap-3 transition">
+              <div class="flex items-center gap-3 min-w-0">
+                <div class="w-12 h-12 rounded-2xl bg-purple-950/70 border border-purple-400/35 flex items-center justify-center text-2xl shrink-0">
+                  ${u.icon}
+                </div>
+                <div class="min-w-0">
+                  <div class="flex items-center gap-2">
+                    <span class="font-black text-sm sm:text-base text-purple-200 truncate">${u.name}</span>
+                    <span class="font-mono text-xs font-bold px-2 py-0.5 rounded-md bg-purple-500/20 text-purple-300">Lv.${lv}/${u.maxLevel}</span>
+                  </div>
+                  <div class="text-xs text-slate-300 mt-0.5">${u.desc}</div>
+                  <div class="text-[11px] font-mono text-amber-300 mt-1">${u.effectText(lv)}</div>
+                </div>
+              </div>
+
+              ${isMax
+                ? `<span class="px-3.5 py-2 rounded-xl font-black text-xs bg-amber-400/20 text-amber-300 border border-amber-400/40">已滿級</span>`
+                : `<button id="upg-btn-${u.id}" type="button" data-action="buy-upg" data-id="${u.id}"
+                    class="upg-buy-btn px-4 py-2 rounded-xl font-black text-xs sm:text-sm bg-slate-800 text-slate-400 min-w-[100px]">
+                    <div>升級</div>
+                    <div class="font-mono text-xs">${formatMoney(cost)}</div>
+                  </button>`
+              }
+            </div>
+          `;
+        }).join("");
+
+        updateAffordabilityStates();
+
+      } else if (runtime.activeTab === "achievements") {
+        iconEl.textContent = "🏆";
+        titleEl.textContent = `榮譽成就殿堂 (${state.unlockedAchievements.length}/${ACHIEVEMENTS_CONFIG.length})`;
+
+        const totalBonusPct = Math.round((getAchievementMultiplier() - 1) * 100);
+        const headerCard = `
+          <div class="bg-gradient-to-r from-amber-500/20 via-yellow-500/10 to-amber-500/20 border border-amber-400/35 rounded-2xl p-3 text-center mb-2">
+            <div class="text-xs text-amber-200">成就累計永久全局收益加成</div>
+            <div class="font-mono font-black text-xl text-amber-300 mt-0.5">+${totalBonusPct}% 所有收入</div>
+          </div>
+        `;
+
+        container.innerHTML = headerCard + ACHIEVEMENTS_CONFIG.map(ach => {
+          const unlocked = state.unlockedAchievements.includes(ach.id);
+          return `
+            <div class="rounded-2xl p-3 border flex items-center justify-between gap-3 transition ${
+              unlocked
+                ? "bg-emerald-950/40 border-emerald-400/45"
+                : "bg-navy-950/60 border-white/10 opacity-70"
+            }">
+              <div class="flex items-center gap-3 min-w-0">
+                <div class="w-11 h-11 rounded-xl flex items-center justify-center text-2xl shrink-0 ${
+                  unlocked ? "bg-amber-400/20 border border-amber-300/50" : "bg-slate-900 grayscale"
+                }">
+                  ${ach.icon}
+                </div>
+                <div class="min-w-0">
+                  <div class="font-bold text-sm ${unlocked ? "text-amber-300" : "text-slate-300"}">${ach.name}</div>
+                  <div class="text-xs text-slate-400 truncate">${ach.desc}</div>
+                </div>
+              </div>
+              <div class="text-right shrink-0">
+                <span class="inline-block text-[11px] font-mono font-bold px-2 py-0.5 rounded-lg ${
+                  unlocked ? "bg-emerald-500/20 text-emerald-300" : "bg-white/5 text-slate-400"
+                }">
+                  +${Math.round(ach.rewardMult * 100)}% 收益
+                </span>
+                <div class="text-[10px] font-bold mt-1 ${unlocked ? "text-emerald-400" : "text-slate-500"}">
+                  ${unlocked ? "✅ 已達成" : "🔒 未解鎖"}
+                </div>
+              </div>
+            </div>
+          `;
+        }).join("");
+
+      } else if (runtime.activeTab === "stats") {
+        iconEl.textContent = "📊";
+        titleEl.textContent = "商業帝國營運統計";
+
+        const mins = Math.floor(state.playTimeSec / 60);
+        const secs = Math.floor(state.playTimeSec % 60);
+        const rows = [
+          { label: "當前持有現金", value: formatMoney(state.cash), color: "text-amber-300" },
+          { label: "歷史累積總賺取", value: formatMoney(state.totalEarned), color: "text-emerald-400" },
+          { label: "每秒自動收入 (CPS)", value: `${formatMoney(getTotalCps())}/s`, color: "text-emerald-300" },
+          { label: "單次點擊收入", value: formatMoney(getClickIncome()), color: "text-sky-300" },
+          { label: "點擊暴擊機率 / 倍率", value: `${Math.round(getCritChance() * 100)}% / ${getCritMultiplier().toFixed(1)}x`, color: "text-rose-400" },
+          { label: "累積點擊次數", value: state.totalClicks.toLocaleString("en-US"), color: "text-white" },
+          { label: "累積暴擊次數", value: state.totalCrits.toLocaleString("en-US"), color: "text-amber-200" },
+          { label: "最高點擊連擊 (COMBO)", value: `${state.maxCombo}x`, color: "text-purple-300" },
+          { label: "旗下商業設備總數", value: `${getTotalBuildings()} 間`, color: "text-white" },
+          { label: "觸發隨機商機次數", value: `${state.eventsTriggered} 次`, color: "text-amber-300" },
+          { label: "成就永久收益加成", value: `+${Math.round((getAchievementMultiplier() - 1) * 100)}%`, color: "text-emerald-400" },
+          { label: "離線睡後收益效率", value: `${Math.round(getOfflineEfficiency() * 100)}%`, color: "text-purple-300" },
+          { label: "總計遊玩時間", value: `${mins} 分 ${secs} 秒`, color: "text-slate-300" }
+        ];
+
+        container.innerHTML = `
+          <div class="bg-navy-950/75 border border-white/10 rounded-2xl divide-y divide-white/5">
+            ${rows.map(r => `
+              <div class="px-4 py-2.5 flex items-center justify-between text-xs sm:text-sm">
+                <span class="text-slate-400">${r.label}</span>
+                <span class="font-mono font-bold ${r.color} tabular-nums">${r.value}</span>
+              </div>
+            `).join("")}
+          </div>
+        `;
+
+      } else if (runtime.activeTab === "settings") {
+        iconEl.textContent = "⚙️";
+        titleEl.textContent = "系統設定與存檔管理";
+
+        container.innerHTML = `
+          <div class="space-y-3">
+            <!-- 音效與音樂開關 -->
+            <div class="bg-navy-900/85 border border-white/10 rounded-2xl p-4 space-y-3">
+              <div class="flex items-center justify-between">
+                <div>
+                  <div class="font-bold text-sm text-white">🔊 遊戲回饋音效</div>
+                  <div class="text-xs text-slate-400">點擊金幣、暴擊、購買與成就音效</div>
+                </div>
+                <button type="button" id="toggle-sfx-btn" class="px-4 py-2 rounded-xl font-bold text-xs ${state.settings.sfx ? "bg-emerald-500 text-navy-950" : "bg-slate-700 text-slate-300"}">
+                  ${state.settings.sfx ? "開啟中" : "已關閉"}
+                </button>
+              </div>
+
+              <div class="pt-3 border-t border-white/5 flex items-center justify-between">
+                <div>
+                  <div class="font-bold text-sm text-white">🎵 商務氛圍背景音樂</div>
+                  <div class="text-xs text-slate-400">柔和合成器背景和弦循環</div>
+                </div>
+                <button type="button" id="toggle-bgm-btn" class="px-4 py-2 rounded-xl font-bold text-xs ${state.settings.bgm ? "bg-emerald-500 text-navy-950" : "bg-slate-700 text-slate-300"}">
+                  ${state.settings.bgm ? "開啟中" : "已關閉"}
+                </button>
+              </div>
+            </div>
+
+            <!-- 存檔狀態與離線收益測試 -->
+            <div class="bg-navy-900/85 border border-white/10 rounded-2xl p-4 space-y-3">
+              <div class="flex items-center justify-between text-xs">
+                <span class="text-slate-400">存檔同步狀態：</span>
+                <span class="font-bold text-emerald-400">${runtime.cloudStatus}</span>
+              </div>
+
+              <div class="grid grid-cols-2 gap-2">
+                <button type="button" id="manual-save-btn" class="py-2.5 px-3 rounded-xl font-bold text-xs bg-sky-600 hover:bg-sky-500 text-white transition active:scale-95">
+                  💾 立即儲存進度
+                </button>
+                <button type="button" id="sim-offline-btn" class="py-2.5 px-3 rounded-xl font-bold text-xs bg-purple-600 hover:bg-purple-500 text-white transition active:scale-95">
+                  🌙 模擬離線 1 小時
+                </button>
+              </div>
+
+              <div class="grid grid-cols-2 gap-2">
+                <button type="button" id="export-save-btn" class="py-2.5 px-3 rounded-xl font-bold text-xs bg-slate-800 hover:bg-slate-700 text-amber-300 border border-amber-400/30 transition active:scale-95">
+                  📤 匯出存檔代碼
+                </button>
+                <button type="button" id="import-save-btn" class="py-2.5 px-3 rounded-xl font-bold text-xs bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-emerald-400/30 transition active:scale-95">
+                  📥 匯入存檔代碼
+                </button>
+              </div>
+            </div>
+
+            <!-- 重置遊戲 -->
+            <div class="bg-rose-950/35 border border-rose-500/30 rounded-2xl p-4 flex items-center justify-between gap-3">
+              <div>
+                <div class="font-bold text-sm text-rose-300">⚠️ 重置遊戲進度</div>
+                <div class="text-xs text-slate-400">清除所有資產、設備與成就，從 $0 重新白手起家</div>
+              </div>
+              <button type="button" id="reset-game-btn" class="px-4 py-2 rounded-xl font-black text-xs bg-rose-600 hover:bg-rose-500 text-white shrink-0 transition active:scale-95">
+                重置遊戲
+              </button>
+            </div>
+          </div>
+        `;
+
+        bindSettingsEvents();
+      }
+    }
+
+    /* =========================================================================
+       9. 自訂彈窗系統（取代 alert / confirm）
+       ========================================================================= */
+    function openModal({ icon = "💰", title = "", bodyHtml = "", actions = [] }) {
+      const modal = document.getElementById("custom-modal");
+      document.getElementById("modal-icon").textContent = icon;
+      document.getElementById("modal-title").textContent = title;
+      document.getElementById("modal-body").innerHTML = bodyHtml;
+
+      const actionsEl = document.getElementById("modal-actions");
+      actionsEl.innerHTML = "";
+      actions.forEach(act => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.textContent = act.label;
+        btn.className = act.className || "px-5 py-2.5 rounded-xl font-bold text-sm bg-amber-400 text-navy-950";
+        btn.onclick = () => {
+          closeModal();
+          if (act.onClick) act.onClick();
+        };
+        actionsEl.appendChild(btn);
+      });
+
+      modal.classList.remove("hidden");
+      modal.classList.add("flex");
+    }
+
+    function closeModal() {
+      const modal = document.getElementById("custom-modal");
+      modal.classList.add("hidden");
+      modal.classList.remove("flex");
+    }
+
+    function bindSettingsEvents() {
+      document.getElementById("toggle-sfx-btn")?.addEventListener("click", () => {
+        state.settings.sfx = !state.settings.sfx;
+        if (state.settings.sfx) AudioEngine.playCoinClick(false, 0);
+        saveGameToCloud();
+        renderPanel();
+      });
+
+      document.getElementById("toggle-bgm-btn")?.addEventListener("click", () => {
+        AudioEngine.toggleBgm(!state.settings.bgm);
+        saveGameToCloud();
+        renderPanel();
+      });
+
+      document.getElementById("manual-save-btn")?.addEventListener("click", async () => {
+        await saveGameToCloud();
+        showToast("💾", "存檔完成", "您的商業帝國進度已安全保存！", "emerald");
+      });
+
+      document.getElementById("sim-offline-btn")?.addEventListener("click", () => {
+        processOfflineEarnings(3600); // 模擬離線 1 小時 (3600 秒)
+      });
+
+      document.getElementById("export-save-btn")?.addEventListener("click", () => {
+        state.lastSavedAt = Date.now();
+        const code = btoa(unescape(encodeURIComponent(JSON.stringify(state))));
+        openModal({
+          icon: "📤",
+          title: "匯出存檔代碼",
+          bodyHtml: `
+            <p class="text-xs text-slate-300 mb-2">請複製下方存檔代碼妥善保存，隨時可匯入恢復進度：</p>
+            <textarea id="export-code-area" readonly class="w-full h-24 bg-navy-950 border border-amber-400/40 rounded-xl p-2.5 font-mono text-[11px] text-amber-200 focus:outline-none">${code}</textarea>
+          `,
+          actions: [
+            {
+              label: "📋 一鍵複製代碼",
+              className: "px-5 py-2.5 rounded-xl font-black text-xs sm:text-sm bg-emerald-500 text-navy-950",
+              onClick: () => {
+                const ta = document.getElementById("export-code-area");
+                if (ta) {
+                  ta.select();
+                  document.execCommand("copy");
+                  showToast("📋", "已複製存檔碼", "存檔代碼已複製到剪貼簿！", "emerald");
+                }
+              }
+            },
+            {
+              label: "關閉",
+              className: "px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm bg-slate-700 text-white"
+            }
+          ]
+        });
+      });
+
+      document.getElementById("import-save-btn")?.addEventListener("click", () => {
+        openModal({
+          icon: "📥",
+          title: "匯入存檔代碼",
+          bodyHtml: `
+            <p class="text-xs text-slate-300 mb-2">請貼上先前匯出的存檔代碼：</p>
+            <textarea id="import-code-area" placeholder="在此貼上存檔代碼..." class="w-full h-24 bg-navy-950 border border-emerald-400/40 rounded-xl p-2.5 font-mono text-[11px] text-emerald-200 focus:outline-none"></textarea>
+          `,
+          actions: [
+            {
+              label: "✅ 確認匯入",
+              className: "px-5 py-2.5 rounded-xl font-black text-xs sm:text-sm bg-emerald-500 text-navy-950",
+              onClick: () => {
+                const raw = document.getElementById("import-code-area")?.value?.trim();
+                if (!raw) return;
+                try {
+                  const parsed = JSON.parse(decodeURIComponent(escape(atob(raw))));
+                  applyLoadedState(parsed);
+                  saveGameToCloud();
+                  showToast("🎉", "匯入成功", "您的商業帝國已成功載入！", "emerald");
+                } catch (err) {
+                  showToast("⚠️", "匯入失敗", "存檔代碼格式不正確，請重新確認。", "amber");
+                }
+              }
+            },
+            {
+              label: "取消",
+              className: "px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm bg-slate-700 text-white"
+            }
+          ]
+        });
+      });
+
+      document.getElementById("reset-game-btn")?.addEventListener("click", () => {
+        openModal({
+          icon: "⚠️",
+          title: "確定要重置所有遊戲進度嗎？",
+          bodyHtml: "重置後您的現金、商業設備、升級與成就將會全部歸零，且無法復原！",
+          actions: [
+            {
+              label: "確定重置",
+              className: "px-5 py-2.5 rounded-xl font-black text-xs sm:text-sm bg-rose-600 text-white",
+              onClick: async () => {
+                state = createInitialState();
+                runtime.combo = 0;
+                runtime.activeEvent = null;
+                await saveGameToCloud();
+                renderPanel();
+                updateTopHud();
+                showToast("🔄", "遊戲已重置", "祝您再次白手起家，登頂世界首富！", "amber");
+              }
+            },
+            {
+              label: "取消",
+              className: "px-5 py-2.5 rounded-xl font-bold text-xs sm:text-sm bg-slate-700 text-white"
+            }
+          ]
+        });
+      });
+    }
+
+    /* =========================================================================
+       10. Firestore 雲端儲存與離線收益結算（遵守嚴格安全規範）
+       ========================================================================= */
+    function applyLoadedState(loaded) {
+      const fresh = createInitialState();
+      state = {
+        ...fresh,
+        ...loaded,
+        businesses: { ...fresh.businesses, ...(loaded.businesses || {}) },
+        upgrades: { ...fresh.upgrades, ...(loaded.upgrades || {}) },
+        settings: { ...fresh.settings, ...(loaded.settings || {}) },
+        unlockedAchievements: Array.isArray(loaded.unlockedAchievements) ? loaded.unlockedAchievements : []
+      };
+      renderPanel();
+      updateTopHud();
+    }
+
+    function processOfflineEarnings(offlineSeconds) {
+      const cps = getTotalCps();
+      if (cps <= 0 || offlineSeconds < 10) return;
+
+      // 離線計算上限 12 小時
+      const cappedSec = Math.min(offlineSeconds, 43200);
+      const efficiency = getOfflineEfficiency();
+      const earned = cps * cappedSec * efficiency;
+      if (earned < 1) return;
+
+      addMoney(earned);
+      updateTopHud();
+
+      const mins = Math.floor(cappedSec / 60);
+      const hrs = Math.floor(mins / 60);
+      const timeStr = hrs > 0 ? `${hrs} 小時 ${mins % 60} 分鐘` : `${mins} 分鐘`;
+
+      openModal({
+        icon: "🌙",
+        title: "歡迎回來！離線睡後收益結算",
+        bodyHtml: `
+          <p class="text-slate-300">在您離開的 <strong class="text-white">${timeStr}</strong> 期間，您的商業帝國持續為您自動印鈔！</p>
+          <div class="my-3 py-3 px-4 rounded-2xl bg-navy-950 border border-emerald-400/40">
+            <div class="text-xs text-slate-400">離線效率 (${Math.round(efficiency * 100)}%) 總收益</div>
+            <div class="font-mono font-black text-2xl text-emerald-400 mt-1">+${formatMoney(earned)}</div>
+          </div>
+        `,
+        actions: [
+          {
+            label: "💰 全部收下",
+            className: "px-6 py-2.5 rounded-xl font-black text-sm bg-gradient-to-r from-amber-400 to-yellow-500 text-navy-950 shadow-lg",
+            onClick: () => {
+              AudioEngine.playPurchase();
+              ParticleEngine.spawnCoinBurst(window.innerWidth / 2, window.innerHeight / 2, 20, true);
+            }
+          }
+        ]
+      });
+    }
+
+    async function initCloudStorage() {
+      try {
+        if (typeof __firebase_config === "undefined" || !__firebase_config) {
+          runtime.cloudStatus = "本機即時記憶體（支援匯出存檔碼）";
+          return;
+        }
+        const firebaseConfig = JSON.parse(__firebase_config);
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+
+        // 先完成身份驗證再進行任何 Firestore 操作
+        if (typeof __initial_auth_token !== "undefined" && __initial_auth_token) {
+          await signInWithCustomToken(auth, __initial_auth_token);
+        } else {
+          await signInAnonymously(auth);
+        }
+
+        const user = auth.currentUser;
+        if (!user) return;
+
+        runtime.db = db;
+        runtime.userId = user.uid;
+        runtime.cloudStatus = "雲端自動存檔已連線";
+
+        // 讀取先前進度並計算離線收益
+        const saveRef = doc(db, "artifacts", runtime.appId, "users", runtime.userId, "gameSaves", "main");
+        const snap = await getDoc(saveRef);
+        if (snap.exists()) {
+          const savedData = snap.data();
+          const lastSaved = savedData.lastSavedAt || Date.now();
+          applyLoadedState(savedData);
+          const diffSec = Math.floor((Date.now() - lastSaved) / 1000);
+          if (diffSec >= 15) {
+            processOfflineEarnings(diffSec);
+          }
+        }
+      } catch (err) {
+        runtime.cloudStatus = "離線本機模式（可匯出代碼備份）";
+      }
+    }
+
+    async function saveGameToCloud() {
+      state.lastSavedAt = Date.now();
+      if (!runtime.db || !runtime.userId) return;
+      try {
+        const saveRef = doc(runtime.db, "artifacts", runtime.appId, "users", runtime.userId, "gameSaves", "main");
+        await setDoc(saveRef, state);
+      } catch (err) {
+        // 靜默處理網路波動
+      }
+    }
+
+    /* =========================================================================
+       11. 事件監聽綁定與 60FPS 遊戲主迴圈
+       ========================================================================= */
+    function bindGlobalEvents() {
+      // 中央大金幣點擊（支援滑鼠與多點觸控連點）
+      const bigCoin = document.getElementById("big-coin-btn");
+      bigCoin.addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        handleCoinClick(e.clientX, e.clientY);
+      });
+
+      // 支援鍵盤空白鍵點擊
+      window.addEventListener("keydown", (e) => {
+        if (e.code === "Space" && document.activeElement?.tagName !== "TEXTAREA") {
+          e.preventDefault();
+          handleCoinClick();
+        }
+      });
+
+      // 隨機事件寶箱點擊領取
+      document.getElementById("spawned-event-btn").addEventListener("click", activateSpawnedEvent);
+
+      // 右側面板事件委派（購買設備、設備升級、全局升級）
+      document.getElementById("panel-content").addEventListener("click", (e) => {
+        const btn = e.target.closest("button[data-action]");
+        if (!btn || btn.disabled) return;
+        const action = btn.dataset.action;
+        const id = btn.dataset.id;
+
+        if (action === "buy-biz") buyBusiness(id);
+        else if (action === "tier-biz") upgradeBusinessTier(id);
+        else if (action === "buy-upg") buyGlobalUpgrade(id);
+      });
+
+      // 購買倍率 x1 / x10 / MAX 切換
+      document.querySelectorAll(".buy-mode-btn").forEach(btn => {
+        btn.addEventListener("click", () => {
+          runtime.buyMode = btn.dataset.buyMode;
+          document.querySelectorAll(".buy-mode-btn").forEach(b => {
+            b.className = b === btn
+              ? "buy-mode-btn px-2.5 py-1 rounded-lg text-xs font-bold bg-amber-400 text-navy-950 transition"
+              : "buy-mode-btn px-2.5 py-1 rounded-lg text-xs font-bold text-slate-300 hover:text-white transition";
+          });
+          renderPanel();
+        });
+      });
+
+      // 底部 5 大導覽選單切換
+      document.querySelectorAll(".nav-tab-btn").forEach(btn => {
+        btn.addEventListener("click", () => {
+          runtime.activeTab = btn.dataset.tab;
+          document.querySelectorAll(".nav-tab-btn").forEach(b => {
+            if (b === btn) {
+              b.classList.add("bg-gradient-to-r", "from-amber-400", "to-yellow-500", "text-navy-950", "shadow-lg", "shadow-amber-500/25");
+              b.classList.remove("text-slate-300", "hover:bg-white/10");
+            } else {
+              b.classList.remove("bg-gradient-to-r", "from-amber-400", "to-yellow-500", "text-navy-950", "shadow-lg", "shadow-amber-500/25");
+              b.classList.add("text-slate-300", "hover:bg-white/10");
+            }
+          });
+          renderPanel();
+        });
+      });
+    }
+
+    // 主遊戲迴圈（平滑更新自動收入、COMBO 衰減、隨機事件與粒子動畫）
+    function gameLoop(now) {
+      const dt = Math.min((now - runtime.lastTickTime) / 1000, 0.25); // 防止切換分頁後單幀過大
+      runtime.lastTickTime = now;
+
+      // 1. 自動收入結算
+      const cps = getTotalCps();
+      if (cps > 0) {
+        addMoney(cps * dt);
+      }
+
+      // 2. 遊玩時間累計
+      state.playTimeSec += dt;
+
+      // 3. COMBO 超時重置
+      if (runtime.combo > 0 && Date.now() - runtime.lastClickTime > 1350) {
+        runtime.combo = 0;
+      }
+
+      // 4. 隨機事件生成與過期處理
+      const currentTime = Date.now();
+      if (!runtime.spawnedEvent && !runtime.activeEvent && currentTime >= runtime.nextEventSpawnAt) {
+        spawnRandomEventOrb();
+        runtime.nextEventSpawnAt = currentTime + 35000 + Math.random() * 20000;
+      }
+      if (runtime.spawnedEvent && currentTime >= runtime.spawnedEvent.expiresAt) {
+        runtime.spawnedEvent = null;
+        document.getElementById("spawned-event-btn").classList.add("hidden");
+      }
+
+      // 5. 若處於「金幣雨」事件，持續灑落金幣特效
+      if (runtime.activeEvent?.config.id === "coin_rain" && Math.random() < 0.35) {
+        ParticleEngine.spawnRainDrop();
+      }
+
+      // 6. 每 15 秒自動存檔
+      if (currentTime - runtime.lastAutoSaveTime >= 15000) {
+        runtime.lastAutoSaveTime = currentTime;
+        saveGameToCloud();
+      }
+
+      // 7. 粒子與畫面更新
+      ParticleEngine.updateAndRender();
+      checkAchievements();
+      updateTopHud();
+
+      requestAnimationFrame(gameLoop);
+    }
+
+    // 啟動初始化
+    window.addEventListener("load", async () => {
+      ParticleEngine.init();
+      bindGlobalEvents();
+      renderPanel();
+      updateTopHud();
+      await initCloudStorage();
+      runtime.lastTickTime = performance.now();
+      requestAnimationFrame(gameLoop);
+    });
+  </script>
+</body>
+</html>
