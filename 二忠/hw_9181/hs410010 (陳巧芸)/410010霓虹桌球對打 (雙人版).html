@@ -1,0 +1,549 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>霓虹桌球對打 (雙人版) - Neon Ping Pong 2P</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap');
+
+        body {
+            background-color: #0f172a; /* Tailwind slate-900 */
+            color: white;
+            font-family: 'Press Start 2P', cursive;
+            margin: 0;
+            padding: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            overflow: hidden;
+            touch-action: none;
+        }
+
+        #game-container {
+            position: relative;
+            box-shadow: 0 0 20px rgba(56, 189, 248, 0.5), inset 0 0 10px rgba(56, 189, 248, 0.2);
+            border: 2px solid #38bdf8; /* Tailwind sky-400 */
+            border-radius: 8px;
+            background-color: #020617; /* Very dark blue for canvas background */
+            overflow: hidden;
+        }
+
+        canvas {
+            display: block;
+        }
+
+        .overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            background-color: rgba(0, 0, 0, 0.85); /* 稍微調深背景 */
+            z-index: 10;
+        }
+
+        .hidden {
+            display: none !important;
+        }
+
+        h1, h2 {
+            text-shadow: 0 0 10px #38bdf8;
+            margin-bottom: 20px;
+            text-align: center;
+            line-height: 1.5;
+        }
+
+        button {
+            background-color: #0f172a;
+            color: #38bdf8;
+            border: 2px solid #38bdf8;
+            padding: 15px 30px;
+            font-family: 'Press Start 2P', cursive;
+            font-size: 16px;
+            cursor: pointer;
+            border-radius: 4px;
+            transition: all 0.2s ease;
+            box-shadow: 0 0 10px rgba(56, 189, 248, 0.3);
+            margin: 10px;
+        }
+
+        button:hover {
+            background-color: #38bdf8;
+            color: #0f172a;
+            box-shadow: 0 0 20px rgba(56, 189, 248, 0.8);
+        }
+        
+        #btn-start:hover { background-color: #4ade80; border-color: #4ade80; color: #0f172a; box-shadow: 0 0 20px rgba(74, 222, 128, 0.8); }
+
+        #score-board {
+            position: absolute;
+            top: 20px;
+            width: 100%;
+            display: flex;
+            justify-content: space-around;
+            pointer-events: none;
+            opacity: 0.8;
+        }
+
+        .score-text {
+            font-size: 32px;
+        }
+        
+        #player1-score { text-shadow: 0 0 10px #38bdf8; color: #38bdf8; }
+        #player2-score { text-shadow: 0 0 10px #f43f5e; color: #f43f5e; }
+
+        #controls-container {
+            display: flex;
+            justify-content: space-between;
+            width: 100%;
+            max-width: 800px;
+            margin-top: 20px;
+            padding: 0 20px;
+            box-sizing: border-box;
+        }
+
+        .controls-hint {
+            font-size: 10px;
+            color: #94a3b8;
+            text-align: center;
+            line-height: 1.6;
+        }
+        
+        .p1-hint { color: #38bdf8; }
+        .p2-hint { color: #f43f5e; }
+        
+        /* 鍵盤樣式裝飾 */
+        kbd {
+            background-color: #1e293b;
+            border-radius: 3px;
+            border: 1px solid #475569;
+            box-shadow: 0 1px 1px rgba(0,0,0,0.2), 0 2px 0 0 rgba(255,255,255,0.7) inset;
+            color: #e2e8f0;
+            display: inline-block;
+            font-family: monospace;
+            font-size: 11px;
+            padding: 2px 4px;
+            margin: 0 2px;
+        }
+    </style>
+</head>
+<body>
+
+    <h1 class="text-xl md:text-3xl mb-4 hidden md:block">Neon Ping Pong - 雙人對戰</h1>
+
+    <div id="game-container">
+        <!-- Main Game Canvas -->
+        <canvas id="pongCanvas"></canvas>
+
+        <!-- Score Display -->
+        <div id="score-board">
+            <span id="player1-score" class="score-text">0</span>
+            <span id="player2-score" class="score-text">0</span>
+        </div>
+
+        <!-- Start Screen -->
+        <div id="start-screen" class="overlay">
+            <h1 class="text-2xl md:text-4xl text-sky-400 mb-2">雙人桌球對決</h1>
+            <p class="text-xs mb-8 text-slate-300">先獲得 5 分者獲勝！</p>
+            
+            <div class="flex gap-8 mb-8 text-xs">
+                <div class="text-center">
+                    <p class="text-sky-400 mb-2">玩家一 (左側)</p>
+                    <p class="text-slate-400">上：<kbd>W</kbd> 下：<kbd>S</kbd></p>
+                </div>
+                <div class="text-center">
+                    <p class="text-rose-500 mb-2">玩家二 (右側)</p>
+                    <p class="text-slate-400">上：<kbd>↑</kbd> 下：<kbd>↓</kbd></p>
+                </div>
+            </div>
+
+            <button id="btn-start">開始對戰</button>
+        </div>
+
+        <!-- Game Over Screen -->
+        <div id="game-over-screen" class="overlay hidden">
+            <h2 id="result-text" class="text-2xl md:text-4xl"></h2>
+            <p class="text-sm mb-6 text-slate-300">最終比數: <span id="final-score"></span></p>
+            <button id="restart-btn">再來一局</button>
+        </div>
+    </div>
+
+    <div id="controls-container">
+        <div class="controls-hint p1-hint">玩家一操作<br><kbd>W</kbd> 往上 / <kbd>S</kbd> 往下</div>
+        <div class="controls-hint p2-hint">玩家二操作<br><kbd>↑</kbd> 往上 / <kbd>↓</kbd> 往下</div>
+    </div>
+
+    <script>
+        const STATE = {
+            START: 'start',
+            PLAYING: 'playing',
+            GAMEOVER: 'gameover'
+        };
+        let currentState = STATE.START;
+
+        // DOM Elements
+        const canvas = document.getElementById('pongCanvas');
+        const ctx = canvas.getContext('2d');
+        const startScreen = document.getElementById('start-screen');
+        const gameOverScreen = document.getElementById('game-over-screen');
+        const btnStart = document.getElementById('btn-start');
+        const restartBtn = document.getElementById('restart-btn');
+        const p1ScoreEl = document.getElementById('player1-score');
+        const p2ScoreEl = document.getElementById('player2-score');
+        const resultTextEl = document.getElementById('result-text');
+        const finalScoreEl = document.getElementById('final-score');
+
+        let audioCtx;
+        const WINNING_SCORE = 5;
+        let animationId;
+        let lastTime = 0;
+
+        const COLOR_P1 = '#38bdf8'; // Sky-400
+        const COLOR_P2 = '#f43f5e'; // Rose-500
+        const COLOR_BALL = '#f8fafc'; // Slate-50
+        const COLOR_NET = '#475569';  // Slate-600
+
+        // 球的物件定義
+        const ball = {
+            x: 0, y: 0, radius: 8, speed: 6, velocityX: 6, velocityY: 6, color: COLOR_BALL,
+            draw: function() {
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2, false);
+                ctx.fillStyle = this.color;
+                ctx.shadowColor = this.color;
+                ctx.shadowBlur = 10;
+                ctx.fill();
+                ctx.closePath();
+                ctx.shadowBlur = 0;
+            }
+        };
+
+        // 玩家一 (左側)
+        const player1 = {
+            x: 0, y: 0, width: 10, height: 80, color: COLOR_P1, score: 0, speed: 8,
+            draw: function() {
+                ctx.fillStyle = this.color;
+                ctx.shadowColor = this.color;
+                ctx.shadowBlur = 15;
+                ctx.fillRect(this.x, this.y, this.width, this.height);
+                ctx.shadowBlur = 0;
+            }
+        };
+
+        // 玩家二 (右側) - 取代原本的 AI
+        const player2 = {
+            x: 0, y: 0, width: 10, height: 80, color: COLOR_P2, score: 0, speed: 8,
+            draw: function() {
+                ctx.fillStyle = this.color;
+                ctx.shadowColor = this.color;
+                ctx.shadowBlur = 15;
+                ctx.fillRect(this.x, this.y, this.width, this.height);
+                ctx.shadowBlur = 0;
+            }
+        };
+
+        // 球網物件
+        const net = {
+            x: 0, y: 0, width: 4, height: 15, color: COLOR_NET,
+            draw: function() {
+                for (let i = 0; i <= canvas.height; i += 30) {
+                    ctx.fillStyle = this.color;
+                    ctx.fillRect(this.x, this.y + i, this.width, this.height);
+                }
+            }
+        };
+
+        // 用一個物件來記錄哪些按鍵正被按下
+        const keys = {
+            w: false, // 玩家一上
+            s: false, // 玩家一下
+            ArrowUp: false,   // 玩家二上
+            ArrowDown: false  // 玩家二下
+        };
+
+        // 監聽鍵盤按下事件
+        window.addEventListener('keydown', function(e) {
+            // 避免預設的滾動行為 (如果螢幕夠小的話)
+            if(["ArrowUp","ArrowDown","w","s","W","S"].indexOf(e.key) > -1) {
+                e.preventDefault();
+            }
+            // 轉換為小寫處理 w/s 以相容大寫鎖定
+            if (e.key.toLowerCase() === 'w') keys.w = true;
+            if (e.key.toLowerCase() === 's') keys.s = true;
+            if (e.key === 'ArrowUp') keys.ArrowUp = true;
+            if (e.key === 'ArrowDown') keys.ArrowDown = true;
+        });
+
+        // 監聽鍵盤放開事件
+        window.addEventListener('keyup', function(e) {
+            if (e.key.toLowerCase() === 'w') keys.w = false;
+            if (e.key.toLowerCase() === 's') keys.s = false;
+            if (e.key === 'ArrowUp') keys.ArrowUp = false;
+            if (e.key === 'ArrowDown') keys.ArrowDown = false;
+        });
+
+        function resizeCanvas() {
+            let width = window.innerWidth * 0.9;
+            let height = window.innerHeight * 0.7;
+            if (width > 800) width = 800;
+            if (height > 500) height = 500;
+
+            canvas.width = width;
+            canvas.height = height;
+
+            const container = document.getElementById('game-container');
+            container.style.width = width + 'px';
+            container.style.height = height + 'px';
+
+            resetPositions();
+        }
+
+        function resetPositions() {
+            player1.x = 20;
+            player1.y = (canvas.height - player1.height) / 2;
+
+            player2.x = canvas.width - player2.width - 20;
+            player2.y = (canvas.height - player2.height) / 2;
+
+            net.x = (canvas.width - net.width) / 2;
+
+            resetBall();
+        }
+
+        function resetBall() {
+            ball.x = canvas.width / 2;
+            ball.y = canvas.height / 2;
+            
+            let direction = Math.random() > 0.5 ? 1 : -1;
+            let angle = (Math.random() * Math.PI / 4) - (Math.PI / 8); 
+            
+            ball.speed = canvas.width > 600 ? 7 : 5; // 雙人對戰基礎速度稍微提高
+            
+            ball.velocityX = direction * ball.speed * Math.cos(angle);
+            ball.velocityY = ball.speed * Math.sin(angle);
+        }
+
+        function collision(b, p) {
+            b.top = b.y - b.radius;
+            b.bottom = b.y + b.radius;
+            b.left = b.x - b.radius;
+            b.right = b.x + b.radius;
+
+            p.top = p.y;
+            p.bottom = p.y + p.height;
+            p.left = p.x;
+            p.right = p.x + p.width;
+
+            return b.right > p.left && b.bottom > p.top && b.left < p.right && b.top < p.bottom;
+        }
+
+        function playSound(type) {
+            if (!audioCtx) return;
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+
+            const oscillator = audioCtx.createOscillator();
+            const gainNode = audioCtx.createGain();
+            oscillator.connect(gainNode);
+            gainNode.connect(audioCtx.destination);
+
+            if (type === 'hit') {
+                oscillator.type = 'square';
+                oscillator.frequency.setValueAtTime(400, audioCtx.currentTime);
+                oscillator.frequency.exponentialRampToValueAtTime(600, audioCtx.currentTime + 0.1);
+                gainNode.gain.setValueAtTime(0.1, audioCtx.currentTime);
+                gainNode.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.1);
+                oscillator.start();
+                oscillator.stop(audioCtx.currentTime + 0.1);
+            } else if (type === 'score') {
+                oscillator.type = 'sine';
+                oscillator.frequency.setValueAtTime(300, audioCtx.currentTime);
+                oscillator.frequency.exponentialRampToValueAtTime(100, audioCtx.currentTime + 0.3);
+                gainNode.gain.setValueAtTime(0.2, audioCtx.currentTime);
+                gainNode.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.3);
+                oscillator.start();
+                oscillator.stop(audioCtx.currentTime + 0.3);
+            } else if (type === 'win') {
+                oscillator.type = 'triangle';
+                oscillator.frequency.setValueAtTime(440, audioCtx.currentTime);
+                oscillator.frequency.setValueAtTime(554.37, audioCtx.currentTime + 0.1); 
+                oscillator.frequency.setValueAtTime(659.25, audioCtx.currentTime + 0.2); 
+                gainNode.gain.setValueAtTime(0.2, audioCtx.currentTime);
+                gainNode.gain.linearRampToValueAtTime(0, audioCtx.currentTime + 0.5);
+                oscillator.start();
+                oscillator.stop(audioCtx.currentTime + 0.5);
+            }
+        }
+
+        function update(deltaTime) {
+            if (currentState !== STATE.PLAYING) return;
+
+            let timeScale = Math.min(deltaTime / 16.66, 2);
+
+            // 球移動
+            ball.x += ball.velocityX * timeScale;
+            ball.y += ball.velocityY * timeScale;
+
+            // 處理玩家一 (左側) 鍵盤移動
+            let p1Speed = player1.speed * timeScale;
+            if (keys.w && !keys.s) {
+                player1.y -= p1Speed;
+            } else if (keys.s && !keys.w) {
+                player1.y += p1Speed;
+            }
+
+            // 處理玩家二 (右側) 鍵盤移動
+            let p2Speed = player2.speed * timeScale;
+            if (keys.ArrowUp && !keys.ArrowDown) {
+                player2.y -= p2Speed;
+            } else if (keys.ArrowDown && !keys.ArrowUp) {
+                player2.y += p2Speed;
+            }
+
+            // 限制雙方球拍在畫布範圍內
+            if (player1.y < 0) player1.y = 0;
+            if (player1.y + player1.height > canvas.height) player1.y = canvas.height - player1.height;
+            if (player2.y < 0) player2.y = 0;
+            if (player2.y + player2.height > canvas.height) player2.y = canvas.height - player2.height;
+
+            // 球與上下牆壁碰撞
+            if (ball.y - ball.radius < 0 || ball.y + ball.radius > canvas.height) {
+                ball.velocityY = -ball.velocityY;
+                if(ball.y - ball.radius < 0) ball.y = ball.radius;
+                if(ball.y + ball.radius > canvas.height) ball.y = canvas.height - ball.radius;
+            }
+
+            // 球與球拍碰撞
+            let activePaddle = (ball.x < canvas.width / 2) ? player1 : player2;
+
+            if (collision(ball, activePaddle)) {
+                playSound('hit');
+
+                let collidePoint = (ball.y - (activePaddle.y + activePaddle.height / 2));
+                collidePoint = collidePoint / (activePaddle.height / 2);
+                let angleRad = (Math.PI / 4) * collidePoint;
+                let direction = (ball.x < canvas.width / 2) ? 1 : -1;
+
+                ball.speed += 0.5; // 擊球後加速
+                if(ball.speed > 15) ball.speed = 15; // 最高速度限制
+
+                ball.velocityX = direction * ball.speed * Math.cos(angleRad);
+                ball.velocityY = ball.speed * Math.sin(angleRad);
+
+                // 避免連續碰撞
+                if (direction === 1) {
+                    ball.x = activePaddle.x + activePaddle.width + ball.radius;
+                } else {
+                    ball.x = activePaddle.x - ball.radius;
+                }
+            }
+
+            // 得分判定
+            if (ball.x - ball.radius < 0) {
+                // 玩家二得分
+                player2.score++;
+                p2ScoreEl.innerText = player2.score;
+                playSound('score');
+                checkWinCondition();
+                resetBall();
+            } else if (ball.x + ball.radius > canvas.width) {
+                // 玩家一得分
+                player1.score++;
+                p1ScoreEl.innerText = player1.score;
+                playSound('score');
+                checkWinCondition();
+                resetBall();
+            }
+        }
+
+        function checkWinCondition() {
+            if (player1.score >= WINNING_SCORE || player2.score >= WINNING_SCORE) {
+                currentState = STATE.GAMEOVER;
+                
+                let p1Wins = player1.score >= WINNING_SCORE;
+                
+                // 根據誰贏設定顏色與文字
+                if (p1Wins) {
+                    resultTextEl.innerText = "玩家一 獲勝！";
+                    resultTextEl.className = "text-2xl md:text-4xl text-sky-400";
+                } else {
+                    resultTextEl.innerText = "玩家二 獲勝！";
+                    resultTextEl.className = "text-2xl md:text-4xl text-rose-500";
+                }
+                
+                finalScoreEl.innerText = `${player1.score} - ${player2.score}`;
+                gameOverScreen.classList.remove('hidden');
+                
+                playSound('win');
+            }
+        }
+
+        function draw() {
+            ctx.fillStyle = '#020617'; 
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            net.draw();
+            player1.draw();
+            player2.draw();
+            ball.draw();
+        }
+
+        function gameLoop(timestamp) {
+            let deltaTime = timestamp - lastTime;
+            lastTime = timestamp;
+
+            if (currentState === STATE.PLAYING) {
+                update(deltaTime);
+                draw();
+            }
+            animationId = requestAnimationFrame(gameLoop);
+        }
+
+        function initGame() {
+            if (!audioCtx) {
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            }
+            if (audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+
+            // 重置雙方按鍵狀態，避免重啟時球拍亂跑
+            for(let key in keys) { keys[key] = false; }
+
+            player1.score = 0;
+            player2.score = 0;
+            p1ScoreEl.innerText = '0';
+            p2ScoreEl.innerText = '0';
+            
+            startScreen.classList.add('hidden');
+            gameOverScreen.classList.add('hidden');
+            
+            resetPositions();
+            currentState = STATE.PLAYING;
+            lastTime = performance.now();
+        }
+
+        btnStart.addEventListener('click', initGame);
+        restartBtn.addEventListener('click', initGame);
+
+        window.addEventListener('resize', () => {
+            resizeCanvas();
+            draw(); 
+        });
+
+        // 移除原本的滑鼠與觸控事件 (因為現在是鍵盤雙人對戰)
+
+        resizeCanvas();
+        draw(); 
+        requestAnimationFrame(gameLoop);
+
+    </script>
+</body>
+</html>

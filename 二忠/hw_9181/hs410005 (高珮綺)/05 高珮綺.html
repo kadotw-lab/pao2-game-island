@@ -1,0 +1,1062 @@
+<!DOCTYPE html>
+<html lang="zh-TW" class="h-full">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Block Blast - 方塊爆破</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Font Awesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Google Fonts Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        darkbg: '#0f172a',
+                        boardbg: '#1e293b',
+                        cellbg: '#334155'
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        * {
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: manipulation;
+        }
+        body {
+            background-color: #0f172a;
+            color: #f8fafc;
+            overflow: hidden;
+        }
+        .board-grid {
+            box-shadow: inset 0 0 20px rgba(0, 0, 0, 0.5), 0 10px 25px -5px rgba(0, 0, 0, 0.3);
+        }
+        @keyframes comboPulse {
+            0% { transform: scale(0.5); opacity: 0; }
+            50% { transform: scale(1.2); opacity: 1; }
+            100% { transform: scale(1); opacity: 0; }
+        }
+        .animate-combo {
+            animation: comboPulse 1s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+        }
+        .drag-canvas-overlay {
+            pointer-events: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            z-index: 50;
+        }
+        /* Custom scrollbar reset */
+        ::-webkit-scrollbar { display: none; }
+    </style>
+</head>
+<body class="h-full flex flex-col justify-between items-center p-2 sm:p-4 select-none">
+
+    <!-- 頂部資訊與控制列 -->
+    <header class="w-full max-w-md flex justify-between items-center bg-slate-800/80 p-3 rounded-2xl border border-slate-700 shadow-lg backdrop-blur-md">
+        <div class="flex items-center space-x-2">
+            <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center shadow-md">
+                <i class="fa-solid font-black text-xl text-white">B</i>
+            </div>
+            <div>
+                <h1 class="text-lg font-extrabold tracking-wider bg-clip-text text-transparent bg-gradient-to-r from-cyan-400 to-purple-400">BLOCK BLAST</h1>
+                <p class="text-[10px] text-slate-400 font-semibold tracking-wide">PUZZLE GAME</p>
+            </div>
+        </div>
+
+        <!-- 計分區 -->
+        <div class="flex items-center space-x-3">
+            <div class="text-right">
+                <div class="text-[10px] text-slate-400 uppercase tracking-widest font-bold">Score</div>
+                <div id="currentScore" class="text-xl font-black text-amber-400">0</div>
+            </div>
+            <div class="h-8 w-[1px] bg-slate-700"></div>
+            <div class="text-right">
+                <div class="text-[10px] text-slate-400 uppercase tracking-widest font-bold flex items-center gap-1 justify-end">
+                    <i class="fa-solid fa-trophy text-amber-500 text-[10px]"></i> Best
+                </div>
+                <div id="bestScore" class="text-xl font-black text-slate-200">0</div>
+            </div>
+        </div>
+
+        <!-- 按鈕控制 -->
+        <div class="flex space-x-1">
+            <button id="soundToggleBtn" class="w-9 h-9 rounded-xl bg-slate-700 hover:bg-slate-600 active:scale-95 transition flex items-center justify-center text-slate-300">
+                <i id="soundIcon" class="fa-solid fa-volume-high"></i>
+            </button>
+            <button id="pauseBtn" class="w-9 h-9 rounded-xl bg-slate-700 hover:bg-slate-600 active:scale-95 transition flex items-center justify-center text-slate-300">
+                <i class="fa-solid fa-pause"></i>
+            </button>
+        </div>
+    </header>
+
+    <!-- 中央主棋盤區 -->
+    <main class="relative w-full max-w-md flex-1 flex flex-col items-center justify-center my-2">
+        <!-- Floating Canvas for particles & overlays -->
+        <div class="relative w-full aspect-square max-w-[420px] rounded-2xl p-2 bg-slate-800/90 border border-slate-700/80 shadow-2xl board-grid flex items-center justify-center">
+            <canvas id="boardCanvas" class="w-full h-full rounded-xl cursor-pointer"></canvas>
+            
+            <!-- COMBO Floating UI Overlay -->
+            <div id="comboContainer" class="absolute inset-0 pointer-events-none flex items-center justify-center overflow-hidden"></div>
+        </div>
+    </main>
+
+    <!-- 下方 3 個待選方塊區 -->
+    <footer class="w-full max-w-md bg-slate-800/80 border border-slate-700/80 p-3 rounded-2xl shadow-xl backdrop-blur-md">
+        <div id="candidateSlotsContainer" class="grid grid-cols-3 gap-2 h-28 sm:h-32">
+            <!-- 3 個 Canvas Slot 會動態繪製 -->
+            <div class="candidate-slot relative flex items-center justify-center rounded-xl bg-slate-900/60 border border-slate-700/50 hover:border-indigo-500/50 transition cursor-grab active:cursor-grabbing overflow-hidden" data-slot-index="0">
+                <canvas id="candidate0" class="max-w-full max-h-full"></canvas>
+            </div>
+            <div class="candidate-slot relative flex items-center justify-center rounded-xl bg-slate-900/60 border border-slate-700/50 hover:border-indigo-500/50 transition cursor-grab active:cursor-grabbing overflow-hidden" data-slot-index="1">
+                <canvas id="candidate1" class="max-w-full max-h-full"></canvas>
+            </div>
+            <div class="candidate-slot relative flex items-center justify-center rounded-xl bg-slate-900/60 border border-slate-700/50 hover:border-indigo-500/50 transition cursor-grab active:cursor-grabbing overflow-hidden" data-slot-index="2">
+                <canvas id="candidate2" class="max-w-full max-h-full"></canvas>
+            </div>
+        </div>
+    </footer>
+
+    <!-- 全螢幕拖曳懸浮 Canvas -->
+    <canvas id="dragCanvas" class="drag-canvas-overlay hidden"></canvas>
+
+    <!-- 開始 / 暫停 / 遊戲結束 Modal Overlays -->
+    <!-- 1. 開始遊戲彈窗 -->
+    <div id="startOverlay" class="fixed inset-0 bg-slate-950/90 backdrop-blur-lg flex items-center justify-center z-50 transition-opacity duration-300">
+        <div class="bg-slate-900 border border-slate-800 p-6 sm:p-8 rounded-3xl max-w-xs sm:max-w-sm w-full text-center shadow-2xl relative overflow-hidden">
+            <div class="absolute -top-12 -left-12 w-32 h-32 bg-indigo-500/20 rounded-full blur-2xl pointer-events-none"></div>
+            <div class="absolute -bottom-12 -right-12 w-32 h-32 bg-purple-500/20 rounded-full blur-2xl pointer-events-none"></div>
+            
+            <div class="w-20 h-20 mx-auto mb-4 rounded-2xl bg-gradient-to-tr from-cyan-500 via-indigo-500 to-purple-600 flex items-center justify-center shadow-lg shadow-indigo-500/30">
+                <i class="fa-solid fa-cubes text-4xl text-white"></i>
+            </div>
+            <h2 class="text-3xl font-black tracking-tight text-white mb-2">BLOCK BLAST</h2>
+            <p class="text-sm text-slate-400 mb-6 leading-relaxed">拖拽方塊填滿整行或整列，釋放強大爆破消除連擊！</p>
+            
+            <button id="startGameBtn" class="w-full py-4 rounded-2xl bg-gradient-to-r from-cyan-500 to-indigo-600 hover:from-cyan-400 hover:to-indigo-500 text-white font-extrabold text-lg shadow-lg shadow-indigo-500/30 active:scale-95 transition duration-150">
+                <i class="fa-solid fa-play mr-2"></i> 開始遊戲
+            </button>
+        </div>
+    </div>
+
+    <!-- 2. 暫停選單 -->
+    <div id="pauseOverlay" class="fixed inset-0 bg-slate-950/80 backdrop-blur-md flex items-center justify-center z-50 hidden">
+        <div class="bg-slate-900 border border-slate-800 p-6 rounded-3xl max-w-xs w-full text-center shadow-2xl">
+            <h3 class="text-2xl font-black text-white mb-6">遊戲暫停</h3>
+            <div class="space-y-3">
+                <button id="resumeBtn" class="w-full py-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold transition active:scale-95">
+                    <i class="fa-solid fa-play mr-2"></i> 繼續遊戲
+                </button>
+                <button id="restartFromPauseBtn" class="w-full py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold transition active:scale-95">
+                    <i class="fa-solid fa-rotate-right mr-2"></i> 重新開始
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 3. 遊戲結束 Modal -->
+    <div id="gameOverOverlay" class="fixed inset-0 bg-slate-950/90 backdrop-blur-lg flex items-center justify-center z-50 hidden">
+        <div class="bg-slate-900 border border-slate-800 p-6 sm:p-8 rounded-3xl max-w-xs sm:max-w-sm w-full text-center shadow-2xl relative">
+            <div id="newHighscoreBadge" class="hidden absolute -top-3 left-1/2 -translate-x-1/2 bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 font-black text-xs px-4 py-1 rounded-full shadow-lg tracking-widest uppercase">
+                <i class="fa-solid fa-crown mr-1"></i> New High Score!
+            </div>
+            
+            <div class="w-16 h-16 mx-auto mb-3 rounded-full bg-rose-500/10 border border-rose-500/30 flex items-center justify-center text-rose-500 text-2xl">
+                <i class="fa-solid fa-skull"></i>
+            </div>
+
+            <h3 class="text-2xl font-black text-white mb-1">無路可走！</h3>
+            <p class="text-xs text-slate-400 mb-6">剩餘方塊已無法放入棋盤中</p>
+
+            <div class="bg-slate-950/60 rounded-2xl p-4 mb-6 border border-slate-800/80 grid grid-cols-2 gap-2">
+                <div>
+                    <div class="text-[10px] text-slate-400 uppercase tracking-wider font-semibold">最終得分</div>
+                    <div id="finalScore" class="text-2xl font-black text-amber-400">0</div>
+                </div>
+                <div>
+                    <div class="text-[10px] text-slate-400 uppercase tracking-wider font-semibold">歷史最高</div>
+                    <div id="finalBestScore" class="text-2xl font-black text-slate-200">0</div>
+                </div>
+            </div>
+
+            <button id="restartBtn" class="w-full py-4 rounded-2xl bg-gradient-to-r from-amber-500 to-rose-600 hover:from-amber-400 hover:to-rose-500 text-slate-950 font-black text-lg shadow-lg shadow-rose-600/20 active:scale-95 transition">
+                <i class="fa-solid fa-rotate-right mr-2"></i> 再玩一次
+            </button>
+        </div>
+    </div>
+
+    <script>
+        /* ==========================================================================
+           Web Audio API 音效合成引擎
+           ========================================================================== */
+        class SoundEngine {
+            constructor() {
+                this.ctx = null;
+                this.muted = false;
+            }
+
+            init() {
+                if (!this.ctx) {
+                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                    if (AudioCtx) {
+                        this.ctx = new AudioCtx();
+                    }
+                }
+                if (this.ctx && this.ctx.state === 'suspended') {
+                    this.ctx.resume();
+                }
+            }
+
+            playPickup() {
+                if (this.muted || !this.ctx) return;
+                try {
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(250, this.ctx.currentTime);
+                    osc.frequency.exponentialRampToValueAtTime(450, this.ctx.currentTime + 0.08);
+                    gain.gain.setValueAtTime(0.15, this.ctx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + 0.08);
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start();
+                    osc.stop(this.ctx.currentTime + 0.08);
+                } catch (e) {}
+            }
+
+            playPlace() {
+                if (this.muted || !this.ctx) return;
+                try {
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(320, this.ctx.currentTime);
+                    osc.frequency.exponentialRampToValueAtTime(120, this.ctx.currentTime + 0.1);
+                    gain.gain.setValueAtTime(0.25, this.ctx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + 0.1);
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start();
+                    osc.stop(this.ctx.currentTime + 0.1);
+                } catch (e) {}
+            }
+
+            playClear(comboCount = 1) {
+                if (this.muted || !this.ctx) return;
+                try {
+                    const baseFreq = 440 * Math.pow(1.12, Math.min(comboCount, 8));
+                    const notes = [baseFreq, baseFreq * 1.25, baseFreq * 1.5];
+                    notes.forEach((freq, idx) => {
+                        const osc = this.ctx.createOscillator();
+                        const gain = this.ctx.createGain();
+                        osc.type = 'sine';
+                        osc.frequency.setValueAtTime(freq, this.ctx.currentTime + idx * 0.05);
+                        gain.gain.setValueAtTime(0.2, this.ctx.currentTime + idx * 0.05);
+                        gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + idx * 0.05 + 0.25);
+                        osc.connect(gain);
+                        gain.connect(this.ctx.destination);
+                        osc.start(this.ctx.currentTime + idx * 0.05);
+                        osc.stop(this.ctx.currentTime + idx * 0.05 + 0.25);
+                    });
+                } catch (e) {}
+            }
+
+            playError() {
+                if (this.muted || !this.ctx) return;
+                try {
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(140, this.ctx.currentTime);
+                    osc.frequency.exponentialRampToValueAtTime(80, this.ctx.currentTime + 0.15);
+                    gain.gain.setValueAtTime(0.2, this.ctx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + 0.15);
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start();
+                    osc.stop(this.ctx.currentTime + 0.15);
+                } catch (e) {}
+            }
+
+            playGameOver() {
+                if (this.muted || !this.ctx) return;
+                try {
+                    const notes = [300, 260, 220, 180];
+                    notes.forEach((freq, idx) => {
+                        const osc = this.ctx.createOscillator();
+                        const gain = this.ctx.createGain();
+                        osc.type = 'sawtooth';
+                        osc.frequency.setValueAtTime(freq, this.ctx.currentTime + idx * 0.12);
+                        gain.gain.setValueAtTime(0.2, this.ctx.currentTime + idx * 0.12);
+                        gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + idx * 0.12 + 0.3);
+                        osc.connect(gain);
+                        gain.connect(this.ctx.destination);
+                        osc.start(this.ctx.currentTime + idx * 0.12);
+                        osc.stop(this.ctx.currentTime + idx * 0.12 + 0.3);
+                    });
+                } catch (e) {}
+            }
+        }
+
+        const soundEngine = new SoundEngine();
+
+        /* ==========================================================================
+           多格骨牌（Polyominoes）與炫彩色調定義
+           ========================================================================== */
+        const BLOCK_COLORS = [
+            { main: '#06b6d4', top: '#22d3ee', shadow: '#0891b2' }, // Cyan
+            { main: '#3b82f6', top: '#60a5fa', shadow: '#1d4ed8' }, // Blue
+            { main: '#8b5cf6', top: '#a78bfa', shadow: '#6d28d9' }, // Purple
+            { main: '#ec4899', top: '#f472b6', shadow: '#be185d' }, // Pink
+            { main: '#ef4444', top: '#f87171', shadow: '#b91c1c' }, // Red
+            { main: '#f59e0b', top: '#fbbf24', shadow: '#b45309' }, // Amber
+            { main: '#10b981', top: '#34d399', shadow: '#047857' }  // Emerald
+        ];
+
+        const SHAPES = [
+            // Single & Lines
+            [[1]],
+            [[1, 1]],
+            [[1], [1]],
+            [[1, 1, 1]],
+            [[1], [1], [1]],
+            [[1, 1, 1, 1]],
+            [[1], [1], [1], [1]],
+            
+            // Squares
+            [[1, 1], [1, 1]],
+            [[1, 1, 1], [1, 1, 1], [1, 1, 1]],
+
+            // L & J Shapes
+            [[1, 0], [1, 0], [1, 1]],
+            [[0, 1], [0, 1], [1, 1]],
+            [[1, 1, 1], [1, 0, 0]],
+            [[1, 1, 1], [0, 0, 1]],
+
+            // Corners
+            [[1, 1], [1, 0]],
+            [[1, 1], [0, 1]],
+
+            // T & Z / S Shapes
+            [[1, 1, 1], [0, 1, 0]],
+            [[0, 1, 0], [1, 1, 1]],
+            [[1, 1, 0], [0, 1, 1]],
+            [[0, 1, 1], [1, 1, 0]]
+        ];
+
+        /* ==========================================================================
+           遊戲主要狀態與變數
+           ========================================================================== */
+        const BOARD_SIZE = 8;
+        let grid = Array(BOARD_SIZE).fill(null).map(() => Array(BOARD_SIZE).fill(null));
+        let score = 0;
+        let bestScore = parseInt(localStorage.getItem('block_blast_high_score') || '0');
+        let gameState = 'INIT'; // INIT, PLAYING, PAUSED, GAMEOVER
+        let comboCount = 0;
+
+        // 待選 3 個方塊
+        let candidateBlocks = [null, null, null];
+
+        // 拖曳狀態
+        let isDragging = false;
+        let dragSlotIndex = -1;
+        let dragBlock = null;
+        let dragPos = { x: 0, y: 0 };
+        let touchOffset = { x: 0, y: 0 };
+
+        // 懸停與亮燈預覽狀態
+        let hoverGridPos = null; // { row, col }
+        let isValidHover = false;
+        let highlightLines = { rows: [], cols: [] };
+
+        // 粒子特效陣列
+        let particles = [];
+
+        /* ==========================================================================
+           Canvas 響應式與繪製設定
+           ========================================================================== */
+        const boardCanvas = document.getElementById('boardCanvas');
+        const boardCtx = boardCanvas.getContext('2d');
+        const dragCanvas = document.getElementById('dragCanvas');
+        const dragCtx = dragCanvas.getContext('2d');
+
+        let cellSize = 0;
+
+        function resizeBoard() {
+            const rect = boardCanvas.parentElement.getBoundingClientRect();
+            const dpr = window.devicePixelRatio || 1;
+            boardCanvas.width = rect.width * dpr;
+            boardCanvas.height = rect.height * dpr;
+            cellSize = boardCanvas.width / BOARD_SIZE;
+
+            // Fullscreen drag canvas
+            dragCanvas.width = window.innerWidth * dpr;
+            dragCanvas.height = window.innerHeight * dpr;
+
+            renderBoard();
+            renderCandidates();
+        }
+
+        window.addEventListener('resize', resizeBoard);
+
+        /* ==========================================================================
+           單一方塊與立體視覺繪製函數
+           ========================================================================== */
+        function drawTile(ctx, x, y, size, colorObj, opacity = 1.0, scale = 0.92) {
+            ctx.save();
+            ctx.globalAlpha = opacity;
+
+            const gap = (size * (1 - scale)) / 2;
+            const tileSize = size * scale;
+            const px = x + gap;
+            const py = y + gap;
+            const radius = Math.max(4, tileSize * 0.18);
+
+            // Shadow / Base
+            ctx.fillStyle = colorObj.shadow;
+            ctx.beginPath();
+            ctx.roundRect(px, py + 2, tileSize, tileSize, radius);
+            ctx.fill();
+
+            // Main Face
+            ctx.fillStyle = colorObj.main;
+            ctx.beginPath();
+            ctx.roundRect(px, py, tileSize, tileSize, radius);
+            ctx.fill();
+
+            // Top Inner Highlight Bevel
+            ctx.fillStyle = colorObj.top;
+            ctx.beginPath();
+            ctx.roundRect(px + 2, py + 2, tileSize - 4, (tileSize - 4) * 0.35, [radius, radius, 0, 0]);
+            ctx.fill();
+
+            ctx.restore();
+        }
+
+        /* ==========================================================================
+           繪製 8x8 主棋盤與滿行滿列亮燈預覽
+           ========================================================================== */
+        function renderBoard() {
+            boardCtx.clearRect(0, 0, boardCanvas.width, boardCanvas.height);
+
+            // 1. 繪製底板網格背景
+            for (let r = 0; r < BOARD_SIZE; r++) {
+                for (let c = 0; c < BOARD_SIZE; c++) {
+                    const x = c * cellSize;
+                    const y = r * cellSize;
+                    const gap = cellSize * 0.05;
+                    const radius = Math.max(4, cellSize * 0.15);
+
+                    boardCtx.fillStyle = '#1e293b';
+                    boardCtx.beginPath();
+                    boardCtx.roundRect(x + gap, y + gap, cellSize - gap * 2, cellSize - gap * 2, radius);
+                    boardCtx.fill();
+                }
+            }
+
+            // 2. 繪製已放置的方塊
+            for (let r = 0; r < BOARD_SIZE; r++) {
+                for (let c = 0; c < BOARD_SIZE; c++) {
+                    if (grid[r][c]) {
+                        drawTile(boardCtx, c * cellSize, r * cellSize, cellSize, grid[r][c]);
+                    }
+                }
+            }
+
+            // 3. 繪製拖曳懸停半透明預覽與滿行/列亮燈閃爍
+            if (isDragging && hoverGridPos && isValidHover && dragBlock) {
+                const shape = dragBlock.shape;
+                const color = dragBlock.color;
+
+                // (A) 預覽放置位置 (半透明)
+                for (let r = 0; r < shape.length; r++) {
+                    for (let c = 0; c < shape[r].length; c++) {
+                        if (shape[r][c]) {
+                            const targetR = hoverGridPos.row + r;
+                            const targetC = hoverGridPos.col + c;
+                            if (targetR < BOARD_SIZE && targetC < BOARD_SIZE) {
+                                drawTile(boardCtx, targetC * cellSize, targetR * cellSize, cellSize, color, 0.45);
+                            }
+                        }
+                    }
+                }
+
+                // (B) 滿行 / 滿列閃爍亮燈 Warning Highlight
+                boardCtx.save();
+                boardCtx.fillStyle = 'rgba(255, 255, 255, 0.25)';
+                boardCtx.strokeStyle = '#38bdf8';
+                boardCtx.lineWidth = 2;
+
+                highlightLines.rows.forEach(r => {
+                    boardCtx.fillRect(0, r * cellSize, boardCanvas.width, cellSize);
+                    boardCtx.strokeRect(0, r * cellSize, boardCanvas.width, cellSize);
+                });
+                highlightLines.cols.forEach(c => {
+                    boardCtx.fillRect(c * cellSize, 0, cellSize, boardCanvas.height);
+                    boardCtx.strokeRect(c * cellSize, 0, cellSize, boardCanvas.height);
+                });
+                boardCtx.restore();
+            }
+
+            // 4. 繪製粒子特效
+            updateAndRenderParticles();
+        }
+
+        /* ==========================================================================
+           繪製下方 3 個待選小方塊
+           ========================================================================== */
+        function renderCandidates() {
+            for (let i = 0; i < 3; i++) {
+                const canvas = document.getElementById(`candidate${i}`);
+                const ctx = canvas.getContext('2d');
+                const slot = canvas.parentElement;
+
+                const rect = slot.getBoundingClientRect();
+                const dpr = window.devicePixelRatio || 1;
+                canvas.width = rect.width * dpr;
+                canvas.height = rect.height * dpr;
+
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+                const block = candidateBlocks[i];
+                if (block && !block.placed && !(isDragging && dragSlotIndex === i)) {
+                    const shape = block.shape;
+                    const rows = shape.length;
+                    const cols = shape[0].length;
+
+                    // 自動計算適配大小
+                    const maxDim = Math.max(rows, cols);
+                    const miniCellSize = Math.min((canvas.width * 0.75) / maxDim, (canvas.height * 0.75) / maxDim);
+
+                    const offsetX = (canvas.width - cols * miniCellSize) / 2;
+                    const offsetY = (canvas.height - rows * miniCellSize) / 2;
+
+                    for (let r = 0; r < rows; r++) {
+                        for (let c = 0; c < cols; c++) {
+                            if (shape[r][c]) {
+                                drawTile(ctx, offsetX + c * miniCellSize, offsetY + r * miniCellSize, miniCellSize, block.color);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        /* ==========================================================================
+           生成待選方塊邏輯
+           ========================================================================== */
+        function spawnCandidates() {
+            for (let i = 0; i < 3; i++) {
+                const randomShape = SHAPES[Math.floor(Math.random() * SHAPES.length)];
+                const randomColor = BLOCK_COLORS[Math.floor(Math.random() * BLOCK_COLORS.length)];
+                candidateBlocks[i] = {
+                    shape: randomShape,
+                    color: randomColor,
+                    placed: false
+                };
+            }
+            renderCandidates();
+            
+            // 每次生成新方塊時，立即檢測是否完全無法放入
+            if (checkGameOver()) {
+                triggerGameOver();
+            }
+        }
+
+        /* ==========================================================================
+           放置合法性驗證與檢測機制
+           ========================================================================== */
+        function canPlaceBlock(shape, startRow, startCol) {
+            for (let r = 0; r < shape.length; r++) {
+                for (let c = 0; c < shape[r].length; c++) {
+                    if (shape[r][c]) {
+                        const targetR = startRow + r;
+                        const targetC = startCol + c;
+
+                        // 邊界檢查
+                        if (targetR < 0 || targetR >= BOARD_SIZE || targetC < 0 || targetC >= BOARD_SIZE) {
+                            return false;
+                        }
+                        // 是否遭占用
+                        if (grid[targetR][targetC] !== null) {
+                            return false;
+                        }
+                    }
+                }
+            }
+            return true;
+        }
+
+        // 預測放下去後會觸發消除的行與列
+        function calculateLineClearsPredict(shape, startRow, startCol) {
+            const rowsToClear = [];
+            const colsToClear = [];
+
+            // 複製微型虛擬棋盤
+            const tempGrid = grid.map(row => [...row]);
+            for (let r = 0; r < shape.length; r++) {
+                for (let c = 0; c < shape[r].length; c++) {
+                    if (shape[r][c]) {
+                        tempGrid[startRow + r][startCol + c] = true;
+                    }
+                }
+            }
+
+            // 檢查行
+            for (let r = 0; r < BOARD_SIZE; r++) {
+                if (tempGrid[r].every(cell => cell !== null)) {
+                    rowsToClear.push(r);
+                }
+            }
+            // 檢查列
+            for (let c = 0; c < BOARD_SIZE; c++) {
+                let full = true;
+                for (let r = 0; r < BOARD_SIZE; r++) {
+                    if (tempGrid[r][c] === null) {
+                        full = false;
+                        break;
+                    }
+                }
+                if (full) colsToClear.push(c);
+            }
+
+            return { rows: rowsToClear, cols: colsToClear };
+        }
+
+        /* ==========================================================================
+           方塊消除、Combo 與計分處理
+           ========================================================================== */
+        function processClears() {
+            const rowsToClear = [];
+            const colsToClear = [];
+
+            // 檢查整行
+            for (let r = 0; r < BOARD_SIZE; r++) {
+                if (grid[r].every(cell => cell !== null)) {
+                    rowsToClear.push(r);
+                }
+            }
+            // 檢查整列
+            for (let c = 0; c < BOARD_SIZE; c++) {
+                let full = true;
+                for (let r = 0; r < BOARD_SIZE; r++) {
+                    if (grid[r][c] === null) {
+                        full = false;
+                        break;
+                    }
+                }
+                if (full) colsToClear.push(c);
+            }
+
+            const totalLinesCleared = rowsToClear.length + colsToClear.length;
+
+            if (totalLinesCleared > 0) {
+                comboCount++;
+                soundEngine.playClear(comboCount);
+
+                // 計算消除爆破中心 points，並產生碎裂粒子
+                const clearedCells = new Set();
+                rowsToClear.forEach(r => {
+                    for (let c = 0; c < BOARD_SIZE; c++) clearedCells.add(`${r},${c}`);
+                });
+                colsToClear.forEach(c => {
+                    for (let r = 0; r < BOARD_SIZE; r++) clearedCells.add(`${r},${c}`);
+                });
+
+                clearedCells.forEach(key => {
+                    const [r, c] = key.split(',').map(Number);
+                    const cellColor = grid[r][c] || { main: '#38bdf8' };
+                    spawnExplosionParticles(c * cellSize + cellSize / 2, r * cellSize + cellSize / 2, cellColor.main);
+                    grid[r][c] = null;
+                });
+
+                // 計分公式：每行/列 100 分，多重消除 bonus，Combo 加倍
+                const lineScore = totalLinesCleared * 100 * totalLinesCleared;
+                const comboBonus = comboCount > 1 ? (comboCount - 1) * 150 : 0;
+                const gainedScore = lineScore + comboBonus;
+
+                addScore(gainedScore);
+
+                // 觸發 Combo 漂浮 UI 提示
+                if (comboCount > 1 || totalLinesCleared > 1) {
+                    showComboUI(comboCount, gainedScore);
+                }
+            } else {
+                comboCount = 0;
+            }
+        }
+
+        /* ==========================================================================
+           爆破粒子動畫系統
+           ========================================================================== */
+        function spawnExplosionParticles(cx, cy, color) {
+            const count = 12;
+            for (let i = 0; i < count; i++) {
+                const angle = Math.random() * Math.PI * 2;
+                const speed = 2 + Math.random() * 6;
+                particles.push({
+                    x: cx,
+                    y: cy,
+                    vx: Math.cos(angle) * speed,
+                    vy: Math.sin(angle) * speed,
+                    size: 4 + Math.random() * 6,
+                    color: color,
+                    alpha: 1.0,
+                    decay: 0.02 + Math.random() * 0.03
+                });
+            }
+        }
+
+        function updateAndRenderParticles() {
+            const dpr = window.devicePixelRatio || 1;
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.x += p.vx;
+                p.y += p.vy;
+                p.vy += 0.15; // 重力
+                p.alpha -= p.decay;
+
+                if (p.alpha <= 0) {
+                    particles.splice(i, 1);
+                    continue;
+                }
+
+                boardCtx.save();
+                boardCtx.globalAlpha = p.alpha;
+                boardCtx.fillStyle = p.color;
+                boardCtx.beginPath();
+                boardCtx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+                boardCtx.fill();
+                boardCtx.restore();
+            }
+        }
+
+        /* ==========================================================================
+           COMBO 文字彈跳視覺提示
+           ========================================================================== */
+        function showComboUI(combo, points) {
+            const container = document.getElementById('comboContainer');
+            const el = document.createElement('div');
+            el.className = 'animate-combo flex flex-col items-center justify-center pointer-events-none drop-shadow-2xl';
+            el.innerHTML = `
+                <div class="text-3xl sm:text-5xl font-black italic tracking-wider text-transparent bg-clip-text bg-gradient-to-r from-amber-300 via-rose-400 to-purple-500">
+                    COMBO x${combo}!
+                </div>
+                <div class="text-sm sm:text-lg font-extrabold text-amber-300">
+                    +${points}
+                </div>
+            `;
+            container.appendChild(el);
+            setTimeout(() => {
+                if (el.parentNode) el.parentNode.removeChild(el);
+            }, 1000);
+        }
+
+        /* ==========================================================================
+           拖曳手勢控制 (Mouse & Touch Drag Engine)
+           ========================================================================== */
+        function startDrag(index, clientX, clientY) {
+            if (gameState !== 'PLAYING') return;
+            const block = candidateBlocks[index];
+            if (!block || block.placed) return;
+
+            soundEngine.init();
+            soundEngine.playPickup();
+
+            isDragging = true;
+            dragSlotIndex = index;
+            dragBlock = block;
+
+            // 在移動端，使拖曳中的方塊稍微上方偏移，避免手指遮擋
+            const isTouch = window.TouchEvent && event instanceof TouchEvent;
+            const offsetOffsetY = isTouch ? 70 : 0;
+
+            dragPos = { x: clientX, y: clientY - offsetOffsetY };
+
+            const dragCanvasEl = document.getElementById('dragCanvas');
+            dragCanvasEl.classList.remove('hidden');
+
+            renderCandidates();
+            updateDragPosition(clientX, clientY);
+        }
+
+        function updateDragPosition(clientX, clientY) {
+            if (!isDragging || !dragBlock) return;
+
+            const isTouch = window.TouchEvent && event instanceof TouchEvent;
+            const offsetOffsetY = isTouch ? 70 : 0;
+
+            dragPos = { x: clientX, y: clientY - offsetOffsetY };
+
+            // 1. 繪製懸浮拖曳 Canvas
+            const dpr = window.devicePixelRatio || 1;
+            dragCtx.clearRect(0, 0, dragCanvas.width, dragCanvas.height);
+
+            const shape = dragBlock.shape;
+            const rows = shape.length;
+            const cols = shape[0].length;
+            const dragCellSize = cellSize;
+
+            const totalW = cols * dragCellSize;
+            const totalH = rows * dragCellSize;
+
+            const drawX = dragPos.x * dpr - totalW / 2;
+            const drawY = dragPos.y * dpr - totalH / 2;
+
+            for (let r = 0; r < rows; r++) {
+                for (let c = 0; c < cols; c++) {
+                    if (shape[r][c]) {
+                        drawTile(dragCtx, drawX + c * dragCellSize, drawY + r * dragCellSize, dragCellSize, dragBlock.color, 0.9);
+                    }
+                }
+            }
+
+            // 2. 計算與主棋盤對齊的 Target Cell
+            const boardRect = boardCanvas.getBoundingClientRect();
+            const relativeX = dragPos.x - boardRect.left - (totalW / (2 * dpr));
+            const relativeY = dragPos.y - boardRect.top - (totalH / (2 * dpr));
+
+            const col = Math.round(relativeX / (boardRect.width / BOARD_SIZE));
+            const row = Math.round(relativeY / (boardRect.height / BOARD_SIZE));
+
+            if (canPlaceBlock(shape, row, col)) {
+                hoverGridPos = { row, col };
+                isValidHover = true;
+                highlightLines = calculateLineClearsPredict(shape, row, col);
+            } else {
+                hoverGridPos = null;
+                isValidHover = false;
+                highlightLines = { rows: [], cols: [] };
+            }
+
+            renderBoard();
+        }
+
+        function endDrag() {
+            if (!isDragging) return;
+
+            const dragCanvasEl = document.getElementById('dragCanvas');
+            dragCanvasEl.classList.add('hidden');
+
+            if (isValidHover && hoverGridPos && dragBlock) {
+                // 成功放置
+                soundEngine.playPlace();
+
+                const shape = dragBlock.shape;
+                const color = dragBlock.color;
+                let tileCount = 0;
+
+                for (let r = 0; r < shape.length; r++) {
+                    for (let c = 0; c < shape[r].length; c++) {
+                        if (shape[r][c]) {
+                            grid[hoverGridPos.row + r][hoverGridPos.col + c] = color;
+                            tileCount++;
+                        }
+                    }
+                }
+
+                // 放置基本得分
+                addScore(tileCount * 10);
+
+                // 標記待選方塊已放置
+                candidateBlocks[dragSlotIndex].placed = true;
+
+                // 處理消除與連擊
+                processClears();
+
+                // 檢查是否所有 3 個待選方塊都已使用
+                if (candidateBlocks.every(b => b.placed)) {
+                    spawnCandidates();
+                } else {
+                    // 檢查剩餘方塊是否無法放入
+                    if (checkGameOver()) {
+                        triggerGameOver();
+                    }
+                }
+
+            } else {
+                // 無效放置 (彈回原位)
+                soundEngine.playError();
+            }
+
+            // 重置拖曳狀態
+            isDragging = false;
+            dragSlotIndex = -1;
+            dragBlock = null;
+            hoverGridPos = null;
+            isValidHover = false;
+            highlightLines = { rows: [], cols: [] };
+
+            renderBoard();
+            renderCandidates();
+        }
+
+        /* ==========================================================================
+           事件監聽器綁定
+           ========================================================================== */
+        const slots = document.querySelectorAll('.candidate-slot');
+
+        slots.forEach(slot => {
+            const getIndex = () => parseInt(slot.getAttribute('data-slot-index'));
+
+            // Touch Events
+            slot.addEventListener('touchstart', (e) => {
+                e.preventDefault();
+                const touch = e.touches[0];
+                startDrag(getIndex(), touch.clientX, touch.clientY);
+            }, { passive: false });
+
+            // Mouse Events
+            slot.addEventListener('mousedown', (e) => {
+                startDrag(getIndex(), e.clientX, e.clientY);
+            });
+        });
+
+        window.addEventListener('touchmove', (e) => {
+            if (isDragging) {
+                const touch = e.touches[0];
+                updateDragPosition(touch.clientX, touch.clientY);
+            }
+        }, { passive: false });
+
+        window.addEventListener('mousemove', (e) => {
+            if (isDragging) {
+                updateDragPosition(e.clientX, e.clientY);
+            }
+        });
+
+        window.addEventListener('touchend', endDrag);
+        window.addEventListener('mouseup', endDrag);
+
+        /* ==========================================================================
+           GAMEOVER 嚴格檢測演算法
+           ========================================================================== */
+        function checkGameOver() {
+            const unplaced = candidateBlocks.filter(b => b && !b.placed);
+            if (unplaced.length === 0) return false;
+
+            // 遍歷所有尚未放置的待選方塊
+            for (let block of unplaced) {
+                const shape = block.shape;
+                // 嘗試棋盤上每一個可能的 (row, col)
+                for (let r = 0; r < BOARD_SIZE; r++) {
+                    for (let c = 0; c < BOARD_SIZE; c++) {
+                        if (canPlaceBlock(shape, r, c)) {
+                            return false; // 只要有任何一個可放，就還沒 GameOver!
+                        }
+                    }
+                }
+            }
+            return true; // 所有剩餘方塊皆無法放入！
+        }
+
+        function triggerGameOver() {
+            gameState = 'GAMEOVER';
+            soundEngine.playGameOver();
+
+            const isNewBest = score > bestScore;
+            if (isNewBest) {
+                bestScore = score;
+                localStorage.setItem('block_blast_high_score', bestScore.toString());
+                document.getElementById('newHighscoreBadge').classList.remove('hidden');
+            } else {
+                document.getElementById('newHighscoreBadge').classList.add('hidden');
+            }
+
+            document.getElementById('finalScore').innerText = score;
+            document.getElementById('finalBestScore').innerText = bestScore;
+            document.getElementById('bestScore').innerText = bestScore;
+
+            document.getElementById('gameOverOverlay').classList.remove('hidden');
+        }
+
+        /* ==========================================================================
+           計分與狀態管理
+           ========================================================================== */
+        function addScore(pts) {
+            score += pts;
+            document.getElementById('currentScore').innerText = score;
+            if (score > bestScore) {
+                bestScore = score;
+                document.getElementById('bestScore').innerText = bestScore;
+            }
+        }
+
+        function resetGame() {
+            grid = Array(BOARD_SIZE).fill(null).map(() => Array(BOARD_SIZE).fill(null));
+            score = 0;
+            comboCount = 0;
+            gameState = 'PLAYING';
+
+            document.getElementById('currentScore').innerText = '0';
+            document.getElementById('bestScore').innerText = bestScore;
+
+            document.getElementById('startOverlay').classList.add('hidden');
+            document.getElementById('pauseOverlay').classList.add('hidden');
+            document.getElementById('gameOverOverlay').classList.add('hidden');
+
+            spawnCandidates();
+            renderBoard();
+        }
+
+        // 按鈕控制
+        document.getElementById('startGameBtn').addEventListener('click', () => {
+            soundEngine.init();
+            resetGame();
+        });
+
+        document.getElementById('pauseBtn').addEventListener('click', () => {
+            if (gameState === 'PLAYING') {
+                gameState = 'PAUSED';
+                document.getElementById('pauseOverlay').classList.remove('hidden');
+            }
+        });
+
+        document.getElementById('resumeBtn').addEventListener('click', () => {
+            if (gameState === 'PAUSED') {
+                gameState = 'PLAYING';
+                document.getElementById('pauseOverlay').classList.add('hidden');
+            }
+        });
+
+        document.getElementById('restartFromPauseBtn').addEventListener('click', resetGame);
+        document.getElementById('restartBtn').addEventListener('click', resetGame);
+
+        // 音效開關
+        const soundToggleBtn = document.getElementById('soundToggleBtn');
+        const soundIcon = document.getElementById('soundIcon');
+        soundToggleBtn.addEventListener('click', () => {
+            soundEngine.muted = !soundEngine.muted;
+            if (soundEngine.muted) {
+                soundIcon.className = 'fa-solid fa-volume-xmark text-rose-400';
+            } else {
+                soundIcon.className = 'fa-solid fa-volume-high text-slate-300';
+                soundEngine.init();
+            }
+        });
+
+        /* ==========================================================================
+           主繪製循環 (Game Loop)
+           ========================================================================== */
+        function gameLoop() {
+            renderBoard();
+            requestAnimationFrame(gameLoop);
+        }
+
+        window.onload = () => {
+            document.getElementById('bestScore').innerText = bestScore;
+            resizeBoard();
+            requestAnimationFrame(gameLoop);
+        };
+    </script>
+</body>
+</html>

@@ -1,0 +1,785 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>霓虹太空射手 Neon Space Shooter</title>
+    <style>
+        :root {
+            --neon-blue: #00f3ff;
+            --neon-pink: #ff00ea;
+            --neon-yellow: #faff00;
+            --bg-color: #050510;
+        }
+
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            background-color: var(--bg-color);
+            color: white;
+            font-family: 'Courier New', Courier, monospace;
+            overflow: hidden;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        #game-container {
+            position: relative;
+            width: 100%;
+            max-width: 400px; /* 桌機最大寬度 */
+            aspect-ratio: 2 / 3; /* 固定長寬比 */
+            background-color: #000;
+            box-shadow: 0 0 20px rgba(0, 243, 255, 0.2);
+            overflow: hidden;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            /* 讓 Canvas 在螢幕震動時可以稍微超出容器避免穿幫 */
+            transform-origin: center center;
+        }
+
+        /* UI 覆蓋層共用樣式 */
+        .overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            background: rgba(5, 5, 16, 0.85);
+            z-index: 10;
+            text-align: center;
+            transition: opacity 0.3s;
+        }
+
+        .hidden {
+            display: none !important;
+        }
+
+        h1 {
+            color: var(--neon-blue);
+            text-shadow: 0 0 10px var(--neon-blue);
+            font-size: 2rem;
+            margin-bottom: 10px;
+            text-transform: uppercase;
+        }
+
+        h2 {
+            color: var(--neon-pink);
+            text-shadow: 0 0 10px var(--neon-pink);
+            font-size: 1.5rem;
+            margin-bottom: 20px;
+        }
+
+        p {
+            font-size: 1rem;
+            margin: 5px 0;
+            color: #ddd;
+        }
+
+        .btn {
+            margin-top: 30px;
+            padding: 12px 30px;
+            font-size: 1.2rem;
+            font-family: inherit;
+            font-weight: bold;
+            color: var(--bg-color);
+            background-color: var(--neon-blue);
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            box-shadow: 0 0 15px var(--neon-blue);
+            transition: all 0.2s;
+        }
+
+        .btn:hover, .btn:active {
+            background-color: #fff;
+            box-shadow: 0 0 25px var(--neon-blue);
+            transform: scale(1.05);
+        }
+
+        /* HUD 抬頭顯示器 */
+        #hud {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            padding: 15px;
+            display: flex;
+            justify-content: space-between;
+            box-sizing: border-box;
+            z-index: 5;
+            pointer-events: none; /* 讓點擊穿透 */
+        }
+
+        .hud-text {
+            font-size: 1.2rem;
+            font-weight: bold;
+            color: white;
+            text-shadow: 0 0 5px var(--neon-blue);
+        }
+
+        #lives-container {
+            color: var(--neon-pink);
+            text-shadow: 0 0 5px var(--neon-pink);
+        }
+
+        /* 閃爍效果 (玩家受傷無敵時) */
+        @keyframes flash {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.3; }
+        }
+        .invincible-flash {
+            animation: flash 0.15s infinite;
+        }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <!-- HUD -->
+    <div id="hud" class="hidden">
+        <div class="hud-text">SCORE: <span id="score-display">0</span></div>
+        <div class="hud-text" id="lives-container">♥♥♥</div>
+    </div>
+
+    <!-- 遊戲畫布 -->
+    <canvas id="gameCanvas" width="400" height="600"></canvas>
+
+    <!-- 開始畫面 -->
+    <div id="start-screen" class="overlay">
+        <h1>Neon Shooter</h1>
+        <p>High Score: <span id="high-score-display">0</span></p>
+        <p style="margin-top:20px; font-size: 0.9rem;">
+            [電腦] 左右方向鍵/A,D 移動 | 組合鍵 Space 射擊<br>
+            [手機] 按住螢幕拖曳移動並自動射擊
+        </p>
+        <button class="btn" id="start-btn">START MISSION</button>
+    </div>
+
+    <!-- 暫停畫面 -->
+    <div id="pause-screen" class="overlay hidden">
+        <h2>PAUSED</h2>
+        <p>Press 'P' or ESC to Resume</p>
+        <button class="btn" id="resume-btn">RESUME</button>
+    </div>
+
+    <!-- 結束畫面 -->
+    <div id="game-over-screen" class="overlay hidden">
+        <h1 style="color: var(--neon-pink); text-shadow: 0 0 10px var(--neon-pink);">GAME OVER</h1>
+        <p>Final Score: <span id="final-score">0</span></p>
+        <p id="new-record-msg" class="hidden" style="color: var(--neon-yellow); font-weight: bold; text-shadow: 0 0 5px var(--neon-yellow);">NEW HIGH SCORE!</p>
+        <button class="btn" id="restart-btn">PLAY AGAIN</button>
+    </div>
+</div>
+
+<script>
+    // --- 系統設定與全域變數 ---
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    
+    // UI 元素
+    const ui = {
+        start: document.getElementById('start-screen'),
+        pause: document.getElementById('pause-screen'),
+        gameOver: document.getElementById('game-over-screen'),
+        hud: document.getElementById('hud'),
+        score: document.getElementById('score-display'),
+        lives: document.getElementById('lives-container'),
+        highScore: document.getElementById('high-score-display'),
+        finalScore: document.getElementById('final-score'),
+        newRecordMsg: document.getElementById('new-record-msg')
+    };
+
+    // 遊戲狀態與資料
+    const STATE = { START: 0, PLAYING: 1, PAUSED: 2, GAMEOVER: 3 };
+    let currentState = STATE.START;
+    
+    let score = 0;
+    let highScore = localStorage.getItem('neonShooterHighScore') || 0;
+    ui.highScore.innerText = highScore;
+
+    let frames = 0;
+    let lastTime = 0;
+    let screenShakeTime = 0;
+    
+    // 實體陣列
+    let player;
+    let bullets = [];
+    let enemies = [];
+    let particles = [];
+    let stars = [];
+
+    // 輸入控制
+    const keys = {
+        ArrowLeft: false, ArrowRight: false, 
+        a: false, d: false, 
+        Space: false
+    };
+    
+    let isTouching = false;
+    let touchTargetX = canvas.width / 2;
+
+    // --- Web Audio API (音效管理) ---
+    let audioCtx = null;
+    const soundEnabled = true;
+
+    function initAudio() {
+        if (!audioCtx) {
+            audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+        if (audioCtx.state === 'suspended') {
+            audioCtx.resume();
+        }
+    }
+
+    const Sound = {
+        playTone: (freq, type, duration, vol=0.1) => {
+            if (!audioCtx || !soundEnabled) return;
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = type;
+            osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+            
+            gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + duration);
+            
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start();
+            osc.stop(audioCtx.currentTime + duration);
+        },
+        shoot: () => Sound.playTone(880, 'square', 0.1, 0.05), // 短促高頻
+        hit: () => Sound.playTone(150, 'sawtooth', 0.15, 0.1), // 清脆短音
+        damage: () => Sound.playTone(100, 'square', 0.3, 0.2), // 受傷低頻
+        explosion: () => Sound.playTone(50, 'sawtooth', 0.5, 0.2), // 爆炸低沉
+        gameOver: () => {
+            if(!audioCtx) return;
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(400, audioCtx.currentTime);
+            osc.frequency.exponentialRampToValueAtTime(50, audioCtx.currentTime + 1.5);
+            gain.gain.setValueAtTime(0.2, audioCtx.currentTime);
+            gain.gain.linearRampToValueAtTime(0.01, audioCtx.currentTime + 1.5);
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start();
+            osc.stop(audioCtx.currentTime + 1.5);
+        }
+    };
+
+    // --- 遊戲物件類別定義 ---
+    class Player {
+        constructor() {
+            this.w = 30;
+            this.h = 40;
+            this.x = canvas.width / 2;
+            this.y = canvas.height - this.h - 20;
+            this.speed = 300; // pixels per second
+            this.color = '#00f3ff';
+            this.lives = 3;
+            this.shootTimer = 0;
+            this.shootInterval = 0.15; // 射擊間隔(秒)
+            this.invincibleTimer = 0;
+        }
+
+        update(dt) {
+            // 移動邏輯 (鍵盤)
+            if (keys.ArrowLeft || keys.a) this.x -= this.speed * dt;
+            if (keys.ArrowRight || keys.d) this.x += this.speed * dt;
+            
+            // 移動邏輯 (觸控/滑鼠跟隨)
+            if (isTouching) {
+                // 讓飛船平滑朝向觸控點移動
+                const dx = touchTargetX - this.x;
+                if (Math.abs(dx) > 2) {
+                    this.x += dx * 10 * dt;
+                }
+            }
+
+            // 邊界限制
+            if (this.x < this.w / 2) this.x = this.w / 2;
+            if (this.x > canvas.width - this.w / 2) this.x = canvas.width - this.w / 2;
+
+            // 射擊邏輯
+            this.shootTimer -= dt;
+            if ((keys.Space || isTouching) && this.shootTimer <= 0) {
+                this.shoot();
+                this.shootTimer = this.shootInterval;
+            }
+
+            // 無敵計時
+            if (this.invincibleTimer > 0) {
+                this.invincibleTimer -= dt;
+                canvas.classList.add('invincible-flash');
+            } else {
+                canvas.classList.remove('invincible-flash');
+            }
+        }
+
+        shoot() {
+            bullets.push(new Bullet(this.x, this.y - this.h/2));
+            Sound.shoot();
+        }
+
+        takeDamage() {
+            if (this.invincibleTimer > 0) return;
+            
+            this.lives--;
+            updateHUD();
+            screenShakeTime = 0.3;
+            createParticles(this.x, this.y, this.color, 20);
+            
+            if (this.lives <= 0) {
+                Sound.gameOver();
+                endGame();
+            } else {
+                Sound.damage();
+                this.invincibleTimer = 1.5; // 無敵 1.5 秒
+            }
+        }
+
+        draw() {
+            if (this.invincibleTimer > 0 && Math.floor(Date.now() / 100) % 2 === 0) {
+                return; // 閃爍效果
+            }
+            
+            ctx.save();
+            ctx.translate(this.x, this.y);
+            
+            // 繪製太空船 (三角形)
+            ctx.beginPath();
+            ctx.moveTo(0, -this.h / 2); // 頂點
+            ctx.lineTo(this.w / 2, this.h / 2); // 右下
+            ctx.lineTo(0, this.h / 4); // 底部內凹
+            ctx.lineTo(-this.w / 2, this.h / 2); // 左下
+            ctx.closePath();
+            
+            ctx.fillStyle = '#111';
+            ctx.fill();
+            ctx.lineWidth = 2;
+            ctx.strokeStyle = this.color;
+            ctx.shadowBlur = 15;
+            ctx.shadowColor = this.color;
+            ctx.stroke();
+            
+            // 引擎火焰
+            if (keys.ArrowLeft || keys.ArrowRight || keys.a || keys.d || isTouching) {
+                ctx.beginPath();
+                ctx.moveTo(-5, this.h/4 + 2);
+                ctx.lineTo(0, this.h/2 + Math.random() * 10);
+                ctx.lineTo(5, this.h/4 + 2);
+                ctx.fillStyle = '#ff9900';
+                ctx.shadowColor = '#ff9900';
+                ctx.fill();
+            }
+            
+            ctx.restore();
+        }
+    }
+
+    class Bullet {
+        constructor(x, y) {
+            this.x = x;
+            this.y = y;
+            this.w = 4;
+            this.h = 15;
+            this.speed = 600;
+            this.color = '#faff00';
+            this.markedForDeletion = false;
+        }
+        update(dt) {
+            this.y -= this.speed * dt;
+            if (this.y < -this.h) this.markedForDeletion = true;
+        }
+        draw() {
+            ctx.save();
+            ctx.fillStyle = this.color;
+            ctx.shadowBlur = 10;
+            ctx.shadowColor = this.color;
+            ctx.fillRect(this.x - this.w/2, this.y, this.w, this.h);
+            ctx.restore();
+        }
+    }
+
+    class Enemy {
+        constructor() {
+            this.w = 25 + Math.random() * 15;
+            this.h = this.w;
+            this.x = Math.random() * (canvas.width - this.w) + this.w/2;
+            this.y = -this.h;
+            // 隨時間增加下落速度與血量
+            const difficultyMultiplier = 1 + (score / 1000);
+            this.speed = (100 + Math.random() * 100) * difficultyMultiplier;
+            this.hp = Math.random() > 0.8 ? 2 : 1; // 20% 機率血量較多
+            
+            this.color = this.hp > 1 ? '#ff00ea' : '#ff3333';
+            this.markedForDeletion = false;
+            this.angle = 0;
+            this.rotSpeed = (Math.random() - 0.5) * 5;
+        }
+        update(dt) {
+            this.y += this.speed * dt;
+            this.angle += this.rotSpeed * dt;
+            // 超出底線移除 (無懲罰)
+            if (this.y > canvas.height + this.h) this.markedForDeletion = true;
+        }
+        draw() {
+            ctx.save();
+            ctx.translate(this.x, this.y);
+            ctx.rotate(this.angle);
+            
+            ctx.beginPath();
+            ctx.moveTo(0, -this.h/2);
+            ctx.lineTo(this.w/2, 0);
+            ctx.lineTo(0, this.h/2);
+            ctx.lineTo(-this.w/2, 0);
+            ctx.closePath();
+            
+            ctx.strokeStyle = this.color;
+            ctx.lineWidth = 2;
+            ctx.shadowBlur = 10;
+            ctx.shadowColor = this.color;
+            ctx.stroke();
+            
+            // 如果血量大於1，中心畫個小核
+            if(this.hp > 1) {
+                ctx.fillStyle = this.color;
+                ctx.fillRect(-3, -3, 6, 6);
+            }
+            
+            ctx.restore();
+        }
+    }
+
+    class Particle {
+        constructor(x, y, color) {
+            this.x = x;
+            this.y = y;
+            const angle = Math.random() * Math.PI * 2;
+            const velocity = Math.random() * 150 + 50;
+            this.vx = Math.cos(angle) * velocity;
+            this.vy = Math.sin(angle) * velocity;
+            this.size = Math.random() * 3 + 1;
+            this.life = 1.0;
+            this.color = color;
+            this.markedForDeletion = false;
+        }
+        update(dt) {
+            this.x += this.vx * dt;
+            this.y += this.vy * dt;
+            this.life -= dt * 2; // 0.5秒壽命
+            if (this.life <= 0) this.markedForDeletion = true;
+        }
+        draw() {
+            ctx.save();
+            ctx.globalAlpha = this.life;
+            ctx.fillStyle = this.color;
+            ctx.shadowBlur = 5;
+            ctx.shadowColor = this.color;
+            ctx.beginPath();
+            ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+        }
+    }
+
+    class Star {
+        constructor() {
+            this.x = Math.random() * canvas.width;
+            this.y = Math.random() * canvas.height;
+            this.size = Math.random() * 2;
+            this.speed = (Math.random() * 50 + 20);
+            this.color = `rgba(255, 255, 255, ${Math.random()})`;
+        }
+        update(dt, speedBoost = 1) {
+            this.y += this.speed * dt * speedBoost;
+            if (this.y > canvas.height) {
+                this.y = 0;
+                this.x = Math.random() * canvas.width;
+            }
+        }
+        draw() {
+            ctx.fillStyle = this.color;
+            ctx.fillRect(this.x, this.y, this.size, this.size);
+        }
+    }
+
+    // --- 工具與控制器 ---
+    function createParticles(x, y, color, count=10) {
+        for(let i=0; i<count; i++) {
+            particles.push(new Particle(x, y, color));
+        }
+    }
+
+    // AABB 碰撞檢測 (考量中心點定位)
+    function checkCollision(rect1, rect2) {
+        return (rect1.x - rect1.w/2 < rect2.x + rect2.w/2 &&
+                rect1.x + rect1.w/2 > rect2.x - rect2.w/2 &&
+                rect1.y - rect1.h/2 < rect2.y + rect2.h/2 &&
+                rect1.y + rect1.h/2 > rect2.y - rect2.h/2);
+    }
+
+    function updateHUD() {
+        ui.score.innerText = score;
+        let hearts = '';
+        for(let i=0; i<player.lives; i++) hearts += '♥';
+        ui.lives.innerText = hearts;
+    }
+
+    // 鍵盤監聽
+    window.addEventListener('keydown', e => {
+        if (keys.hasOwnProperty(e.key)) keys[e.key] = true;
+        if (e.code === 'Space') keys.Space = true;
+        
+        // 暫停控制
+        if ((e.key === 'p' || e.key === 'P' || e.key === 'Escape') && currentState !== STATE.START && currentState !== STATE.GAMEOVER) {
+            togglePause();
+        }
+        // 重來控制
+        if (e.key === 'Enter' && currentState === STATE.GAMEOVER) {
+            initGame();
+        }
+    });
+
+    window.addEventListener('keyup', e => {
+        if (keys.hasOwnProperty(e.key)) keys[e.key] = false;
+        if (e.code === 'Space') keys.Space = false;
+    });
+
+    // 觸控與滑鼠監聽
+    const gameContainer = document.getElementById('game-container');
+    
+    function handlePointerDown(e) {
+        if (currentState !== STATE.PLAYING) return;
+        isTouching = true;
+        updatePointerPos(e);
+    }
+    
+    function handlePointerMove(e) {
+        if (!isTouching || currentState !== STATE.PLAYING) return;
+        updatePointerPos(e);
+    }
+    
+    function handlePointerUp() {
+        isTouching = false;
+    }
+
+    function updatePointerPos(e) {
+        e.preventDefault();
+        const rect = canvas.getBoundingClientRect();
+        // 支援 Touch 與 Mouse Event
+        const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+        // 計算實際 Canvas 內的相對座標 (考慮縮放)
+        const scaleX = canvas.width / rect.width;
+        touchTargetX = (clientX - rect.left) * scaleX;
+    }
+
+    gameContainer.addEventListener('mousedown', handlePointerDown);
+    gameContainer.addEventListener('mousemove', handlePointerMove);
+    window.addEventListener('mouseup', handlePointerUp);
+    
+    gameContainer.addEventListener('touchstart', handlePointerDown, {passive: false});
+    gameContainer.addEventListener('touchmove', handlePointerMove, {passive: false});
+    window.addEventListener('touchend', handlePointerUp);
+
+    // 按鈕綁定
+    document.getElementById('start-btn').addEventListener('click', () => {
+        initAudio();
+        initGame();
+    });
+    document.getElementById('resume-btn').addEventListener('click', togglePause);
+    document.getElementById('restart-btn').addEventListener('click', initGame);
+
+    // --- 主遊戲流程 ---
+    
+    // 背景星星初始化
+    for(let i=0; i<70; i++) stars.push(new Star());
+
+    let enemySpawnTimer = 0;
+
+    function initGame() {
+        player = new Player();
+        bullets = [];
+        enemies = [];
+        particles = [];
+        score = 0;
+        frames = 0;
+        enemySpawnTimer = 0;
+        screenShakeTime = 0;
+        keys.Space = false; // 避免重啟立刻開火
+        
+        updateHUD();
+        
+        ui.start.classList.add('hidden');
+        ui.gameOver.classList.add('hidden');
+        ui.pause.classList.add('hidden');
+        ui.hud.classList.remove('hidden');
+        
+        currentState = STATE.PLAYING;
+        lastTime = performance.now();
+        requestAnimationFrame(gameLoop);
+    }
+
+    function togglePause() {
+        if (currentState === STATE.PLAYING) {
+            currentState = STATE.PAUSED;
+            ui.pause.classList.remove('hidden');
+        } else if (currentState === STATE.PAUSED) {
+            currentState = STATE.PLAYING;
+            ui.pause.classList.add('hidden');
+            lastTime = performance.now(); // 重置時間差避免恢復後瞬間移動過大
+            requestAnimationFrame(gameLoop);
+        }
+    }
+
+    function endGame() {
+        currentState = STATE.GAMEOVER;
+        ui.hud.classList.add('hidden');
+        ui.gameOver.classList.remove('hidden');
+        ui.finalScore.innerText = score;
+        
+        if (score > highScore) {
+            highScore = score;
+            localStorage.setItem('neonShooterHighScore', highScore);
+            ui.newRecordMsg.classList.remove('hidden');
+            ui.highScore.innerText = highScore;
+        } else {
+            ui.newRecordMsg.classList.add('hidden');
+        }
+    }
+
+    function gameLoop(timestamp) {
+        if (currentState !== STATE.PLAYING) return;
+
+        // 計算 Delta Time (秒)，並限制最大值防延遲跳躍
+        let dt = (timestamp - lastTime) / 1000;
+        if (dt > 0.1) dt = 0.1; 
+        lastTime = timestamp;
+
+        update(dt);
+        draw();
+
+        requestAnimationFrame(gameLoop);
+    }
+
+    function update(dt) {
+        // 更新玩家
+        player.update(dt);
+
+        // 敵人生成邏輯 (隨時間與分數加快)
+        enemySpawnTimer -= dt;
+        let spawnInterval = Math.max(0.3, 1.5 - (score * 0.005));
+        if (enemySpawnTimer <= 0) {
+            enemies.push(new Enemy());
+            enemySpawnTimer = spawnInterval;
+        }
+
+        // 更新星空 (前進速度稍微加快)
+        stars.forEach(star => star.update(dt, player.speed/100));
+
+        // 更新子彈
+        bullets.forEach(b => b.update(dt));
+        
+        // 更新敵人
+        enemies.forEach(e => e.update(dt));
+        
+        // 更新粒子
+        particles.forEach(p => p.update(dt));
+
+        // 碰撞偵測 (子彈 vs 敵人)
+        bullets.forEach(bullet => {
+            enemies.forEach(enemy => {
+                if (!bullet.markedForDeletion && !enemy.markedForDeletion && checkCollision(bullet, enemy)) {
+                    bullet.markedForDeletion = true;
+                    enemy.hp--;
+                    
+                    if (enemy.hp <= 0) {
+                        enemy.markedForDeletion = true;
+                        createParticles(enemy.x, enemy.y, enemy.color, 15);
+                        Sound.hit();
+                        score += 10;
+                        updateHUD();
+                    } else {
+                        // 擊中但未死
+                        createParticles(enemy.x, enemy.y, '#fff', 3);
+                        Sound.hit(); // 可以做不同聲音，這裡先共用
+                    }
+                }
+            });
+        });
+
+        // 碰撞偵測 (玩家 vs 敵人)
+        enemies.forEach(enemy => {
+            if (!enemy.markedForDeletion && checkCollision(player, enemy)) {
+                enemy.markedForDeletion = true;
+                createParticles(enemy.x, enemy.y, enemy.color, 20);
+                player.takeDamage();
+            }
+        });
+
+        // 清理記憶體 (移除被標記的物件)
+        bullets = bullets.filter(b => !b.markedForDeletion);
+        enemies = enemies.filter(e => !e.markedForDeletion);
+        particles = particles.filter(p => !p.markedForDeletion);
+        
+        // 螢幕震動計時
+        if (screenShakeTime > 0) {
+            screenShakeTime -= dt;
+        }
+    }
+
+    function draw() {
+        // 繪製背景 (帶有輕微殘影效果，增強速度感)
+        ctx.fillStyle = 'rgba(5, 5, 16, 0.5)';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        ctx.save();
+        
+        // 螢幕震動效果
+        if (screenShakeTime > 0) {
+            const magnitude = 5;
+            const dx = (Math.random() - 0.5) * magnitude;
+            const dy = (Math.random() - 0.5) * magnitude;
+            ctx.translate(dx, dy);
+        }
+
+        // 渲染順序：星星 -> 粒子 -> 子彈 -> 敵人 -> 玩家
+        stars.forEach(star => star.draw());
+        particles.forEach(p => p.draw());
+        bullets.forEach(b => b.draw());
+        enemies.forEach(e => e.draw());
+        player.draw();
+
+        ctx.restore();
+    }
+
+    // 初始化背景圖 (在按 START 前先跑動星空)
+    function idleLoop() {
+        if(currentState === STATE.START) {
+            ctx.fillStyle = 'var(--bg-color)';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            stars.forEach(star => {
+                star.update(0.016, 0.5);
+                star.draw();
+            });
+            requestAnimationFrame(idleLoop);
+        }
+    }
+    idleLoop();
+
+</script>
+</body>
+</html>

@@ -1,0 +1,933 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>弓箭神射手</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            /* 防止行動裝置選取文字或滑動網頁 */
+            touch-action: none;
+            user-select: none;
+            background-color: #87CEEB;
+        }
+
+        /* 遊戲背景：藍天綠地漸層 */
+        #game-container {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(to bottom, #4facfe 0%, #00f2fe 50%, #43e97b 50%, #38f9d7 100%);
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            position: absolute;
+            top: 0;
+            left: 0;
+            z-index: 10;
+        }
+
+        /* UI 層級，確保在 Canvas 之上 */
+        .ui-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 20;
+            pointer-events: none; /* 讓點擊事件穿透到 Canvas */
+            display: flex;
+            flex-direction: column;
+        }
+
+        .interactive {
+            pointer-events: auto;
+        }
+
+        /* 玻璃擬態 UI 面板 */
+        .glass-panel {
+            background: rgba(255, 255, 255, 0.2);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.3);
+            box-shadow: 0 8px 32px 0 rgba(31, 38, 135, 0.37);
+        }
+        
+        .btn {
+            transition: all 0.2s ease-in-out;
+        }
+        .btn:hover {
+            transform: scale(1.05);
+        }
+        .btn:active {
+            transform: scale(0.95);
+        }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- 遊戲進行中的 HUD (抬頭顯示器) -->
+    <div id="hud" class="ui-layer hidden p-4 sm:p-6 flex-row justify-between items-start">
+        <div class="glass-panel rounded-xl p-3 sm:p-4 flex flex-col gap-1 sm:gap-2 min-w-[120px]">
+            <div class="text-white text-sm sm:text-base font-bold drop-shadow-md">得分 SCORE</div>
+            <div id="score-display" class="text-yellow-300 text-3xl sm:text-4xl font-extrabold drop-shadow-lg">0</div>
+        </div>
+        
+        <div class="flex flex-col gap-3 sm:gap-4 items-end">
+            <div class="glass-panel rounded-xl p-2 sm:p-3 flex items-center gap-2">
+                <span class="text-white font-bold drop-shadow-md">最高分:</span>
+                <span id="high-score-display" class="text-green-300 font-bold drop-shadow-md">0</span>
+            </div>
+            <div class="glass-panel rounded-xl p-2 sm:p-3 flex items-center gap-2">
+                <span class="text-white font-bold drop-shadow-md">剩餘箭矢:</span>
+                <div class="flex items-center gap-1">
+                    <span id="arrows-display" class="text-red-400 text-2xl font-extrabold drop-shadow-md">10</span>
+                    <span class="text-white">🏹</span>
+                </div>
+            </div>
+            <!-- 暫停按鈕 -->
+            <button id="pause-btn" class="interactive mt-2 bg-white/30 hover:bg-white/50 text-white rounded-full w-10 h-10 flex items-center justify-center backdrop-blur-md border border-white/50 shadow-lg btn">
+                ⏸️
+            </button>
+        </div>
+    </div>
+
+    <!-- 開始畫面 -->
+    <div id="start-screen" class="ui-layer interactive items-center justify-center bg-black/40 backdrop-blur-sm">
+        <div class="glass-panel rounded-3xl p-8 max-w-md w-[90%] text-center flex flex-col items-center">
+            <h1 class="text-4xl sm:text-5xl font-extrabold text-white mb-2 drop-shadow-[0_2px_2px_rgba(0,0,0,0.8)]">🏹 弓箭神射手</h1>
+            <p class="text-blue-100 mb-8 font-medium">Archery Master</p>
+            
+            <div class="bg-black/20 rounded-xl p-4 mb-8 text-left text-white/90 text-sm sm:text-base">
+                <h3 class="font-bold mb-2 text-yellow-300">🎯 玩法說明：</h3>
+                <ul class="list-disc pl-5 space-y-1">
+                    <li>在畫面上<span class="text-green-300 font-bold">按住並向後拖曳</span>來拉弓。</li>
+                    <li>拖曳距離決定力度，角度決定拋物線。</li>
+                    <li>觀察預測輔助線，放開即可射出箭矢。</li>
+                    <li>射中紅心獲得最高 50 分！</li>
+                    <li>每局共有 10 支箭矢。</li>
+                </ul>
+            </div>
+
+            <button id="start-btn" class="btn w-full bg-gradient-to-r from-green-400 to-blue-500 hover:from-green-500 hover:to-blue-600 text-white font-bold text-xl py-4 px-8 rounded-2xl shadow-lg border-2 border-white/50">
+                點擊開始遊戲
+            </button>
+        </div>
+    </div>
+
+    <!-- 暫停畫面 -->
+    <div id="pause-screen" class="ui-layer interactive hidden items-center justify-center bg-black/60 backdrop-blur-md">
+        <div class="text-center">
+            <h2 class="text-5xl font-bold text-white mb-8 drop-shadow-lg">遊戲暫停</h2>
+            <button id="resume-btn" class="btn bg-green-500 hover:bg-green-600 text-white font-bold text-xl py-3 px-10 rounded-full shadow-lg border-2 border-white/50">
+                繼續遊戲 ▶️
+            </button>
+        </div>
+    </div>
+
+    <!-- 結算畫面 (Game Over) -->
+    <div id="game-over-screen" class="ui-layer interactive hidden items-center justify-center bg-black/70 backdrop-blur-md">
+        <div class="glass-panel rounded-3xl p-8 max-w-md w-[90%] text-center">
+            <h2 class="text-4xl font-extrabold text-white mb-6 drop-shadow-lg">遊戲結束</h2>
+            
+            <div class="bg-black/30 rounded-2xl p-6 mb-8 border border-white/20">
+                <p class="text-gray-300 text-lg mb-1">本次得分</p>
+                <div id="final-score" class="text-5xl font-black text-yellow-400 drop-shadow-md mb-4">0</div>
+                
+                <div class="h-px w-full bg-white/20 my-4"></div>
+                
+                <p class="text-gray-300 text-sm mb-1">歷史最高分</p>
+                <div id="final-high-score" class="text-2xl font-bold text-green-400">0</div>
+            </div>
+
+            <button id="restart-btn" class="btn w-full bg-gradient-to-r from-orange-400 to-red-500 hover:from-orange-500 hover:to-red-600 text-white font-bold text-xl py-4 px-8 rounded-2xl shadow-lg border-2 border-white/50">
+                再來一局 🔄
+            </button>
+        </div>
+    </div>
+</div>
+
+<script>
+    // === 音效系統 (使用 Web Audio API 合成) ===
+    class AudioSystem {
+        constructor() {
+            this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+            this.enabled = true;
+        }
+
+        resume() {
+            if (this.ctx.state === 'suspended') {
+                this.ctx.resume();
+            }
+        }
+
+        // 輔助函式：產生聲音
+        playTone(freq, type, duration, vol = 0.1, slideFreq = null) {
+            if (!this.enabled) return;
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            
+            osc.type = type;
+            osc.frequency.setValueAtTime(freq, this.ctx.currentTime);
+            
+            if (slideFreq) {
+                osc.frequency.exponentialRampToValueAtTime(slideFreq, this.ctx.currentTime + duration);
+            }
+
+            // 音量包絡線 (Attack, Decay)
+            gain.gain.setValueAtTime(0, this.ctx.currentTime);
+            gain.gain.linearRampToValueAtTime(vol, this.ctx.currentTime + 0.05);
+            gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + duration);
+
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            
+            osc.start();
+            osc.stop(this.ctx.currentTime + duration);
+        }
+
+        // 拉弓聲：低頻漸高
+        playPull(intensity) {
+            // intensity: 0.0 to 1.0
+            const freq = 100 + (intensity * 100);
+            this.playTone(freq, 'sawtooth', 0.1, 0.05);
+        }
+
+        // 射出聲：快速的風切聲
+        playShoot() {
+            this.playTone(400, 'triangle', 0.3, 0.3, 50);
+        }
+
+        // 擊中目標：清脆的叮聲
+        playHit(score) {
+            // 分數越高，音調越高
+            const baseFreq = score === 50 ? 1200 : (score === 30 ? 800 : 500);
+            this.playTone(baseFreq, 'sine', 0.5, 0.4);
+            // 和弦效果
+            setTimeout(() => this.playTone(baseFreq * 1.5, 'sine', 0.4, 0.2), 50);
+        }
+        
+        // 未擊中/落地聲：沉悶的咚聲
+        playMiss() {
+            this.playTone(80, 'square', 0.2, 0.3, 20);
+        }
+    }
+
+    const audioSys = new AudioSystem();
+
+    // === 遊戲常數與設定 ===
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    
+    // 物理與遊戲參數
+    const GRAVITY = 0.4;
+    const MAX_PULL_DIST = 200; // 最大拉弓距離(像素)
+    const MAX_POWER = 35;      // 最大射出初速度
+    const MAX_ARROWS = 10;
+    
+    // 狀態機
+    const STATE = {
+        START: 0,
+        PLAYING: 1,
+        PAUSED: 2,
+        GAMEOVER: 3
+    };
+
+    // 遊戲全域變數
+    let gameState = STATE.START;
+    let score = 0;
+    let highScore = localStorage.getItem('archeryHighScore') || 0;
+    let arrowsLeft = MAX_ARROWS;
+    let targetCount = 1; // 紀錄目前是第幾個標靶
+    
+    // 實體陣列
+    let arrows = [];
+    let particles = [];
+    let floatingTexts = [];
+    let target = null;
+    let bow = null;
+
+    // 輸入狀態
+    const input = {
+        isDragging: false,
+        startX: 0,
+        startY: 0,
+        currentX: 0,
+        currentY: 0
+    };
+
+    // 視窗尺寸
+    let cw = window.innerWidth;
+    let ch = window.innerHeight;
+    let groundY = ch * 0.5; // 地平線高度
+
+    // === 數學與輔助函式 ===
+    function dist(x1, y1, x2, y2) {
+        return Math.sqrt((x2 - x1) ** 2 + (y2 - y1) ** 2);
+    }
+
+    // 重新設定 Canvas 大小
+    function resize() {
+        cw = window.innerWidth;
+        ch = window.innerHeight;
+        // 處理高 DPI 螢幕，使畫面銳利
+        const dpr = window.devicePixelRatio || 1;
+        canvas.width = cw * dpr;
+        canvas.height = ch * dpr;
+        ctx.scale(dpr, dpr);
+        
+        groundY = ch * 0.5; // 背景色漸層分界線
+
+        // 重置弓的位置
+        if (bow) {
+            bow.x = cw * 0.15;
+            bow.y = ch * 0.65;
+        }
+    }
+    window.addEventListener('resize', resize);
+
+    // === 實體類別定義 ===
+
+    // 粒子系統 (擊中特效)
+    class Particle {
+        constructor(x, y, color) {
+            this.x = x;
+            this.y = y;
+            const angle = Math.random() * Math.PI * 2;
+            const speed = Math.random() * 5 + 2;
+            this.vx = Math.cos(angle) * speed;
+            this.vy = Math.sin(angle) * speed;
+            this.life = 1.0; // 1.0 to 0.0
+            this.decay = Math.random() * 0.02 + 0.02;
+            this.color = color;
+            this.size = Math.random() * 4 + 2;
+        }
+        update() {
+            this.x += this.vx;
+            this.y += this.vy;
+            this.vy += GRAVITY * 0.5; // 粒子受微弱重力
+            this.life -= this.decay;
+        }
+        draw(ctx) {
+            ctx.save();
+            ctx.globalAlpha = Math.max(0, this.life);
+            ctx.fillStyle = this.color;
+            ctx.fillRect(this.x, this.y, this.size, this.size);
+            ctx.restore();
+        }
+    }
+
+    // 漂浮文字 (+50 分)
+    class FloatingText {
+        constructor(x, y, text, color) {
+            this.x = x;
+            this.y = y;
+            this.text = text;
+            this.color = color;
+            this.life = 1.0;
+            this.vy = -2;
+        }
+        update() {
+            this.y += this.vy;
+            this.life -= 0.015;
+        }
+        draw(ctx) {
+            ctx.save();
+            ctx.globalAlpha = Math.max(0, this.life);
+            ctx.font = 'bold 30px sans-serif';
+            ctx.fillStyle = this.color;
+            ctx.strokeStyle = '#000';
+            ctx.lineWidth = 3;
+            ctx.strokeText(this.text, this.x, this.y);
+            ctx.fillText(this.text, this.x, this.y);
+            ctx.restore();
+        }
+    }
+
+    // 標靶 Target
+    class Target {
+        constructor() {
+            // 隨機出現在右側與不同高度
+            this.x = cw * (0.6 + Math.random() * 0.3);
+            this.y = ch * (0.2 + Math.random() * 0.6);
+            this.radius = Math.min(cw, ch) * 0.12; // 放大響應式大小：將原本的 0.08 改大為 0.12
+            if(this.radius < 50) this.radius = 50; // 最小半徑從 30 提高到 50，確保在小螢幕上也夠大
+            
+            // 標靶圈圈設定 (分數, 顏色, 佔比半徑)
+            this.rings = [
+                { score: 10, color: 'white', r: 1.0 },
+                { score: 30, color: '#3b82f6', r: 0.6 }, // Blue
+                { score: 50, color: '#ef4444', r: 0.32 }  // Red (Bullseye) 將紅心佔比從 0.25 提高至 0.32，更容易射中紅心
+            ];
+            
+            this.active = true;
+            
+            // 出現動畫
+            this.scale = 0;
+            this.targetScale = 1;
+
+            // 移動屬性設定 (第4個開始左右移動)
+            this.isMoving = targetCount >= 4;
+            this.speed = this.isMoving ? (2 + Math.random() * 3) : 0; // 隨機移動速度
+            this.direction = Math.random() > 0.5 ? 1 : -1; // 隨機初始方向 (1:右, -1:左)
+            
+            // 設定左右移動的活動邊界
+            this.minX = cw * 0.5 + this.radius;
+            this.maxX = cw - this.radius;
+        }
+
+        update() {
+            if (this.scale < this.targetScale) {
+                this.scale += 0.1;
+                if(this.scale > this.targetScale) this.scale = this.targetScale;
+            }
+
+            // 左右移動邏輯
+            if (this.isMoving && this.active) {
+                this.x += this.speed * this.direction;
+                
+                // 碰到邊界時反轉方向
+                if (this.x > this.maxX) {
+                    this.x = this.maxX;
+                    this.direction = -1; 
+                } else if (this.x < this.minX) {
+                    this.x = this.minX;
+                    this.direction = 1; 
+                }
+            }
+        }
+
+        draw(ctx) {
+            if (!this.active && this.scale <= 0) return;
+            
+            ctx.save();
+            ctx.translate(this.x, this.y);
+            ctx.scale(this.scale, this.scale);
+
+            // 由外到內畫圈
+            for (let i = 0; i < this.rings.length; i++) {
+                ctx.beginPath();
+                ctx.arc(0, 0, this.radius * this.rings[i].r, 0, Math.PI * 2);
+                ctx.fillStyle = this.rings[i].color;
+                ctx.fill();
+                ctx.lineWidth = 2;
+                ctx.strokeStyle = 'rgba(0,0,0,0.5)';
+                ctx.stroke();
+            }
+            ctx.restore();
+        }
+    }
+
+    // 箭矢 Arrow
+    class Arrow {
+        constructor(x, y, vx, vy, angle) {
+            this.x = x;
+            this.y = y;
+            this.vx = vx;
+            this.vy = vy;
+            this.angle = angle;
+            this.length = 60;
+            this.active = true;
+            this.isStuck = false; // 是否射中目標或落地
+            this.trail = [];      // 軌跡陣列
+            this.alpha = 1.0;     // 透明度
+            this.shouldRemove = false;
+        }
+
+        update() {
+            if (this.isStuck) {
+                this.alpha -= 0.01;
+                if (this.alpha <= 0) this.shouldRemove = true;
+                return;
+            }
+
+            if (!this.active) return;
+
+            // 紀錄軌跡
+            this.trail.push({x: this.x, y: this.y});
+            if (this.trail.length > 15) this.trail.shift();
+
+            // 物理更新 (包含重力影響)
+            this.x += this.vx;
+            this.y += this.vy;
+            this.vy += GRAVITY;
+
+            // 根據速度向量更新箭頭角度
+            this.angle = Math.atan2(this.vy, this.vx);
+
+            // 碰撞檢測 (標靶)
+            if (target && target.active && this.active) {
+                const d = dist(this.x, this.y, target.x, target.y);
+                if (d < target.radius) {
+                    this.active = false;
+                    this.isStuck = true;
+                    
+                    // 將箭矢位置稍微修正到靶上，使其看起來插在上面
+                    const hitAngle = Math.atan2(this.y - target.y, this.x - target.x);
+                    this.x = target.x + Math.cos(hitAngle) * d;
+                    this.y = target.y + Math.sin(hitAngle) * d;
+
+                    // 根據擊中距離決定分數
+                    let hitScore = 10;
+                    for (let i = target.rings.length - 1; i >= 0; i--) {
+                        if (d < target.radius * target.rings[i].r) {
+                            hitScore = target.rings[i].score;
+                            break;
+                        }
+                    }
+                    handleHit(hitScore, this.x, this.y);
+                }
+            }
+
+            // 碰到地板
+            if (this.y > ch && this.active) {
+                this.active = false;
+                this.isStuck = true;
+                this.y = ch; // 插在地板上
+                audioSys.playMiss();
+            }
+        }
+
+        draw(ctx) {
+            if (this.shouldRemove) return;
+            
+            // 繪製軌跡
+            if (this.trail.length > 1 && !this.isStuck) {
+                ctx.beginPath();
+                ctx.moveTo(this.trail[0].x, this.trail[0].y);
+                for (let i = 1; i < this.trail.length; i++) {
+                    ctx.lineTo(this.trail[i].x, this.trail[i].y);
+                }
+                ctx.strokeStyle = `rgba(255, 255, 255, ${0.4 * Math.max(0, this.alpha)})`;
+                ctx.lineWidth = 3;
+                ctx.stroke();
+            }
+
+            // 繪製箭矢本身
+            ctx.save();
+            ctx.globalAlpha = Math.max(0, this.alpha);
+            ctx.translate(this.x, this.y);
+            ctx.rotate(this.angle);
+
+            // 箭桿
+            ctx.beginPath();
+            ctx.moveTo(-this.length/2, 0);
+            ctx.lineTo(this.length/2, 0);
+            ctx.strokeStyle = '#654321'; // 咖啡色木桿
+            ctx.lineWidth = 4;
+            ctx.stroke();
+
+            // 箭羽 (尾部)
+            ctx.fillStyle = 'white';
+            ctx.beginPath();
+            ctx.moveTo(-this.length/2, 0);
+            ctx.lineTo(-this.length/2 + 10, -5);
+            ctx.lineTo(-this.length/2 + 5, 0);
+            ctx.lineTo(-this.length/2 + 10, 5);
+            ctx.fill();
+
+            // 箭頭 (金屬尖端)
+            ctx.fillStyle = '#C0C0C0';
+            ctx.beginPath();
+            ctx.moveTo(this.length/2, 0);
+            ctx.lineTo(this.length/2 - 12, -6);
+            ctx.lineTo(this.length/2 - 12, 6);
+            ctx.fill();
+
+            ctx.restore();
+        }
+    }
+
+    // 弓 Bow
+    class Bow {
+        constructor() {
+            this.x = cw * 0.15;
+            this.y = ch * 0.65;
+            this.angle = 0;
+            this.pullDist = 0; // 當前拉弦距離
+        }
+
+        update() {
+            if (input.isDragging && gameState === STATE.PLAYING) {
+                // 計算拖曳向量 (起點 - 終點，因為往後拉)
+                const dx = input.startX - input.currentX;
+                const dy = input.startY - input.currentY;
+                
+                this.angle = Math.atan2(dy, dx);
+                this.pullDist = Math.min(dist(0, 0, dx, dy), MAX_PULL_DIST);
+
+                // 播放拉弓音效 (限制觸發頻率)
+                if (Math.random() < 0.1 && this.pullDist > 10) {
+                    audioSys.playPull(this.pullDist / MAX_PULL_DIST);
+                }
+            } else {
+                // 放開後弦回彈
+                this.pullDist *= 0.7;
+                if(this.pullDist < 1) this.pullDist = 0;
+            }
+        }
+
+        draw(ctx) {
+            ctx.save();
+            ctx.translate(this.x, this.y);
+            ctx.rotate(this.angle);
+
+            // 繪製弓身 (木頭弧形)
+            ctx.beginPath();
+            ctx.arc(0, 0, 60, -Math.PI/2 - 0.2, Math.PI/2 + 0.2);
+            ctx.strokeStyle = '#8B4513'; // 咖啡色
+            ctx.lineWidth = 10;
+            ctx.lineCap = 'round';
+            ctx.stroke();
+
+            // 繪製弓弦
+            ctx.beginPath();
+            // 弦上端點
+            const startY = -60;
+            // 弦下端點
+            const endY = 60;
+            
+            // 中間被拉扯的點
+            const pullX = -this.pullDist;
+            
+            ctx.moveTo(0, startY);
+            ctx.lineTo(pullX, 0);
+            ctx.lineTo(0, endY);
+            
+            ctx.strokeStyle = '#FFFFFF';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+
+            // 如果正在拉弓，繪製搭在上面的箭矢
+            if (input.isDragging && gameState === STATE.PLAYING && arrowsLeft > 0) {
+                ctx.beginPath();
+                ctx.moveTo(pullX, 0);
+                ctx.lineTo(pullX + 60, 0); // 箭長60
+                ctx.strokeStyle = '#654321';
+                ctx.lineWidth = 4;
+                ctx.stroke();
+
+                // 箭頭
+                ctx.fillStyle = '#C0C0C0';
+                ctx.beginPath();
+                ctx.moveTo(pullX + 60, 0);
+                ctx.lineTo(pullX + 48, -6);
+                ctx.lineTo(pullX + 48, 6);
+                ctx.fill();
+            }
+
+            ctx.restore();
+        }
+
+        // 繪製預測拋物線 (Trajectory)
+        drawTrajectory(ctx) {
+            if (!input.isDragging || this.pullDist < 10 || gameState !== STATE.PLAYING || arrowsLeft <= 0) return;
+
+            const power = (this.pullDist / MAX_PULL_DIST) * MAX_POWER;
+            let simX = this.x;
+            let simY = this.y;
+            let simVx = Math.cos(this.angle) * power;
+            let simVy = Math.sin(this.angle) * power;
+
+            ctx.beginPath();
+            ctx.moveTo(simX, simY);
+
+            // 模擬前進 30 個幀
+            for (let i = 0; i < 40; i++) {
+                simX += simVx;
+                simY += simVy;
+                simVy += GRAVITY;
+                
+                // 畫虛線效果
+                if (i % 2 === 0) {
+                    ctx.lineTo(simX, simY);
+                } else {
+                    ctx.moveTo(simX, simY);
+                }
+
+                // 若碰到地板就停止預測
+                if (simY > ch) break;
+            }
+
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.5)';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+        }
+    }
+
+    // === 遊戲核心邏輯 ===
+
+    function handleHit(hitScore, px, py) {
+        audioSys.playHit(hitScore);
+        
+        // 增加分數
+        score += hitScore;
+        updateUI();
+
+        // 產生粒子爆炸特效
+        let color = hitScore === 50 ? '#ef4444' : (hitScore === 30 ? '#3b82f6' : '#ffffff');
+        for (let i = 0; i < 20; i++) {
+            particles.push(new Particle(px, py, color));
+        }
+
+        // 產生飄浮分數文字
+        floatingTexts.push(new FloatingText(px, py - 20, `+${hitScore}`, color));
+
+        // 銷毀舊目標，延遲產生新目標
+        target.active = false;
+        
+        setTimeout(() => {
+            if (gameState === STATE.PLAYING) {
+                targetCount++; // 成功擊中後，增加標靶計數
+                target = new Target();
+            }
+            checkRoundEnd();
+        }, 800);
+    }
+
+    function checkRoundEnd() {
+        // 檢查是否所有射出的箭都已停下，且沒有剩餘箭矢
+        let hasActiveArrows = arrows.some(a => a.active);
+        
+        if (!hasActiveArrows && arrowsLeft <= 0) {
+            setTimeout(gameOver, 1000); // 延遲一下顯示結算
+        }
+    }
+
+    function shoot() {
+        if (arrowsLeft <= 0 || gameState !== STATE.PLAYING) return;
+        
+        const power = (bow.pullDist / MAX_PULL_DIST) * MAX_POWER;
+        if (power < 3) return; // 力度太小不射出
+
+        const vx = Math.cos(bow.angle) * power;
+        const vy = Math.sin(bow.angle) * power;
+        
+        // 箭矢起始點為拉弓時的弦的位置
+        const startX = bow.x - Math.cos(bow.angle) * bow.pullDist;
+        const startY = bow.y - Math.sin(bow.angle) * bow.pullDist;
+
+        arrows.push(new Arrow(startX, startY, vx, vy, bow.angle));
+        
+        audioSys.playShoot();
+        arrowsLeft--;
+        updateUI();
+    }
+
+    // === 輸入控制 (支援滑鼠與觸控) ===
+    
+    function startDrag(e) {
+        if (gameState !== STATE.PLAYING) return;
+        if (arrowsLeft <= 0) return;
+
+        input.isDragging = true;
+        
+        // 統一處理滑鼠與觸控
+        const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+        const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+        
+        input.startX = clientX;
+        input.startY = clientY;
+        input.currentX = clientX;
+        input.currentY = clientY;
+    }
+
+    function moveDrag(e) {
+        if (!input.isDragging) return;
+        e.preventDefault(); // 防止滾動
+        
+        const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+        const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+        
+        input.currentX = clientX;
+        input.currentY = clientY;
+    }
+
+    function endDrag(e) {
+        if (!input.isDragging) return;
+        input.isDragging = false;
+        shoot();
+    }
+
+    // 綁定事件到 Canvas
+    canvas.addEventListener('mousedown', startDrag);
+    canvas.addEventListener('mousemove', moveDrag);
+    window.addEventListener('mouseup', endDrag); // 綁定到 window 確保滑出畫布也能釋放
+
+    canvas.addEventListener('touchstart', startDrag, {passive: false});
+    canvas.addEventListener('touchmove', moveDrag, {passive: false});
+    window.addEventListener('touchend', endDrag);
+
+
+    // === 繪圖與遊戲主迴圈 ===
+
+    function drawBackground() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        
+        // 由於我們背景已用 CSS 漸層，這裡 Canvas 背景保持透明即可。
+        // 但可以加一些背景裝飾，例如雲朵
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.3)';
+        ctx.beginPath();
+        ctx.arc(cw * 0.2, ch * 0.2, 40, 0, Math.PI * 2);
+        ctx.arc(cw * 0.25, ch * 0.18, 50, 0, Math.PI * 2);
+        ctx.arc(cw * 0.3, ch * 0.2, 40, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.arc(cw * 0.7, ch * 0.3, 30, 0, Math.PI * 2);
+        ctx.arc(cw * 0.75, ch * 0.28, 40, 0, Math.PI * 2);
+        ctx.arc(cw * 0.8, ch * 0.3, 30, 0, Math.PI * 2);
+        ctx.fill();
+    }
+
+    function loop() {
+        requestAnimationFrame(loop);
+
+        // 如果暫停，只繪製不動的畫面
+        if (gameState === STATE.PAUSED) {
+            // 可選：加上一層半透明黑底
+            return; 
+        }
+
+        drawBackground();
+
+        // 更新與繪製目標
+        if (target) {
+            target.update();
+            target.draw(ctx);
+        }
+
+        // 更新與繪製弓、軌跡
+        if (bow) {
+            bow.update();
+            bow.drawTrajectory(ctx); // 先畫軌跡在後面
+            bow.draw(ctx);
+        }
+
+        // 更新與繪製箭矢
+        for (let i = arrows.length - 1; i >= 0; i--) {
+            arrows[i].update();
+            arrows[i].draw(ctx);
+            // 移除已經漸隱消失的箭，或飛出邊界的箭
+            if (arrows[i].shouldRemove || (!arrows[i].active && !arrows[i].isStuck && arrows[i].y > ch * 2)) {
+                arrows.splice(i, 1);
+            }
+        }
+
+        // 更新與繪製粒子
+        for (let i = particles.length - 1; i >= 0; i--) {
+            particles[i].update();
+            particles[i].draw(ctx);
+            if (particles[i].life <= 0) particles.splice(i, 1);
+        }
+
+        // 更新與繪製漂浮文字
+        for (let i = floatingTexts.length - 1; i >= 0; i--) {
+            floatingTexts[i].update();
+            floatingTexts[i].draw(ctx);
+            if (floatingTexts[i].life <= 0) floatingTexts.splice(i, 1);
+        }
+    }
+
+    // === 狀態管理與 UI 控制 ===
+
+    function updateUI() {
+        document.getElementById('score-display').innerText = score;
+        document.getElementById('arrows-display').innerText = arrowsLeft;
+        document.getElementById('high-score-display').innerText = highScore;
+    }
+
+    function initGame() {
+        resize();
+        score = 0;
+        arrowsLeft = MAX_ARROWS;
+        targetCount = 1; // 遊戲開始重置為第 1 個標靶
+        arrows = [];
+        particles = [];
+        floatingTexts = [];
+        
+        bow = new Bow();
+        target = new Target();
+        
+        updateUI();
+    }
+
+    function startGame() {
+        audioSys.resume(); // 確保使用者互動後解鎖音效
+        initGame();
+        gameState = STATE.PLAYING;
+        
+        // 切換 UI
+        document.getElementById('start-screen').classList.add('hidden');
+        document.getElementById('game-over-screen').classList.add('hidden');
+        document.getElementById('hud').classList.remove('hidden');
+        document.getElementById('hud').classList.add('flex');
+    }
+
+    function gameOver() {
+        gameState = STATE.GAMEOVER;
+        
+        // 儲存最高分
+        if (score > highScore) {
+            highScore = score;
+            localStorage.setItem('archeryHighScore', highScore);
+        }
+
+        // 更新結算畫面
+        document.getElementById('final-score').innerText = score;
+        document.getElementById('final-high-score').innerText = highScore;
+
+        // 切換 UI
+        document.getElementById('hud').classList.remove('flex');
+        document.getElementById('hud').classList.add('hidden');
+        document.getElementById('game-over-screen').classList.remove('hidden');
+        document.getElementById('game-over-screen').classList.add('flex');
+    }
+
+    function togglePause() {
+        if (gameState === STATE.PLAYING) {
+            gameState = STATE.PAUSED;
+            document.getElementById('pause-screen').classList.remove('hidden');
+            document.getElementById('pause-screen').classList.add('flex');
+        } else if (gameState === STATE.PAUSED) {
+            gameState = STATE.PLAYING;
+            document.getElementById('pause-screen').classList.remove('flex');
+            document.getElementById('pause-screen').classList.add('hidden');
+        }
+    }
+
+    // UI 按鈕綁定
+    document.getElementById('start-btn').addEventListener('click', startGame);
+    document.getElementById('restart-btn').addEventListener('click', startGame);
+    document.getElementById('pause-btn').addEventListener('click', togglePause);
+    document.getElementById('resume-btn').addEventListener('click', togglePause);
+
+    // 鍵盤輔助控制 (ESC 暫停)
+    window.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+            if (gameState === STATE.PLAYING || gameState === STATE.PAUSED) {
+                togglePause();
+            }
+        }
+    });
+
+    // 啟動初始化
+    resize();
+    updateUI();
+    requestAnimationFrame(loop);
+
+</script>
+</body>
+</html>

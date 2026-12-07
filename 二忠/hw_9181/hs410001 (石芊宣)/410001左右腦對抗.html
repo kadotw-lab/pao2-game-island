@@ -1,0 +1,657 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>左右腦對抗遊戲</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700;900&display=swap" rel="stylesheet">
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            font-family: 'Noto Sans TC', sans-serif;
+            background-color: #333;
+            touch-action: none; /* Prevent scroll on touch */
+            user-select: none;
+        }
+        #gameCanvas {
+            display: block;
+            width: 100vw;
+            height: 100vh;
+        }
+        
+        .overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            background: rgba(0, 0, 0, 0.85);
+            z-index: 10;
+            transition: opacity 0.3s ease;
+        }
+        .hidden {
+            display: none !important;
+        }
+        
+        .btn {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 15px 40px;
+            font-size: 1.2rem;
+            font-weight: bold;
+            border-radius: 50px;
+            cursor: pointer;
+            border: 2px solid rgba(255,255,255,0.2);
+            box-shadow: 0 4px 15px rgba(0,0,0,0.3);
+            transition: transform 0.1s, box-shadow 0.1s;
+            margin: 10px 0;
+            width: 80%;
+            max-width: 300px;
+            text-align: center;
+        }
+        .btn:active {
+            transform: scale(0.95);
+            box-shadow: 0 2px 5px rgba(0,0,0,0.3);
+        }
+        .btn-hidden {
+            background: linear-gradient(135deg, #ff0844 0%, #ffb199 100%);
+        }
+
+        #hud {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            padding: 20px;
+            box-sizing: border-box;
+            display: flex;
+            justify-content: space-between;
+            pointer-events: none;
+            z-index: 5;
+        }
+        .hud-text {
+            font-size: 1.5rem;
+            font-weight: 900;
+            color: #fff;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.8), -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 1px 1px 0 #000;
+        }
+        .text-right-align {
+            text-align: right;
+        }
+        .error-text {
+            color: #ff4757;
+        }
+        
+        .modal-title {
+            font-size: 3rem;
+            font-weight: 900;
+            color: white;
+            text-shadow: 0 0 20px rgba(255,255,255,0.5);
+            margin-bottom: 40px;
+            text-align: center;
+        }
+        .toxic-quote {
+            font-size: 1.5rem;
+            color: #feca57;
+            text-align: center;
+            margin: 20px;
+            line-height: 1.5;
+            max-width: 80%;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="hud" class="hidden">
+        <div class="hud-text">分數: <span id="ui-score">0</span></div>
+        <div class="text-right-align">
+            <div class="hud-text">最高分: <span id="ui-highscore">0</span></div>
+            <div class="hud-text error-text">錯誤: <span id="ui-errors">0</span>/3</div>
+        </div>
+    </div>
+
+    <div id="menu" class="overlay">
+        <h1 class="modal-title">左右腦對抗</h1>
+        <p class="text-gray-300 mb-6 text-center px-6">點擊左/右螢幕來反轉顏色，<br>讓掉落的球與底部顏色一致！</p>
+        
+        <div id="leaderboard" class="mb-6 w-80 max-w-full bg-gray-800/80 rounded-xl p-4 border border-gray-600 shadow-lg text-white">
+            <h2 class="text-xl font-bold text-center mb-3 text-indigo-300">全球排行榜 Top 10</h2>
+            <div id="leaderboard-list" class="space-y-2 text-sm max-h-40 overflow-y-auto">
+                <div class="text-center text-gray-400">連線中...</div>
+            </div>
+        </div>
+
+        <div class="btn" onclick="startGame('normal')">普通模式</div>
+        <div class="btn" onclick="startGame('distraction')">干擾模式</div>
+        <div class="btn btn-hidden" onclick="startGame('hidden')">隱藏模式</div>
+    </div>
+
+    <div id="gameover" class="overlay hidden">
+        <h1 class="modal-title" style="color: #ff4757; font-size: 4rem;">GAME OVER</h1>
+        <div class="hud-text" style="font-size: 2rem; margin-bottom: 10px;">最終分數: <span id="final-score">0</span></div>
+        <div class="toxic-quote" id="toxic-quote-text"></div>
+        
+        <div id="score-submit-area" class="flex flex-col items-center mt-2 w-full max-w-sm">
+            <input type="text" id="player-name" placeholder="輸入你的大名" class="px-4 py-2 rounded-full mb-2 text-black text-center w-3/4 outline-none border-2 border-transparent focus:border-indigo-500">
+            <div class="btn" style="padding: 10px 30px; font-size: 1rem;" onclick="submitScore()">上傳成績並炫耀</div>
+        </div>
+        
+        <div class="btn mt-4 bg-gray-600 border-none text-sm" onclick="copyShareLink()">🔗 複製遊戲連結</div>
+        <div class="btn mt-4" onclick="showMenu()">返回主畫面</div>
+    </div>
+
+    <canvas id="gameCanvas"></canvas>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, collection, addDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // Firebase 排行榜系統初始化
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'brain-game-default';
+        const firebaseConfigStr = typeof __firebase_config !== 'undefined' ? __firebase_config : '{}';
+        
+        let db, auth;
+        let currentUser = null;
+
+        try {
+            const firebaseConfig = JSON.parse(firebaseConfigStr);
+            if (Object.keys(firebaseConfig).length > 0) {
+                const app = initializeApp(firebaseConfig);
+                db = getFirestore(app);
+                auth = getAuth(app);
+                initAuth();
+            } else {
+                document.getElementById('leaderboard-list').innerHTML = '<div class="text-center text-gray-500 text-xs">單機模式 (未連線)</div>';
+            }
+        } catch(e) {
+            document.getElementById('leaderboard-list').innerHTML = '<div class="text-center text-gray-500 text-xs">無法連線至伺服器</div>';
+        }
+
+        async function initAuth() {
+            try {
+                if (typeof __initial_auth_token !== 'undefined') {
+                    await signInWithCustomToken(auth, __initial_auth_token);
+                } else {
+                    await signInAnonymously(auth);
+                }
+                currentUser = auth.currentUser;
+                setupLeaderboard();
+            } catch (error) {
+                console.error("Auth error:", error);
+            }
+        }
+
+        function setupLeaderboard() {
+            if (!currentUser || !db) return;
+            const lbRef = collection(db, 'artifacts', appId, 'public', 'data', 'leaderboard');
+            
+            onSnapshot(lbRef, (snapshot) => {
+                let data = [];
+                snapshot.forEach(doc => data.push(doc.data()));
+                
+                // 記憶體內排序並取前十名
+                data.sort((a, b) => b.score - a.score);
+                const top10 = data.slice(0, 10);
+                
+                const listEl = document.getElementById('leaderboard-list');
+                listEl.innerHTML = '';
+                
+                if (top10.length === 0) {
+                    listEl.innerHTML = '<div class="text-center text-gray-400">目前還沒有人挑戰，快來搶第一！</div>';
+                    return;
+                }
+
+                top10.forEach((item, index) => {
+                    const row = document.createElement('div');
+                    row.className = 'flex justify-between items-center border-b border-gray-700 pb-1 mb-1';
+                    let rankColor = 'text-gray-400';
+                    if(index === 0) rankColor = 'text-yellow-400 font-bold';
+                    else if (index === 1) rankColor = 'text-gray-300 font-bold';
+                    else if (index === 2) rankColor = 'text-orange-400 font-bold';
+
+                    row.innerHTML = `
+                        <div class="flex items-center gap-2">
+                            <span class="${rankColor} w-4">${index + 1}.</span>
+                            <span class="text-gray-200 truncate max-w-[150px]" title="${escapeHTML(item.name)}">${escapeHTML(item.name || '無名氏')}</span>
+                        </div>
+                        <div class="font-mono text-indigo-300">${item.score} <span class="text-[10px] text-gray-500">(${item.mode})</span></div>
+                    `;
+                    listEl.appendChild(row);
+                });
+            }, (error) => console.error(error));
+        }
+
+        function escapeHTML(str) {
+            return str.replace(/[&<>'"]/g, tag => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[tag] || tag));
+        }
+
+        window.submitScore = async function() {
+            if (!currentUser || !db || score <= 0) return;
+            const nameInput = document.getElementById('player-name');
+            const name = nameInput.value.trim() || '無名氏';
+            const btn = document.querySelector('#score-submit-area .btn');
+            
+            const originalText = btn.innerText;
+            btn.innerText = '上傳中...';
+            btn.style.pointerEvents = 'none';
+
+            try {
+                const lbRef = collection(db, 'artifacts', appId, 'public', 'data', 'leaderboard');
+                await addDoc(lbRef, {
+                    name: name,
+                    score: score,
+                    mode: currentMode === 'normal' ? '普通' : (currentMode === 'distraction' ? '干擾' : '隱藏'),
+                    timestamp: Date.now(),
+                    userId: currentUser.uid
+                });
+                btn.innerText = '✅ 成績已送出！';
+                setTimeout(() => {
+                    document.getElementById('score-submit-area').classList.add('hidden');
+                    btn.innerText = originalText;
+                    btn.style.pointerEvents = 'auto';
+                }, 2000);
+            } catch (error) {
+                btn.innerText = '❌ 發生錯誤';
+                setTimeout(() => {
+                    btn.innerText = originalText;
+                    btn.style.pointerEvents = 'auto';
+                }, 2000);
+            }
+        };
+
+        window.copyShareLink = function() {
+            const link = window.location.href;
+            const tempInput = document.createElement("input");
+            tempInput.value = link;
+            document.body.appendChild(tempInput);
+            tempInput.select();
+            
+            try {
+                document.execCommand("copy");
+                const copyBtn = document.querySelector('div[onclick="copyShareLink()"]');
+                const oldText = copyBtn.innerText;
+                copyBtn.innerText = "✅ 連結已複製！";
+                setTimeout(() => copyBtn.innerText = oldText, 3000);
+            } catch (err) {}
+            document.body.removeChild(tempInput);
+        };
+
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        
+        let width, height;
+        let dpr = window.devicePixelRatio || 1;
+
+        function resizeCanvas() {
+            width = window.innerWidth;
+            height = window.innerHeight;
+            canvas.width = width * dpr;
+            canvas.height = height * dpr;
+            ctx.scale(dpr, dpr);
+        }
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        let gameState = 'menu'; // menu, playing, gameover
+        let currentMode = 'normal'; // normal, distraction, hidden
+        let score = 0;
+        let highScore = localStorage.getItem('brainGameHighScore') || 0;
+        let errors = 0;
+        
+        // Background states: 'black' or 'white'
+        let bgLeft = 'black';
+        let bgRight = 'white';
+
+        let balls = [];
+        let danmakus = [];
+        
+        let lastTime = 0;
+        let ballSpawnTimer = 0;
+        let danmakuSpawnTimer = 0;
+        let ballSpawnInterval = 1500; // MS between spawns
+        let baseSpeed = 0;
+
+        let animationId;
+
+        // Update initial High Score UI
+        document.getElementById('ui-highscore').innerText = highScore;
+
+        function handleInput(x) {
+            if (gameState !== 'playing') return;
+            
+            if (x < width / 2) {
+                // Toggle Left
+                bgLeft = (bgLeft === 'black') ? 'white' : 'black';
+            } else {
+                // Toggle Right
+                bgRight = (bgRight === 'black') ? 'white' : 'black';
+            }
+        }
+
+        window.addEventListener('pointerdown', (e) => {
+            if(e.target.closest('.btn')) return; // Ignore button clicks
+            handleInput(e.clientX);
+        });
+
+        function startGame(mode) {
+            currentMode = mode;
+            gameState = 'playing';
+            score = 0;
+            errors = 0;
+            balls = [];
+            danmakus = [];
+            
+            bgLeft = 'black';
+            bgRight = 'white';
+            
+            ballSpawnInterval = 1000; // 加快初始生成頻率 (原為1800)
+            ballSpawnTimer = 0;
+            
+            updateHUD();
+            
+            document.getElementById('menu').classList.add('hidden');
+            document.getElementById('gameover').classList.add('hidden');
+            document.getElementById('hud').classList.remove('hidden');
+            
+            lastTime = performance.now();
+            if (animationId) cancelAnimationFrame(animationId);
+            animationId = requestAnimationFrame(gameLoop);
+        }
+
+        function showMenu() {
+            gameState = 'menu';
+            document.getElementById('menu').classList.remove('hidden');
+            document.getElementById('gameover').classList.add('hidden');
+            document.getElementById('hud').classList.add('hidden');
+            ctx.clearRect(0, 0, width, height); // Clear background
+        }
+
+        function endGame() {
+            gameState = 'gameover';
+            
+            if (score > highScore) {
+                highScore = score;
+                localStorage.setItem('brainGameHighScore', highScore);
+            }
+            
+            document.getElementById('ui-highscore').innerText = highScore;
+            document.getElementById('hud').classList.add('hidden');
+            
+            document.getElementById('gameover').classList.remove('hidden');
+            document.getElementById('final-score').innerText = score;
+            
+            const submitArea = document.getElementById('score-submit-area');
+            if (score > 0) {
+                submitArea.classList.remove('hidden');
+                const btn = submitArea.querySelector('.btn');
+                if (btn) {
+                    btn.innerText = '上傳成績並炫耀';
+                    btn.style.pointerEvents = 'auto';
+                }
+            } else {
+                submitArea.classList.add('hidden');
+            }
+
+            generateToxicQuote();
+        }
+
+        function updateHUD() {
+            document.getElementById('ui-score').innerText = score;
+            // 確保錯誤次數在 UI 上最高只顯示到 3
+            document.getElementById('ui-errors').innerText = Math.min(errors, 3);
+        }
+
+        function generateToxicQuote() {
+            const quoteEl = document.getElementById('toxic-quote-text');
+            let quote = "";
+            
+            if (currentMode === 'hidden') {
+                if (score <= 10) {
+                    quote = "紅球白球傻傻分不清楚，你的眼角膜是預先捐贈了嗎？";
+                } else if (score <= 20) {
+                    quote = "運氣剛好用光了吧，回家洗洗睡！明天的你會更糟的。";
+                } else {
+                    quote = "就算你過了這關，人生也還是充滿無情的隨機打擊喔，認清現實吧。";
+                }
+            } else {
+                if (score <= 5) {
+                    quote = "我阿嬤用腳趾頭按都比你高分，真的是人類嗎？";
+                } else if (score <= 15) {
+                    quote = "你的大腦還在開機中嗎？還是處理器該換了？";
+                } else if (score <= 30) {
+                    quote = "勉強算個人類，但大概是原始人那個級別。";
+                } else {
+                    quote = "手速這麼快，單身幾年了？不過這也沒什麼好驕傲的。";
+                }
+            }
+            quoteEl.innerText = quote;
+        }
+
+        function spawnBall() {
+            // Speed logic based on score
+            let currentSpeedMultiplier = 1 + (score * 0.08); // 提升加速幅度 (原為0.05)
+            let speed = (height * 0.005) * currentSpeedMultiplier; // 提升初始掉落速度 (原為0.003)
+            
+            let side = Math.random() < 0.5 ? 'left' : 'right';
+            let x = side === 'left' ? width / 4 : (width / 4) * 3;
+            let radius = Math.min(width, height) * 0.06;
+            
+            let isRed = false;
+            let color = Math.random() < 0.5 ? 'black' : 'white';
+            let targetColor = null;
+
+            // Hidden mode: Red ball logic
+            if (currentMode === 'hidden' && Math.random() < 0.25) { // 25% chance for red ball
+                isRed = true;
+                color = 'red';
+                targetColor = Math.random() < 0.5 ? 'black' : 'white';
+            }
+
+            balls.push({
+                x: x,
+                y: -radius,
+                radius: radius,
+                color: color,
+                side: side,
+                speed: speed,
+                isRed: isRed,
+                targetColor: targetColor,
+                transformed: false
+            });
+        }
+
+        const toxicDanmakuTexts = [
+            "你的大腦在當機嗎？",
+            "這點程度就不行了？",
+            "左邊右邊分不清楚？",
+            "建議重讀幼稚園",
+            "手殘黨是你？",
+            "快點放棄吧！",
+            "我都看睏了...",
+            "按錯邊了吧哈哈"
+        ];
+
+        function spawnDanmaku() {
+            let text = toxicDanmakuTexts[Math.floor(Math.random() * toxicDanmakuTexts.length)];
+            let fontSize = (Math.random() * 20 + 20); // 20px to 40px
+            let y = Math.random() * (height * 0.8) + (height * 0.1);
+            let speed = (Math.random() * 2 + 3) * (Math.random() < 0.5 ? 1 : -1);
+            let x = speed > 0 ? -200 : width + 200;
+            
+            danmakus.push({
+                text: text,
+                x: x,
+                y: y,
+                speed: speed,
+                fontSize: fontSize,
+                alpha: Math.random() * 0.5 + 0.5, // 0.5 to 1.0 opacity
+                color: `hsl(${Math.random() * 360}, 100%, 75%)`
+            });
+        }
+
+        function drawBackground() {
+            // Draw Left
+            ctx.fillStyle = bgLeft === 'black' ? '#111' : '#eee';
+            ctx.fillRect(0, 0, width / 2, height);
+            
+            // Draw Right
+            ctx.fillStyle = bgRight === 'black' ? '#111' : '#eee';
+            ctx.fillRect(width / 2, 0, width / 2, height);
+            
+            // Draw Center Line
+            ctx.beginPath();
+            ctx.moveTo(width / 2, 0);
+            ctx.lineTo(width / 2, height);
+            ctx.strokeStyle = 'rgba(128, 128, 128, 0.5)';
+            ctx.lineWidth = 4;
+            ctx.stroke();
+        }
+
+        function drawAndProcessBalls(dt) {
+            let isGameOverThisFrame = false;
+
+            for (let i = balls.length - 1; i >= 0; i--) {
+                let ball = balls[i];
+                ball.y += ball.speed * (dt / 16.6); // Time-step independent
+
+                // Check Red ball transformation at 1/3 from ground (which is 2/3 of height from top)
+                let transformLine = height * (2/3);
+                if (ball.isRed && !ball.transformed && ball.y >= transformLine) {
+                    ball.color = ball.targetColor;
+                    ball.transformed = true;
+                    // Visual feedback for transformation could go here
+                }
+
+                // Draw Ball
+                ctx.beginPath();
+                ctx.arc(ball.x, ball.y, ball.radius, 0, Math.PI * 2);
+                
+                // Add border/glow so white is visible on white, black on black during fall
+                ctx.shadowBlur = 15;
+                ctx.shadowColor = 'rgba(128, 128, 128, 0.8)';
+                
+                if (ball.color === 'black') ctx.fillStyle = '#222';
+                else if (ball.color === 'white') ctx.fillStyle = '#fff';
+                else if (ball.color === 'red') {
+                    ctx.fillStyle = '#ff4757';
+                    ctx.shadowColor = 'rgba(255, 71, 87, 0.8)';
+                }
+                
+                ctx.fill();
+                
+                // Outline for better visibility
+                ctx.lineWidth = 3;
+                ctx.strokeStyle = ball.color === 'black' ? '#555' : (ball.color === 'white' ? '#aaa' : '#ff6b81');
+                ctx.stroke();
+                
+                // Reset shadow
+                ctx.shadowBlur = 0;
+
+                if (ball.y + ball.radius >= height) {
+                    let currentBg = ball.side === 'left' ? bgLeft : bgRight;
+                    
+                    if (ball.color === currentBg) {
+                        // Success
+                        score++;
+                        if (ball.isRed) {
+                            errors = 0; // Red ball bonus
+                        }
+                    } else {
+                        // Failure
+                        errors++; // 統一每次失誤算一次錯誤，避免玩家混淆
+                    }
+                    
+                    balls.splice(i, 1);
+                    
+                    // Difficulty Curve calculation
+                    ballSpawnInterval = Math.max(350, 1000 - (score * 30)); // 加快動態生成頻率
+                    
+                    // Game Over Check
+                    if (errors >= 3) {
+                        isGameOverThisFrame = true;
+                    }
+                }
+            }
+            
+            updateHUD();
+
+            if (isGameOverThisFrame) {
+                endGame();
+            }
+        }
+
+        function drawDanmakus(dt) {
+            ctx.font = "bold 30px 'Noto Sans TC'";
+            for (let i = danmakus.length - 1; i >= 0; i--) {
+                let d = danmakus[i];
+                d.x += d.speed * (dt / 16.6);
+                
+                ctx.font = `900 ${d.fontSize}px 'Noto Sans TC'`;
+                ctx.fillStyle = d.color;
+                ctx.globalAlpha = d.alpha;
+                
+                // Text Shadow for visibility
+                ctx.shadowColor = "rgba(0,0,0,0.8)";
+                ctx.shadowBlur = 4;
+                ctx.fillText(d.text, d.x, d.y);
+                ctx.shadowBlur = 0;
+                ctx.globalAlpha = 1.0; // Reset
+                
+                // Remove if off screen
+                if ((d.speed > 0 && d.x > width + 300) || (d.speed < 0 && d.x < -300)) {
+                    danmakus.splice(i, 1);
+                }
+            }
+        }
+
+        function gameLoop(timestamp) {
+            if (gameState !== 'playing') return;
+            
+            let dt = timestamp - lastTime;
+            lastTime = timestamp;
+
+            // Clear
+            ctx.clearRect(0, 0, width, height);
+
+            // 1. Draw Background
+            drawBackground();
+
+            // 2. Spawn Logic
+            ballSpawnTimer += dt;
+            if (ballSpawnTimer > ballSpawnInterval) {
+                spawnBall();
+                ballSpawnTimer = 0;
+            }
+
+            if (currentMode === 'distraction') {
+                danmakuSpawnTimer += dt;
+                // Random spawn interval between 1s and 3s
+                if (danmakuSpawnTimer > (Math.random() * 2000 + 1000)) {
+                    spawnDanmaku();
+                    danmakuSpawnTimer = 0;
+                }
+                drawDanmakus(dt);
+            }
+
+            // 3. Process Balls
+            drawAndProcessBalls(dt);
+
+            if (gameState === 'playing') {
+                animationId = requestAnimationFrame(gameLoop);
+            }
+        }
+
+        window.startGame = startGame;
+        window.showMenu = showMenu;
+
+    </script>
+</body>
+</html>

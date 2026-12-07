@@ -1,0 +1,1151 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>迷你單線 MOBA</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { margin: 0; overflow: hidden; background-color: #1a202c; touch-action: none; font-family: 'Inter', sans-serif; user-select: none; }
+        canvas { display: block; width: 100vw; height: 100vh; }
+        .neon-text { text-shadow: 0 0 10px rgba(255,255,255,0.5); }
+        .glass-panel { background: rgba(31, 41, 55, 0.85); backdrop-filter: blur(10px); border: 1px solid rgba(75, 85, 99, 0.5); }
+        /* 隱藏捲軸 */
+        ::-webkit-scrollbar { width: 0px; background: transparent; }
+    </style>
+</head>
+<body class="text-white">
+
+    <!-- 遊戲中 UI -->
+    <div id="ui-layer" class="absolute inset-0 pointer-events-none flex flex-col justify-between p-4 z-10 hidden">
+        <!-- 頂部資訊列 -->
+        <div class="flex justify-between items-start w-full px-8">
+            <div class="w-64">
+                <p class="text-blue-400 font-bold mb-1 text-lg">我方主堡</p>
+                <div class="w-full bg-gray-800 rounded-full h-4 border border-gray-600">
+                    <div id="blue-base-hp" class="bg-blue-500 h-4 rounded-full transition-all duration-300" style="width: 100%;"></div>
+                </div>
+            </div>
+            
+            <div class="text-center">
+                <p id="respawn-timer" class="text-red-400 font-bold text-2xl hidden">復活倒數: 3</p>
+                <p class="text-gray-400 text-sm mt-2">WASD 移動 | 滑鼠瞄準<br>空白鍵 普攻 | Q/E 技能</p>
+            </div>
+
+            <div class="w-64 text-right">
+                <p class="text-red-400 font-bold mb-1 text-lg">敵方主堡</p>
+                <div class="w-full bg-gray-800 rounded-full h-4 border border-gray-600 flex justify-end">
+                    <div id="red-base-hp" class="bg-red-500 h-4 rounded-full transition-all duration-300" style="width: 100%;"></div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- 金幣與商店按鈕 (右上角) -->
+        <div class="absolute top-20 right-8 flex flex-col items-end pointer-events-auto">
+            <div class="bg-yellow-600 bg-opacity-80 text-white font-bold py-2 px-4 rounded-lg shadow-lg mb-2 border border-yellow-500 flex items-center gap-2">
+                <span class="text-xl">💰</span>
+                <span id="gold-display" class="text-xl tracking-wider">0</span>
+            </div>
+            <button id="shop-toggle-btn" class="bg-gray-800 hover:bg-gray-700 text-gray-200 border-2 border-gray-600 font-bold py-2 px-4 rounded-lg shadow-lg transition-colors flex items-center gap-2">
+                <span>🛒 商店 (B)</span>
+            </button>
+        </div>
+        
+        <!-- 底部英雄狀態 -->
+        <div class="flex justify-center items-end w-full mb-4 gap-6">
+            <!-- 技能冷卻 UI -->
+            <div class="flex gap-3">
+                <div class="relative w-14 h-14 bg-gray-800 border-2 border-gray-600 rounded-xl flex flex-col items-center justify-center overflow-hidden shadow-lg">
+                    <span class="text-yellow-400 font-bold text-lg z-10 drop-shadow-md">Q</span>
+                    <span id="skill-q-name" class="text-gray-300 text-[10px] z-10">技能1</span>
+                    <div id="cd-q" class="absolute bottom-0 w-full bg-black bg-opacity-75 transition-all duration-100" style="height: 0%;"></div>
+                </div>
+                <div class="relative w-14 h-14 bg-gray-800 border-2 border-gray-600 rounded-xl flex flex-col items-center justify-center overflow-hidden shadow-lg">
+                    <span class="text-blue-400 font-bold text-lg z-10 drop-shadow-md">E</span>
+                    <span id="skill-e-name" class="text-gray-300 text-[10px] z-10">技能2</span>
+                    <div id="cd-e" class="absolute bottom-0 w-full bg-black bg-opacity-75 transition-all duration-100" style="height: 0%;"></div>
+                </div>
+            </div>
+
+            <!-- 血條 UI -->
+            <div class="bg-gray-900 bg-opacity-80 px-6 py-3 rounded-xl border border-gray-700 w-96 text-center shadow-lg">
+                <p class="text-white font-bold mb-2">英雄生命值</p>
+                <div class="w-full bg-gray-800 rounded-full h-6 border border-gray-600 relative">
+                    <div id="hero-hp-bar" class="bg-green-500 h-6 rounded-full transition-all duration-200" style="width: 100%;"></div>
+                    <p id="hero-hp-text" class="absolute inset-0 flex items-center justify-center text-xs font-bold text-white drop-shadow-md">1000 / 1000</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 裝備商店面板 -->
+    <div id="shop-ui" class="absolute inset-0 flex items-center justify-center z-30 hidden pointer-events-auto bg-black bg-opacity-60 backdrop-blur-sm">
+        <div class="glass-panel w-[600px] rounded-2xl shadow-2xl p-6 flex flex-col relative">
+            <button id="close-shop-btn" class="absolute top-4 right-4 text-gray-400 hover:text-white font-bold text-2xl">&times;</button>
+            <h2 class="text-2xl font-black text-transparent bg-clip-text bg-gradient-to-r from-yellow-400 to-yellow-200 mb-6 flex items-center gap-2">
+                🛒 裝備商店 <span class="text-sm text-gray-400 font-normal ml-2">擁有金幣: <span id="shop-gold" class="text-yellow-400 font-bold">0</span></span>
+            </h2>
+            
+            <div class="grid grid-cols-2 gap-4">
+                <!-- 裝備 1 -->
+                <div class="bg-gray-800 border border-gray-600 rounded-xl p-4 flex flex-col justify-between hover:border-yellow-500 transition-colors">
+                    <div>
+                        <h3 class="text-lg font-bold text-red-400">⚔️ 鐵劍</h3>
+                        <p class="text-sm text-gray-400 mt-1">提升基礎攻擊力，增加普攻與技能傷害。</p>
+                        <p class="text-green-400 text-sm font-bold mt-2">+40 攻擊力</p>
+                    </div>
+                    <button onclick="buyItem('ad', 40, 300)" class="mt-4 bg-yellow-600 hover:bg-yellow-500 text-white font-bold py-2 rounded-lg w-full shadow-md">
+                        購買 (300G)
+                    </button>
+                </div>
+                <!-- 裝備 2 -->
+                <div class="bg-gray-800 border border-gray-600 rounded-xl p-4 flex flex-col justify-between hover:border-yellow-500 transition-colors">
+                    <div>
+                        <h3 class="text-lg font-bold text-green-400">❤️ 紅寶石</h3>
+                        <p class="text-sm text-gray-400 mt-1">提升最大生命值，增強生存能力。</p>
+                        <p class="text-green-400 text-sm font-bold mt-2">+500 最大生命</p>
+                    </div>
+                    <button onclick="buyItem('hp', 500, 400)" class="mt-4 bg-yellow-600 hover:bg-yellow-500 text-white font-bold py-2 rounded-lg w-full shadow-md">
+                        購買 (400G)
+                    </button>
+                </div>
+                <!-- 裝備 3 -->
+                <div class="bg-gray-800 border border-gray-600 rounded-xl p-4 flex flex-col justify-between hover:border-yellow-500 transition-colors">
+                    <div>
+                        <h3 class="text-lg font-bold text-blue-400">👢 神速草鞋</h3>
+                        <p class="text-sm text-gray-400 mt-1">提升移動速度，更容易閃避敵方攻擊。</p>
+                        <p class="text-green-400 text-sm font-bold mt-2">+30 移動速度</p>
+                    </div>
+                    <button onclick="buyItem('spd', 30, 250)" class="mt-4 bg-yellow-600 hover:bg-yellow-500 text-white font-bold py-2 rounded-lg w-full shadow-md">
+                        購買 (250G)
+                    </button>
+                </div>
+                <!-- 裝備 4 -->
+                <div class="bg-gray-800 border border-gray-600 rounded-xl p-4 flex flex-col justify-between hover:border-yellow-500 transition-colors">
+                    <div>
+                        <h3 class="text-lg font-bold text-yellow-300">🗡️ 狂戰匕首</h3>
+                        <p class="text-sm text-gray-400 mt-1">降低普攻冷卻時間，提高攻擊頻率。</p>
+                        <p class="text-green-400 text-sm font-bold mt-2">-0.1秒 普攻冷卻</p>
+                    </div>
+                    <button onclick="buyItem('as', 0.1, 400)" class="mt-4 bg-yellow-600 hover:bg-yellow-500 text-white font-bold py-2 rounded-lg w-full shadow-md">
+                        購買 (400G)
+                    </button>
+                </div>
+            </div>
+            <p id="shop-msg" class="text-center text-red-400 font-bold mt-4 h-6"></p>
+        </div>
+    </div>
+
+    <!-- 開始畫面 -->
+    <div id="start-screen" class="absolute inset-0 bg-gray-900 flex flex-col items-center justify-center z-40 pointer-events-auto">
+        <h1 class="text-6xl font-black text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-red-500 mb-6 neon-text tracking-wider">
+            MINI MOBA
+        </h1>
+        <p class="text-gray-300 mb-8 text-xl text-center max-w-lg leading-relaxed">
+            摧毀敵方主堡以獲得勝利！<br>
+            <span class="text-sm text-gray-400 mt-2 block">新增英雄選擇與裝備系統，打造最強戰力。</span>
+        </p>
+        <button id="start-btn" class="bg-blue-600 hover:bg-blue-500 border-2 border-blue-400 text-white font-bold py-3 px-10 rounded-full text-xl transition-transform hover:scale-105 shadow-[0_0_15px_rgba(59,130,246,0.5)]">
+            進入英雄選擇
+        </button>
+    </div>
+
+    <!-- 英雄選擇畫面 -->
+    <div id="hero-select-screen" class="absolute inset-0 bg-gray-900 flex flex-col items-center justify-center z-40 hidden pointer-events-auto bg-[url('https://www.transparenttextures.com/patterns/stardust.png')]">
+        <h2 class="text-4xl font-black text-white mb-10 drop-shadow-lg">選擇你的英雄</h2>
+        <div class="flex gap-6">
+            <!-- 射手 -->
+            <div class="glass-panel w-64 rounded-2xl p-6 cursor-pointer hover:scale-105 hover:border-yellow-400 transition-all group" onclick="selectHero('ranger')">
+                <div class="w-20 h-20 bg-yellow-500 rounded-full mx-auto mb-4 border-4 border-gray-800 group-hover:border-yellow-200 shadow-lg flex items-center justify-center text-3xl">🏹</div>
+                <h3 class="text-2xl font-bold text-center text-yellow-400 mb-2">射手 (Ranger)</h3>
+                <p class="text-sm text-gray-300 text-center mb-4">遠程輸出，持續傷害高，機動性佳。</p>
+                <div class="bg-gray-800 rounded p-3 text-xs text-gray-400">
+                    <p><span class="text-white font-bold">普攻:</span> 遠程飛彈</p>
+                    <p><span class="text-yellow-400 font-bold">Q技:</span> 穿透重擊</p>
+                    <p><span class="text-blue-400 font-bold">E技:</span> 瞬移衝刺</p>
+                </div>
+            </div>
+            <!-- 戰士 -->
+            <div class="glass-panel w-64 rounded-2xl p-6 cursor-pointer hover:scale-105 hover:border-red-400 transition-all group" onclick="selectHero('warrior')">
+                <div class="w-20 h-20 bg-red-500 rounded-full mx-auto mb-4 border-4 border-gray-800 group-hover:border-red-200 shadow-lg flex items-center justify-center text-3xl">⚔️</div>
+                <h3 class="text-2xl font-bold text-center text-red-400 mb-2">戰士 (Warrior)</h3>
+                <p class="text-sm text-gray-300 text-center mb-4">近戰爆發，範圍傷害，適合突進敵陣。</p>
+                <div class="bg-gray-800 rounded p-3 text-xs text-gray-400">
+                    <p><span class="text-white font-bold">普攻:</span> 近戰揮砍</p>
+                    <p><span class="text-yellow-400 font-bold">Q技:</span> 旋風斬 (範圍)</p>
+                    <p><span class="text-blue-400 font-bold">E技:</span> 突進衝刺</p>
+                </div>
+            </div>
+            <!-- 坦克 -->
+            <div class="glass-panel w-64 rounded-2xl p-6 cursor-pointer hover:scale-105 hover:border-blue-400 transition-all group" onclick="selectHero('tank')">
+                <div class="w-20 h-20 bg-blue-500 rounded-full mx-auto mb-4 border-4 border-gray-800 group-hover:border-blue-200 shadow-lg flex items-center justify-center text-3xl">🛡️</div>
+                <h3 class="text-2xl font-bold text-center text-blue-400 mb-2">坦克 (Tank)</h3>
+                <p class="text-sm text-gray-300 text-center mb-4">超高血量，生存力極強，具備自我回復。</p>
+                <div class="bg-gray-800 rounded p-3 text-xs text-gray-400">
+                    <p><span class="text-white font-bold">普攻:</span> 近戰重擊</p>
+                    <p><span class="text-yellow-400 font-bold">Q技:</span> 大地粉碎 (範圍)</p>
+                    <p><span class="text-blue-400 font-bold">E技:</span> 堅定意志 (治癒)</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 結算畫面 -->
+    <div id="game-over-screen" class="absolute inset-0 bg-black bg-opacity-90 flex flex-col items-center justify-center z-50 hidden pointer-events-auto backdrop-blur-md">
+        <h2 id="result-title" class="text-7xl font-black text-white mb-6">VICTORY</h2>
+        <button id="restart-btn" class="bg-white text-gray-900 hover:bg-gray-200 font-bold py-3 px-10 rounded-full text-xl transition-transform hover:scale-105">
+            返回選單
+        </button>
+    </div>
+
+    <canvas id="gameCanvas"></canvas>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        
+        // UI 元素
+        const uiLayer = document.getElementById('ui-layer');
+        const startScreen = document.getElementById('start-screen');
+        const heroSelectScreen = document.getElementById('hero-select-screen');
+        const shopUI = document.getElementById('shop-ui');
+        const gameOverScreen = document.getElementById('game-over-screen');
+        
+        const resultTitle = document.getElementById('result-title');
+        const blueBaseHpBar = document.getElementById('blue-base-hp');
+        const redBaseHpBar = document.getElementById('red-base-hp');
+        const heroHpBar = document.getElementById('hero-hp-bar');
+        const heroHpText = document.getElementById('hero-hp-text');
+        const respawnTimerText = document.getElementById('respawn-timer');
+        const cdQBar = document.getElementById('cd-q');
+        const cdEBar = document.getElementById('cd-e');
+        const skillQName = document.getElementById('skill-q-name');
+        const skillEName = document.getElementById('skill-e-name');
+        
+        const goldDisplay = document.getElementById('gold-display');
+        const shopGold = document.getElementById('shop-gold');
+        const shopMsg = document.getElementById('shop-msg');
+
+        // 畫布自適應
+        function resize() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+        window.addEventListener('resize', resize);
+        resize();
+
+        // 遊戲狀態與實體清單
+        let gameActive = false;
+        let animationId;
+        let lastTime = 0;
+        
+        let entities = [];
+        let projectiles = [];
+        let particles = [];
+        let texts = []; // 浮動文字
+        
+        let playerHero = null;
+        let blueBase = null;
+        let redBase = null;
+        let playerGold = 0;
+        let isShopOpen = false;
+
+        // 陣營常數
+        const TEAM_BLUE = 1; // 玩家陣營
+        const TEAM_RED = 2;  // 敵方陣營
+        const TEAM_NEUTRAL = 3; // 中立野怪陣營
+
+        const keys = { w: false, a: false, s: false, d: false, ' ': false, q: false, e: false, b: false };
+        const mouse = { x: 0, y: 0, clicked: false };
+
+        window.addEventListener('keydown', e => { 
+            const key = e.key.toLowerCase();
+            if (key === ' ') e.preventDefault();
+            if (keys.hasOwnProperty(key)) {
+                keys[key] = true; 
+                // 處理 B 鍵開關商店 (防連發)
+                if (key === 'b' && gameActive) toggleShop();
+            }
+        });
+        window.addEventListener('keyup', e => { 
+            const key = e.key.toLowerCase();
+            if (keys.hasOwnProperty(key)) keys[key] = false; 
+        });
+        window.addEventListener('mousemove', e => { mouse.x = e.clientX; mouse.y = e.clientY; });
+        window.addEventListener('mousedown', e => { if(e.button === 0) mouse.clicked = true; });
+        window.addEventListener('mouseup', e => { if(e.button === 0) mouse.clicked = false; });
+
+        // 工具：計算距離與角度
+        function getDistance(e1, e2) { return Math.hypot(e1.x - e2.x, e1.y - e2.y); }
+        function getAngle(e1, e2) { return Math.atan2(e2.y - e1.y, e2.x - e1.x); }
+        
+        function findClosestEnemy(entity, maxRange) {
+            let closest = null;
+            let minDt = maxRange;
+            for (const other of entities) {
+                if (other.team !== entity.team && other.isAlive && other.team !== TEAM_NEUTRAL) {
+                    const dist = getDistance(entity, other);
+                    const edgeDist = dist - entity.radius - other.radius; 
+                    if (edgeDist < minDt) {
+                        minDt = edgeDist;
+                        closest = other;
+                    }
+                }
+            }
+            return { target: closest, distance: minDt };
+        }
+
+        function addGold(amount, x, y) {
+            playerGold += amount;
+            goldDisplay.innerText = playerGold;
+            shopGold.innerText = playerGold;
+            if (x !== undefined && y !== undefined) {
+                texts.push(new FloatingText(x, y, `+${amount}G`, '#FBBF24'));
+            }
+        }
+
+        class Entity {
+            constructor(x, y, radius, team, hp) {
+                this.x = x;
+                this.y = y;
+                this.radius = radius;
+                this.team = team;
+                this.maxHp = hp;
+                this.hp = hp;
+                this.isAlive = true;
+                this.color = team === TEAM_BLUE ? '#3B82F6' : '#EF4444';
+                this.rewardGold = 0; // 擊殺獎勵
+            }
+
+            takeDamage(amount) {
+                if (!this.isAlive) return;
+                this.hp -= amount;
+                if (this.hp <= 0) {
+                    this.hp = 0;
+                    this.die();
+                }
+            }
+
+            die() {
+                this.isAlive = false;
+                createExplosion(this.x, this.y, this.color, this.radius);
+                if (this.team === TEAM_RED && this.rewardGold > 0) {
+                    addGold(this.rewardGold, this.x, this.y);
+                }
+            }
+
+            drawHealthBar() {
+                if (this.hp >= this.maxHp || !this.isAlive) return;
+                const barW = this.radius * 2;
+                const barH = 4;
+                const hpRatio = this.hp / this.maxHp;
+                ctx.fillStyle = 'rgba(0,0,0,0.7)';
+                ctx.fillRect(this.x - barW/2, this.y - this.radius - 12, barW, barH);
+                ctx.fillStyle = this.team === TEAM_BLUE ? '#10B981' : '#F87171';
+                ctx.fillRect(this.x - barW/2, this.y - this.radius - 12, barW * hpRatio, barH);
+            }
+
+            update(dt) {}
+            draw() {}
+        }
+
+        class Base extends Entity {
+            constructor(x, y, team) {
+                super(x, y, 60, team, 5000);
+                this.type = 'Base';
+                this.rewardGold = 500;
+            }
+            draw() {
+                ctx.save();
+                ctx.translate(this.x, this.y);
+                ctx.beginPath();
+                ctx.moveTo(0, -this.radius); ctx.lineTo(this.radius, 0);
+                ctx.lineTo(0, this.radius); ctx.lineTo(-this.radius, 0);
+                ctx.closePath();
+                ctx.fillStyle = this.team === TEAM_BLUE ? '#1E3A8A' : '#7F1D1D';
+                ctx.fill();
+                ctx.lineWidth = 4; ctx.strokeStyle = this.color; ctx.stroke();
+                
+                ctx.beginPath(); ctx.arc(0, 0, this.radius * 0.4, 0, Math.PI * 2);
+                ctx.fillStyle = this.color; ctx.shadowColor = this.color; ctx.shadowBlur = 20;
+                ctx.fill();
+                ctx.restore();
+                this.drawHealthBar();
+            }
+            die() {
+                super.die();
+                endGame(this.team === TEAM_RED ? 'VICTORY' : 'DEFEAT');
+            }
+        }
+
+        class Tower extends Entity {
+            constructor(x, y, team) {
+                super(x, y, 35, team, 2000);
+                this.type = 'Tower';
+                this.attackRange = 250;
+                this.attackCooldown = 1.2;
+                this.attackTimer = 0;
+                this.damage = 150;
+                this.rewardGold = 150;
+            }
+            
+            update(dt) {
+                if (!this.isAlive) return;
+                this.attackTimer -= dt;
+                if (this.attackTimer <= 0) {
+                    const { target } = findClosestEnemy(this, this.attackRange);
+                    if (target) {
+                        projectiles.push(new HomingProjectile(this.x, this.y, target, this.damage, this.color, this.team));
+                        this.attackTimer = this.attackCooldown;
+                    }
+                }
+            }
+
+            draw() {
+                ctx.save();
+                ctx.translate(this.x, this.y);
+                ctx.beginPath();
+                for (let i = 0; i < 6; i++) {
+                    const angle = (Math.PI / 3) * i;
+                    ctx.lineTo(this.radius * Math.cos(angle), this.radius * Math.sin(angle));
+                }
+                ctx.closePath();
+                ctx.fillStyle = '#374151'; ctx.fill();
+                ctx.lineWidth = 3; ctx.strokeStyle = this.color; ctx.stroke();
+                
+                ctx.beginPath(); ctx.arc(0, 0, 10, 0, Math.PI * 2);
+                ctx.fillStyle = this.color; ctx.fill();
+                ctx.restore();
+                
+                this.drawHealthBar();
+            }
+        }
+
+        class Minion extends Entity {
+            constructor(x, y, team) {
+                super(x, y, 12, team, 300);
+                this.type = 'Minion';
+                this.speed = 60;
+                this.attackRange = 15;
+                this.damage = 25;
+                this.attackCooldown = 1.5;
+                this.attackTimer = 0;
+                this.rewardGold = 30;
+            }
+
+            update(dt) {
+                if (!this.isAlive) return;
+                this.attackTimer -= dt;
+                const { target, distance } = findClosestEnemy(this, 1000);
+                
+                if (target) {
+                    if (distance <= this.attackRange) {
+                        if (this.attackTimer <= 0) {
+                            target.takeDamage(this.damage);
+                            this.attackTimer = this.attackCooldown;
+                            createMeleeEffect(this.x, this.y, target.x, target.y);
+                        }
+                    } else {
+                        const angle = getAngle(this, target);
+                        this.x += Math.cos(angle) * this.speed * dt;
+                        this.y += Math.sin(angle) * this.speed * dt;
+                    }
+                }
+            }
+
+            draw() {
+                ctx.beginPath(); ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+                ctx.fillStyle = this.color; ctx.fill();
+                ctx.strokeStyle = '#fff'; ctx.lineWidth = 1; ctx.stroke();
+                this.drawHealthBar();
+            }
+        }
+
+        class JungleMonster extends Entity {
+            constructor(x, y) {
+                super(x, y, 25, TEAM_NEUTRAL, 1000);
+                this.type = 'Jungle';
+                this.spawnX = x;
+                this.spawnY = y;
+                this.rewardGold = 250;
+                this.attackRange = 40;
+                this.damage = 40;
+                this.attackCooldown = 1.2;
+                this.attackTimer = 0;
+                this.speed = 100;
+                this.aggroTarget = null;
+                this.leashRange = 250; // 追擊範圍，超過就回營地
+            }
+
+            update(dt) {
+                if (!this.isAlive) return;
+                this.attackTimer -= dt;
+
+                // 尋找進入營地範圍的英雄
+                if (!this.aggroTarget || !this.aggroTarget.isAlive || getDistance(this, this.aggroTarget) > this.leashRange) {
+                    this.aggroTarget = null;
+                    let closestDist = this.leashRange;
+                    for (const e of entities) {
+                        if (e.type === 'Hero' && e.isAlive) {
+                            const d = getDistance(this, e);
+                            if (d < closestDist) {
+                                closestDist = d;
+                                this.aggroTarget = e;
+                            }
+                        }
+                    }
+                }
+
+                if (this.aggroTarget) {
+                    const distToTarget = getDistance(this, this.aggroTarget);
+                    if (distToTarget <= this.attackRange) {
+                        if (this.attackTimer <= 0) {
+                            this.aggroTarget.takeDamage(this.damage);
+                            this.attackTimer = this.attackCooldown;
+                            createMeleeEffect(this.x, this.y, this.aggroTarget.x, this.aggroTarget.y);
+                        }
+                    } else {
+                        const angle = getAngle(this, this.aggroTarget);
+                        this.x += Math.cos(angle) * this.speed * dt;
+                        this.y += Math.sin(angle) * this.speed * dt;
+                    }
+                } else {
+                    // 脫離戰鬥：回到出生點並回滿血
+                    const distToSpawn = Math.hypot(this.x - this.spawnX, this.y - this.spawnY);
+                    if (distToSpawn > 5) {
+                        const angle = Math.atan2(this.spawnY - this.y, this.spawnX - this.x);
+                        this.x += Math.cos(angle) * this.speed * dt;
+                        this.y += Math.sin(angle) * this.speed * dt;
+                        this.hp = this.maxHp; 
+                    } else {
+                        this.x = this.spawnX; this.y = this.spawnY;
+                    }
+                }
+            }
+
+            draw() {
+                if (!this.isAlive) return;
+                ctx.beginPath(); ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+                ctx.fillStyle = '#65A30D'; // 綠色野怪
+                ctx.fill();
+                ctx.lineWidth = 3; ctx.strokeStyle = '#3F6212'; ctx.stroke();
+                
+                // 畫野怪特徵 (眼睛)
+                ctx.beginPath();
+                ctx.arc(this.x - 8, this.y - 5, 3, 0, Math.PI*2);
+                ctx.arc(this.x + 8, this.y - 5, 3, 0, Math.PI*2);
+                ctx.fillStyle = '#000'; ctx.fill();
+                
+                this.drawHealthBar();
+            }
+        }
+
+        class HeroBase extends Entity {
+            constructor(x, y, team, isPlayer, hp) {
+                super(x, y, 20, team, hp);
+                this.type = 'Hero';
+                this.isPlayer = isPlayer;
+                this.rewardGold = 300;
+                
+                // 基礎屬性 (將被子類別覆寫或裝備強化)
+                this.speed = 180;
+                this.damage = 80;
+                this.attackCooldown = 0.5;
+                this.attackTimer = 0;
+                
+                this.skillQCooldown = 4.0;
+                this.skillQTimer = 0;
+                this.skillECooldown = 6.0;
+                this.skillETimer = 0;
+                
+                this.spawnX = x;
+                this.spawnY = y;
+                this.respawnTimer = 0;
+            }
+
+            die() {
+                this.isAlive = false;
+                this.respawnTimer = 3.0; // 3秒復活
+                createExplosion(this.x, this.y, this.color, this.radius * 2);
+                if (this.team === TEAM_RED && this.rewardGold > 0) {
+                    addGold(this.rewardGold, this.x, this.y);
+                }
+                if (this.isPlayer) respawnTimerText.classList.remove('hidden');
+            }
+
+            update(dt) {
+                if (!this.isAlive) {
+                    this.respawnTimer -= dt;
+                    if (this.isPlayer) respawnTimerText.innerText = `復活倒數: ${Math.ceil(this.respawnTimer)}`;
+                    
+                    if (this.respawnTimer <= 0) {
+                        this.isAlive = true;
+                        this.hp = this.maxHp;
+                        this.x = this.spawnX;
+                        this.y = this.spawnY;
+                        if (this.isPlayer) respawnTimerText.classList.add('hidden');
+                    }
+                    return;
+                }
+
+                this.attackTimer -= dt;
+                this.skillQTimer -= dt;
+                this.skillETimer -= dt;
+
+                if (this.isPlayer) {
+                    // 玩家操作邏輯 (商店開啟時無法攻擊/施法，但可移動)
+                    let dx = 0, dy = 0;
+                    if (keys.w) dy -= 1;
+                    if (keys.s) dy += 1;
+                    if (keys.a) dx -= 1;
+                    if (keys.d) dx += 1;
+                    
+                    if (dx !== 0 || dy !== 0) {
+                        const len = Math.hypot(dx, dy);
+                        this.x += (dx / len) * this.speed * dt;
+                        this.y += (dy / len) * this.speed * dt;
+                    }
+                    
+                    // 邊界限制
+                    this.x = Math.max(this.radius, Math.min(canvas.width - this.radius, this.x));
+                    this.y = Math.max(this.radius, Math.min(canvas.height - this.radius, this.y));
+
+                    if (!isShopOpen) {
+                        if (keys[' '] && this.attackTimer <= 0) {
+                            this.doBasicAttack(getAngle(this, mouse));
+                            this.attackTimer = this.attackCooldown;
+                        }
+                        if (keys.q && this.skillQTimer <= 0) {
+                            this.doSkillQ(getAngle(this, mouse));
+                            this.skillQTimer = this.skillQCooldown;
+                        }
+                        if (keys.e && this.skillETimer <= 0) {
+                            this.doSkillE(getAngle(this, mouse));
+                            this.skillETimer = this.skillECooldown;
+                        }
+                    }
+                } else {
+                    // 敵方 AI (簡易)
+                    const { target, distance } = findClosestEnemy(this, 1200);
+                    if (target) {
+                        // 依照職業決定攻擊距離
+                        const attackRange = this.heroClass === 'ranger' ? 200 : 40;
+                        if (distance <= attackRange) {
+                            if (this.attackTimer <= 0) {
+                                this.doBasicAttack(getAngle(this, target));
+                                this.attackTimer = this.attackCooldown;
+                            }
+                        } else {
+                            const angle = getAngle(this, target);
+                            this.x += Math.cos(angle) * this.speed * dt;
+                            this.y += Math.sin(angle) * this.speed * dt;
+                        }
+                    }
+                }
+            }
+
+            draw() {
+                if (!this.isAlive) return;
+                ctx.beginPath(); ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+                ctx.fillStyle = this.color; ctx.shadowColor = this.color; ctx.shadowBlur = 10;
+                ctx.fill(); ctx.shadowBlur = 0;
+                ctx.lineWidth = 2; ctx.strokeStyle = '#fff'; ctx.stroke();
+
+                let faceAngle = 0;
+                if (this.isPlayer) faceAngle = getAngle(this, mouse);
+                
+                ctx.beginPath();
+                ctx.arc(this.x + Math.cos(faceAngle)*this.radius, this.y + Math.sin(faceAngle)*this.radius, 5, 0, Math.PI*2);
+                ctx.fillStyle = '#fff'; ctx.fill();
+                if (!this.isPlayer) this.drawHealthBar();
+            }
+
+            // 虛擬方法，供子類實作
+            doBasicAttack(angle) {}
+            doSkillQ(angle) {}
+            doSkillE(angle) {}
+        }
+
+        // 職業 1：射手 (Ranger) - 遠程、穿透、衝刺
+        class RangerHero extends HeroBase {
+            constructor(x, y, team, isPlayer) {
+                super(x, y, team, isPlayer, 1200);
+                this.heroClass = 'ranger';
+                this.speed = 190;
+                this.damage = 80;
+                this.attackCooldown = 0.5;
+            }
+            doBasicAttack(angle) {
+                projectiles.push(new LinearProjectile(this.x, this.y, angle, this.damage, '#FBBF24', this.team));
+            }
+            doSkillQ(angle) {
+                projectiles.push(new PiercingProjectile(this.x, this.y, angle, this.damage * 2.5, '#10B981', this.team));
+                createExplosion(this.x, this.y, '#10B981', 15);
+            }
+            doSkillE(angle) {
+                const dashDist = 200;
+                createExplosion(this.x, this.y, '#3B82F6', 20);
+                this.x += Math.cos(angle) * dashDist;
+                this.y += Math.sin(angle) * dashDist;
+                createExplosion(this.x, this.y, '#60A5FA', 15);
+            }
+        }
+
+        // 職業 2：戰士 (Warrior) - 近戰、旋風斬、衝刺
+        class WarriorHero extends HeroBase {
+            constructor(x, y, team, isPlayer) {
+                super(x, y, team, isPlayer, 1800);
+                this.heroClass = 'warrior';
+                this.speed = 210;
+                this.damage = 110;
+                this.attackCooldown = 0.6;
+            }
+            doBasicAttack(angle) {
+                // 近戰發射極短命的無形飛彈來模擬揮砍
+                projectiles.push(new MeleeSlash(this.x, this.y, angle, this.damage, '#FCA5A5', this.team, 40));
+            }
+            doSkillQ(angle) {
+                // 旋風斬 (範圍傷害)
+                const radius = 120;
+                createExplosion(this.x, this.y, '#EF4444', 30); // 視覺特效
+                
+                // 畫出圓形揮擊特效 (簡單視覺)
+                ctx.beginPath(); ctx.arc(this.x, this.y, radius, 0, Math.PI*2);
+                ctx.strokeStyle = 'rgba(239, 68, 68, 0.5)'; ctx.lineWidth = 10; ctx.stroke();
+
+                for (const entity of entities) {
+                    if (entity.team !== this.team && entity.isAlive) {
+                        if (getDistance(this, entity) <= radius) {
+                            entity.takeDamage(this.damage * 2);
+                        }
+                    }
+                }
+            }
+            doSkillE(angle) {
+                const dashDist = 150;
+                createExplosion(this.x, this.y, '#EF4444', 15);
+                this.x += Math.cos(angle) * dashDist;
+                this.y += Math.sin(angle) * dashDist;
+            }
+        }
+
+        // 職業 3：坦克 (Tank) - 高血量、範圍控場/傷害、治癒
+        class TankHero extends HeroBase {
+            constructor(x, y, team, isPlayer) {
+                super(x, y, team, isPlayer, 2600);
+                this.heroClass = 'tank';
+                this.speed = 160;
+                this.damage = 60;
+                this.attackCooldown = 0.8;
+                this.skillQCooldown = 5.0;
+                this.skillECooldown = 8.0;
+            }
+            doBasicAttack(angle) {
+                projectiles.push(new MeleeSlash(this.x, this.y, angle, this.damage, '#93C5FD', this.team, 40));
+            }
+            doSkillQ(angle) {
+                // 大地粉碎 (前方扇形/圓形範圍傷害)
+                const radius = 100;
+                createExplosion(this.x + Math.cos(angle)*50, this.y + Math.sin(angle)*50, '#3B82F6', 40);
+                
+                for (const entity of entities) {
+                    if (entity.team !== this.team && entity.isAlive) {
+                        if (getDistance({x: this.x + Math.cos(angle)*40, y: this.y + Math.sin(angle)*40}, entity) <= radius) {
+                            entity.takeDamage(this.damage * 2.5);
+                        }
+                    }
+                }
+            }
+            doSkillE(angle) {
+                // 堅定意志 (治癒自身)
+                const healAmount = 500;
+                this.hp = Math.min(this.maxHp, this.hp + healAmount);
+                createExplosion(this.x, this.y, '#10B981', 30);
+                texts.push(new FloatingText(this.x, this.y - 20, `+${healAmount}`, '#10B981'));
+            }
+        }
+
+
+        class LinearProjectile {
+            constructor(x, y, angle, damage, color, team) {
+                this.x = x; this.y = y;
+                this.velocity = { x: Math.cos(angle) * 500, y: Math.sin(angle) * 500 };
+                this.damage = damage; this.color = color; this.team = team;
+                this.radius = 6; this.active = true;
+            }
+            update(dt) {
+                this.x += this.velocity.x * dt; this.y += this.velocity.y * dt;
+                if (this.x < 0 || this.x > canvas.width || this.y < 0 || this.y > canvas.height) this.active = false;
+
+                for (const entity of entities) {
+                    if (entity.team !== this.team && entity.isAlive) {
+                        if (getDistance(this, entity) < this.radius + entity.radius) {
+                            entity.takeDamage(this.damage);
+                            this.active = false;
+                            createExplosion(this.x, this.y, this.color, 10);
+                            break;
+                        }
+                    }
+                }
+            }
+            draw() {
+                ctx.beginPath(); ctx.arc(this.x, this.y, this.radius, 0, Math.PI*2);
+                ctx.fillStyle = this.color; ctx.fill();
+            }
+        }
+
+        // 近戰揮砍判定 (隱形短命投射物)
+        class MeleeSlash extends LinearProjectile {
+            constructor(x, y, angle, damage, color, team, range) {
+                super(x, y, angle, damage, color, team);
+                this.radius = 15;
+                this.velocity = { x: Math.cos(angle) * 1000, y: Math.sin(angle) * 1000 };
+                this.life = range / 1000; // 存活時間極短
+            }
+            update(dt) {
+                super.update(dt);
+                this.life -= dt;
+                if (this.life <= 0) this.active = false;
+            }
+            draw() {
+                // 畫一道劍氣
+                ctx.beginPath(); ctx.arc(this.x, this.y, this.radius, 0, Math.PI*2);
+                ctx.fillStyle = this.color; ctx.globalAlpha = 0.5; ctx.fill(); ctx.globalAlpha = 1.0;
+            }
+        }
+
+        class PiercingProjectile extends LinearProjectile {
+            constructor(x, y, angle, damage, color, team) {
+                super(x, y, angle, damage, color, team);
+                this.radius = 12; 
+                this.velocity = { x: Math.cos(angle) * 700, y: Math.sin(angle) * 700 }; 
+                this.hitEntities = new Set();
+            }
+            update(dt) {
+                this.x += this.velocity.x * dt; this.y += this.velocity.y * dt;
+                if (this.x < 0 || this.x > canvas.width || this.y < 0 || this.y > canvas.height) this.active = false;
+                for (const entity of entities) {
+                    if (entity.team !== this.team && entity.isAlive && !this.hitEntities.has(entity)) {
+                        if (getDistance(this, entity) < this.radius + entity.radius) {
+                            entity.takeDamage(this.damage);
+                            this.hitEntities.add(entity); 
+                            createExplosion(entity.x, entity.y, this.color, 12);
+                        }
+                    }
+                }
+            }
+            draw() {
+                ctx.beginPath(); ctx.arc(this.x, this.y, this.radius, 0, Math.PI*2);
+                ctx.fillStyle = this.color; ctx.shadowColor = this.color; ctx.shadowBlur = 15;
+                ctx.fill(); ctx.shadowBlur = 0;
+            }
+        }
+
+        class HomingProjectile {
+            constructor(x, y, target, damage, color, team) {
+                this.x = x; this.y = y; this.target = target;
+                this.damage = damage; this.color = color; this.team = team;
+                this.radius = 8; this.speed = 350; this.active = true;
+            }
+            update(dt) {
+                if (!this.target.isAlive) { this.active = false; return; }
+                const angle = getAngle(this, this.target);
+                this.x += Math.cos(angle) * this.speed * dt;
+                this.y += Math.sin(angle) * this.speed * dt;
+                
+                if (getDistance(this, this.target) < this.radius + this.target.radius) {
+                    this.target.takeDamage(this.damage);
+                    this.active = false;
+                    createExplosion(this.x, this.y, this.color, 15);
+                }
+            }
+            draw() {
+                ctx.beginPath(); ctx.arc(this.x, this.y, this.radius, 0, Math.PI*2);
+                ctx.fillStyle = this.color; ctx.shadowColor = this.color; ctx.shadowBlur = 10;
+                ctx.fill(); ctx.shadowBlur = 0;
+            }
+        }
+
+        class Particle {
+            constructor(x, y, color, speed, radius) {
+                this.x = x; this.y = y; this.color = color; this.radius = radius;
+                const angle = Math.random() * Math.PI * 2;
+                const vel = Math.random() * speed;
+                this.vx = Math.cos(angle) * vel; this.vy = Math.sin(angle) * vel;
+                this.life = 1.0;
+            }
+            update(dt) {
+                this.x += this.vx * dt; this.y += this.vy * dt;
+                this.life -= dt * 2.0; 
+            }
+            draw() {
+                ctx.globalAlpha = Math.max(0, this.life);
+                ctx.beginPath(); ctx.arc(this.x, this.y, this.radius, 0, Math.PI*2);
+                ctx.fillStyle = this.color; ctx.fill();
+                ctx.globalAlpha = 1.0;
+            }
+        }
+
+        class FloatingText {
+            constructor(x, y, text, color) {
+                this.x = x; this.y = y; this.text = text; this.color = color;
+                this.life = 1.0; this.vy = -30;
+            }
+            update(dt) {
+                this.y += this.vy * dt;
+                this.life -= dt * 1.5;
+            }
+            draw() {
+                ctx.globalAlpha = Math.max(0, this.life);
+                ctx.fillStyle = this.color;
+                ctx.font = 'bold 20px Inter';
+                ctx.fillText(this.text, this.x - 10, this.y);
+                ctx.globalAlpha = 1.0;
+            }
+        }
+
+        function createExplosion(x, y, color, size) {
+            for(let i=0; i<size; i++) particles.push(new Particle(x, y, color, size*5, Math.random()*3+1));
+        }
+        function createMeleeEffect(x1, y1, x2, y2) {
+            createExplosion((x1+x2)/2, (y1+y2)/2, '#fff', 5);
+        }
+
+        let minionSpawnTimer = 0;
+        let jungleMonster1 = null;
+        let jungleMonster2 = null;
+        let jungleTimer1 = 0;
+        let jungleTimer2 = 0;
+        
+        function selectHero(type) {
+            heroSelectScreen.classList.add('hidden');
+            startGameWithHero(type);
+        }
+
+        function startGameWithHero(heroType) {
+            entities = []; projectiles = []; particles = []; texts = [];
+            playerGold = 500; // 初始給予500金幣買裝備
+            goldDisplay.innerText = playerGold;
+            minionSpawnTimer = 2; 
+
+            const midY = canvas.height / 2;
+            const midX = canvas.width / 2;
+
+            blueBase = new Base(100, midY, TEAM_BLUE);
+            redBase = new Base(canvas.width - 100, midY, TEAM_RED);
+            entities.push(blueBase, redBase);
+
+            entities.push(new Tower(canvas.width * 0.3, midY, TEAM_BLUE));
+            entities.push(new Tower(canvas.width * 0.7, midY, TEAM_RED));
+
+            // 生成野怪 (上方與下方營地)
+            jungleMonster1 = new JungleMonster(midX, 150);
+            jungleMonster2 = new JungleMonster(midX, canvas.height - 150);
+            entities.push(jungleMonster1, jungleMonster2);
+
+            // 實例化玩家選的英雄
+            if (heroType === 'ranger') {
+                playerHero = new RangerHero(150, midY + 100, TEAM_BLUE, true);
+                skillQName.innerText = "穿透"; skillEName.innerText = "衝刺";
+            } else if (heroType === 'warrior') {
+                playerHero = new WarriorHero(150, midY + 100, TEAM_BLUE, true);
+                skillQName.innerText = "旋風斬"; skillEName.innerText = "衝刺";
+            } else {
+                playerHero = new TankHero(150, midY + 100, TEAM_BLUE, true);
+                skillQName.innerText = "粉碎"; skillEName.innerText = "治癒";
+            }
+            entities.push(playerHero);
+            
+            // 隨機產生敵方英雄
+            const enemyTypes = ['ranger', 'warrior', 'tank'];
+            const randomEnemy = enemyTypes[Math.floor(Math.random() * enemyTypes.length)];
+            let enemyHero;
+            if (randomEnemy === 'ranger') enemyHero = new RangerHero(canvas.width - 150, midY - 100, TEAM_RED, false);
+            else if (randomEnemy === 'warrior') enemyHero = new WarriorHero(canvas.width - 150, midY - 100, TEAM_RED, false);
+            else enemyHero = new TankHero(canvas.width - 150, midY - 100, TEAM_RED, false);
+            entities.push(enemyHero);
+
+            gameActive = true;
+            lastTime = performance.now();
+            
+            uiLayer.classList.remove('hidden');
+            updateUI();
+            animationId = requestAnimationFrame(gameLoop);
+        }
+
+        function spawnMinionWave() {
+            const midY = canvas.height / 2;
+            const offset = 30;
+            entities.push(new Minion(150, midY - offset, TEAM_BLUE));
+            entities.push(new Minion(150, midY, TEAM_BLUE));
+            entities.push(new Minion(150, midY + offset, TEAM_BLUE));
+            entities.push(new Minion(canvas.width - 150, midY - offset, TEAM_RED));
+            entities.push(new Minion(canvas.width - 150, midY, TEAM_RED));
+            entities.push(new Minion(canvas.width - 150, midY + offset, TEAM_RED));
+        }
+
+        // 商店系統
+        function toggleShop() {
+            isShopOpen = !isShopOpen;
+            if (isShopOpen) {
+                shopGold.innerText = playerGold;
+                shopMsg.innerText = "";
+                shopUI.classList.remove('hidden');
+            } else {
+                shopUI.classList.add('hidden');
+            }
+        }
+
+        function buyItem(stat, amount, cost) {
+            if (!playerHero || !playerHero.isAlive) {
+                shopMsg.innerText = "死亡時無法購買裝備！";
+                return;
+            }
+            if (playerGold >= cost) {
+                playerGold -= cost;
+                shopGold.innerText = playerGold;
+                goldDisplay.innerText = playerGold;
+                
+                // 增加能力值
+                if (stat === 'hp') {
+                    playerHero.maxHp += amount;
+                    playerHero.hp += amount;
+                } else if (stat === 'ad') {
+                    playerHero.damage += amount;
+                } else if (stat === 'spd') {
+                    playerHero.speed += amount;
+                } else if (stat === 'as') {
+                    playerHero.attackCooldown = Math.max(0.1, playerHero.attackCooldown - amount);
+                }
+                shopMsg.className = "text-center text-green-400 font-bold mt-4 h-6";
+                shopMsg.innerText = "購買成功！";
+                setTimeout(() => { if (shopMsg.innerText === "購買成功！") shopMsg.innerText = ""; }, 1500);
+            } else {
+                shopMsg.className = "text-center text-red-400 font-bold mt-4 h-6";
+                shopMsg.innerText = "金幣不足！";
+            }
+        }
+
+        function updateUI() {
+            blueBaseHpBar.style.width = `${Math.max(0, (blueBase.hp / blueBase.maxHp) * 100)}%`;
+            redBaseHpBar.style.width = `${Math.max(0, (redBase.hp / redBase.maxHp) * 100)}%`;
+            
+            if (playerHero) {
+                const hpRatio = Math.max(0, playerHero.hp / playerHero.maxHp);
+                heroHpBar.style.width = `${hpRatio * 100}%`;
+                heroHpText.innerText = `${Math.ceil(playerHero.hp)} / ${playerHero.maxHp}`;
+                
+                if (hpRatio > 0.5) heroHpBar.className = "bg-green-500 h-6 rounded-full transition-all duration-200";
+                else if (hpRatio > 0.2) heroHpBar.className = "bg-yellow-500 h-6 rounded-full transition-all duration-200";
+                else heroHpBar.className = "bg-red-500 h-6 rounded-full transition-all duration-200";
+
+                if (cdQBar) {
+                    const qRatio = Math.max(0, playerHero.skillQTimer / playerHero.skillQCooldown);
+                    cdQBar.style.height = `${qRatio * 100}%`;
+                }
+                if (cdEBar) {
+                    const eRatio = Math.max(0, playerHero.skillETimer / playerHero.skillECooldown);
+                    cdEBar.style.height = `${eRatio * 100}%`;
+                }
+            }
+        }
+
+        function gameLoop(timestamp) {
+            if (!gameActive) return;
+            
+            let dt = (timestamp - lastTime) / 1000;
+            if (dt > 0.1) dt = 0.1; 
+            lastTime = timestamp;
+
+            ctx.fillStyle = '#1a202c';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            
+            ctx.beginPath();
+            ctx.moveTo(canvas.width/2, 0); ctx.lineTo(canvas.width/2, canvas.height);
+            ctx.strokeStyle = '#2d3748'; ctx.lineWidth = 40; ctx.stroke();
+
+            if (!isShopOpen) {
+                minionSpawnTimer -= dt;
+                if (minionSpawnTimer <= 0) {
+                    spawnMinionWave();
+                    minionSpawnTimer = 10;
+                }
+
+                if (jungleMonster1 && !jungleMonster1.isAlive) {
+                    jungleTimer1 -= dt;
+                    if (jungleTimer1 <= 0) {
+                        jungleMonster1 = new JungleMonster(canvas.width/2, 150);
+                        entities.push(jungleMonster1);
+                    }
+                } else if (jungleMonster1 && jungleMonster1.isAlive) {
+                    jungleTimer1 = 15; // 死亡後15秒重生
+                }
+
+                if (jungleMonster2 && !jungleMonster2.isAlive) {
+                    jungleTimer2 -= dt;
+                    if (jungleTimer2 <= 0) {
+                        jungleMonster2 = new JungleMonster(canvas.width/2, canvas.height - 150);
+                        entities.push(jungleMonster2);
+                    }
+                } else if (jungleMonster2 && jungleMonster2.isAlive) {
+                    jungleTimer2 = 15;
+                }
+
+                entities = entities.filter(e => e.isAlive || e.type === 'Hero' || e.type === 'Base');
+                projectiles = projectiles.filter(p => p.active);
+                particles = particles.filter(p => p.life > 0);
+                texts = texts.filter(t => t.life > 0);
+
+                // 商店開啟時暫停遊戲時間流動
+                entities.forEach(e => e.update(dt));
+                projectiles.forEach(p => p.update(dt));
+                particles.forEach(p => p.update(dt));
+                texts.forEach(t => t.update(dt));
+            }
+
+            entities.forEach(e => e.draw());
+            projectiles.forEach(p => p.draw());
+            particles.forEach(p => p.draw());
+            texts.forEach(t => t.draw());
+
+            updateUI();
+
+            animationId = requestAnimationFrame(gameLoop);
+        }
+
+        function endGame(result) {
+            gameActive = false;
+            cancelAnimationFrame(animationId);
+            uiLayer.classList.add('hidden');
+            shopUI.classList.add('hidden');
+            gameOverScreen.classList.remove('hidden');
+            
+            resultTitle.innerText = result;
+            if (result === 'VICTORY') {
+                resultTitle.className = "text-7xl font-black text-transparent bg-clip-text bg-gradient-to-r from-yellow-300 to-yellow-600 mb-6 drop-shadow-[0_0_20px_rgba(250,204,21,0.8)]";
+            } else {
+                resultTitle.className = "text-7xl font-black text-transparent bg-clip-text bg-gradient-to-r from-red-600 to-gray-800 mb-6 drop-shadow-[0_0_20px_rgba(220,38,38,0.8)]";
+            }
+        }
+
+        // 綁定按鈕
+        document.getElementById('start-btn').addEventListener('click', () => {
+            startScreen.classList.add('hidden');
+            heroSelectScreen.classList.remove('hidden');
+        });
+        
+        document.getElementById('restart-btn').addEventListener('click', () => {
+            gameOverScreen.classList.add('hidden');
+            heroSelectScreen.classList.remove('hidden');
+        });
+
+        document.getElementById('shop-toggle-btn').addEventListener('click', toggleShop);
+        document.getElementById('close-shop-btn').addEventListener('click', toggleShop);
+
+        // 初始繪製背景
+        ctx.fillStyle = '#1a202c';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    </script>
+</body>
+</html>

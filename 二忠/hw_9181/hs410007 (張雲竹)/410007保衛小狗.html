@@ -1,0 +1,763 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>保衛小狗大作戰 (Defend the Dog)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: #0f172a;
+            font-family: 'Press Start 2P', cursive;
+            touch-action: none; /* 防止手機瀏覽器滑動與縮放 */
+        }
+        #game-container {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+        /* 復古文字陰影 */
+        .pixel-text-shadow {
+            text-shadow: 3px 3px 0px #000, -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 1px 1px 0 #000;
+        }
+    </style>
+</head>
+<body class="text-white select-none">
+
+    <div id="game-container">
+        <!-- 遊戲畫布 -->
+        <canvas id="gameCanvas"></canvas>
+
+        <!-- 遊戲中 HUD (抬頭顯示器) -->
+        <div id="hud" class="absolute top-4 left-4 right-4 flex justify-between items-start pointer-events-none z-10 hidden text-sm sm:text-base pixel-text-shadow">
+            <div class="flex flex-col gap-2">
+                <div class="text-yellow-400">SCORE: <span id="scoreDisplay">0</span></div>
+                <div class="text-gray-300 text-xs">HI-SCORE: <span id="highScoreDisplay">0</span></div>
+            </div>
+            <div class="text-xs text-right text-gray-400">
+                [W/A/D] 移動跳躍 <br> [SPACE] 攻擊
+            </div>
+        </div>
+
+        <!-- 觸控按鈕 (僅在行動裝置顯示) -->
+        <div id="touch-controls" class="absolute bottom-6 left-0 w-full px-6 justify-between pointer-events-none z-20 hidden">
+            <div class="flex gap-4">
+                <button id="btn-left" class="w-14 h-14 sm:w-16 sm:h-16 bg-gray-800/70 rounded-full text-white pointer-events-auto border-2 border-gray-400 font-bold active:bg-gray-600 flex items-center justify-center">◀</button>
+                <button id="btn-right" class="w-14 h-14 sm:w-16 sm:h-16 bg-gray-800/70 rounded-full text-white pointer-events-auto border-2 border-gray-400 font-bold active:bg-gray-600 flex items-center justify-center">▶</button>
+            </div>
+            <div class="flex gap-4">
+                <button id="btn-jump" class="w-14 h-14 sm:w-16 sm:h-16 bg-blue-600/70 rounded-full text-white pointer-events-auto border-2 border-blue-400 font-bold text-[10px] active:bg-blue-500 flex items-center justify-center">JUMP</button>
+                <button id="btn-atk" class="w-14 h-14 sm:w-16 sm:h-16 bg-red-600/70 rounded-full text-white pointer-events-auto border-2 border-red-400 font-bold text-[10px] active:bg-red-500 flex items-center justify-center">ATK</button>
+            </div>
+        </div>
+
+        <!-- 開始畫面 -->
+        <div id="startScreen" class="absolute inset-0 bg-black/80 flex flex-col items-center justify-center z-30 transition-opacity duration-300">
+            <h1 class="text-3xl sm:text-5xl text-yellow-400 mb-6 pixel-text-shadow text-center leading-relaxed">保衛小狗<br>大作戰</h1>
+            <p class="text-gray-300 text-xs sm:text-sm mb-8 text-center max-w-md leading-loose px-4">
+                敵人正朝著左側的小狗襲來！<br>
+                在小狗血條歸零前，盡可能擊退更多敵人。<br>
+                <span class="text-red-400">當小狗倒下時，殘酷的處決即將降臨...</span>
+            </p>
+            <button id="startBtn" class="bg-blue-600 hover:bg-blue-500 border-4 border-blue-800 text-white px-8 py-4 rounded font-bold pixel-text-shadow transition-transform active:scale-95">START GAME</button>
+        </div>
+
+        <!-- 遊戲結束畫面 -->
+        <div id="gameOverScreen" class="absolute inset-0 bg-red-900/90 flex flex-col items-center justify-center z-30 hidden transition-opacity duration-300">
+            <h1 class="text-4xl sm:text-6xl text-red-500 mb-4 pixel-text-shadow">GAME OVER</h1>
+            <p class="text-white text-lg mb-8 pixel-text-shadow">SCORE: <span id="finalScore" class="text-yellow-400">0</span></p>
+            <button id="restartBtn" class="bg-gray-200 hover:bg-white border-4 border-gray-400 text-black px-8 py-4 rounded font-bold transition-transform active:scale-95">RETRY</button>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const ui = {
+            start: document.getElementById('startScreen'),
+            gameOver: document.getElementById('gameOverScreen'),
+            hud: document.getElementById('hud'),
+            score: document.getElementById('scoreDisplay'),
+            highScore: document.getElementById('highScoreDisplay'),
+            finalScore: document.getElementById('finalScore'),
+            touchControls: document.getElementById('touch-controls')
+        };
+
+        // 遊戲狀態與全域變數
+        let gameState = 'START_SCREEN'; // START_SCREEN, PLAYING, EXECUTION, GAME_OVER
+        let score = 0;
+        let highScore = localStorage.getItem('defendDogHighScore') || 0;
+        ui.highScore.innerText = highScore;
+        
+        let GROUND_Y = 0;
+        let gameLoopId;
+        
+        let player, dog;
+        let enemies = [];
+        let projectiles = [];
+        let particles = [];
+        
+        let spawnTimer = 0;
+        let executionEnemy = null; // 處決小狗的特定敵人
+
+        // 畫面震動系統
+        let screenShake = { duration: 0, magnitude: 0 };
+        function triggerScreenShake(duration, magnitude) {
+            screenShake.duration = duration;
+            screenShake.magnitude = magnitude;
+        }
+
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+            // 地板高度設定在畫面下方
+            GROUND_Y = canvas.height - Math.min(100, canvas.height * 0.15);
+            
+            // 如果實體存在，調整它們的 Y 軸以避免卡在地板下
+            if (player && player.isGrounded) player.y = GROUND_Y - player.height;
+            if (dog) dog.y = GROUND_Y - dog.height;
+        }
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        // 偵測是否為觸控裝置
+        if ('ontouchstart' in window || navigator.maxTouchPoints > 0) {
+            ui.touchControls.classList.remove('hidden');
+            ui.touchControls.classList.add('flex');
+        }
+
+        const keys = { left: false, right: false, up: false, attack: false };
+
+        window.addEventListener('keydown', (e) => {
+            if (e.code === 'KeyA' || e.code === 'ArrowLeft') keys.left = true;
+            if (e.code === 'KeyD' || e.code === 'ArrowRight') keys.right = true;
+            if (e.code === 'KeyW' || e.code === 'ArrowUp') keys.up = true;
+            if (e.code === 'Space') keys.attack = true;
+        });
+
+        window.addEventListener('keyup', (e) => {
+            if (e.code === 'KeyA' || e.code === 'ArrowLeft') keys.left = false;
+            if (e.code === 'KeyD' || e.code === 'ArrowRight') keys.right = false;
+            if (e.code === 'KeyW' || e.code === 'ArrowUp') keys.up = false;
+            if (e.code === 'Space') keys.attack = false;
+        });
+
+        // Touch Listeners
+        const bindTouch = (id, key) => {
+            const el = document.getElementById(id);
+            el.addEventListener('touchstart', (e) => { e.preventDefault(); keys[key] = true; });
+            el.addEventListener('touchend', (e) => { e.preventDefault(); keys[key] = false; });
+            el.addEventListener('touchcancel', (e) => { e.preventDefault(); keys[key] = false; });
+        };
+        bindTouch('btn-left', 'left');
+        bindTouch('btn-right', 'right');
+        bindTouch('btn-jump', 'up');
+        bindTouch('btn-atk', 'attack');
+
+        class Particle {
+            constructor(x, y, color, speed = 1, size = 6) {
+                this.x = x;
+                this.y = y;
+                this.color = color;
+                this.size = Math.random() * size + 2;
+                this.vx = (Math.random() - 0.5) * 12 * speed;
+                this.vy = (Math.random() - 0.5) * 12 * speed;
+                this.life = 1.0;
+                this.decay = Math.random() * 0.04 + 0.02;
+            }
+            update() {
+                this.x += this.vx;
+                this.y += this.vy;
+                this.life -= this.decay;
+            }
+            draw() {
+                ctx.globalAlpha = Math.max(0, this.life);
+                ctx.fillStyle = this.color;
+                ctx.fillRect(this.x, this.y, this.size, this.size);
+                ctx.globalAlpha = 1.0;
+            }
+        }
+        function createParticles(x, y, color, count, speed = 1) {
+            for (let i = 0; i < count; i++) {
+                particles.push(new Particle(x, y, color, speed));
+            }
+        }
+
+        // 簡單矩形碰撞檢測
+        function intersect(r1, r2) {
+            return !(r2.x > r1.x + r1.width || 
+                     r2.x + r2.width < r1.x || 
+                     r2.y > r1.y + r1.height ||
+                     r2.y + r2.height < r1.y);
+        }
+
+        class Dog {
+            constructor() {
+                this.width = 50;
+                this.height = 65;
+                this.x = 20; // 永遠在最左邊
+                this.y = GROUND_Y - this.height;
+                this.maxHp = 100;
+                this.hp = 100;
+                this.attackCooldown = 0;
+                this.isDead = false; // 是否進入處決死亡狀態
+            }
+
+            update() {
+                if (this.isDead || gameState !== 'PLAYING') return;
+
+                // 狗的自動攻擊邏輯
+                if (this.attackCooldown > 0) {
+                    this.attackCooldown--;
+                } else {
+                    // 發射光球 (吠叫)
+                    projectiles.push(new Projectile(this.x + this.width, this.y + 20));
+                    this.attackCooldown = 120; // 每 2 秒發射一次
+                }
+            }
+
+            draw() {
+                ctx.save();
+                
+                // 處決狀態被打扁的視覺效果
+                if (this.isDead) {
+                    ctx.translate(this.x, this.y + this.height);
+                    ctx.scale(1, 0.2); // Y軸壓縮
+                    ctx.translate(-this.x, -(this.y + this.height));
+                }
+
+                // 繪製血條
+                if (!this.isDead && gameState !== 'GAME_OVER') {
+                    ctx.fillStyle = '#111827';
+                    ctx.fillRect(this.x, this.y - 15, this.width, 8);
+                    ctx.fillStyle = '#22c55e'; // 綠色
+                    if (this.hp < 40) ctx.fillStyle = '#ef4444'; // 低血量變紅
+                    ctx.fillRect(this.x, this.y - 15, Math.max(0, this.width * (this.hp / this.maxHp)), 8);
+                }
+
+                // 繪製小狗身體 (白色)
+                ctx.fillStyle = '#f8f9fa';
+                ctx.fillRect(this.x, this.y + 25, 45, 40); // 身體
+                ctx.fillRect(this.x - 5, this.y, 55, 30);  // 頭部
+
+                // 耳朵 (橘黃色)
+                ctx.fillStyle = '#f59e0b';
+                ctx.fillRect(this.x - 5, this.y - 5, 10, 20);
+                ctx.fillRect(this.x + 40, this.y - 5, 10, 20);
+
+                // 眼睛與鼻子 (面向右方)
+                ctx.fillStyle = '#111827';
+                ctx.fillRect(this.x + 35, this.y + 10, 5, 5); // 眼睛
+                ctx.fillRect(this.x + 45, this.y + 15, 6, 6); // 鼻子
+
+                // 綁在脖子上的紅色蝴蝶結 (核心需求)
+                ctx.fillStyle = '#ef4444';
+                // 蝴蝶結中心
+                ctx.fillRect(this.x + 35, this.y + 25, 6, 6); 
+                // 左三角
+                ctx.beginPath();
+                ctx.moveTo(this.x + 35, this.y + 28);
+                ctx.lineTo(this.x + 25, this.y + 18);
+                ctx.lineTo(this.x + 25, this.y + 38);
+                ctx.fill();
+                // 右三角
+                ctx.beginPath();
+                ctx.moveTo(this.x + 41, this.y + 28);
+                ctx.lineTo(this.x + 51, this.y + 18);
+                ctx.lineTo(this.x + 51, this.y + 38);
+                ctx.fill();
+
+                ctx.restore();
+            }
+        }
+
+        class Projectile {
+            constructor(x, y) {
+                this.x = x;
+                this.y = y;
+                this.width = 15;
+                this.height = 10;
+                this.vx = 8;
+                this.active = true;
+            }
+            update() {
+                this.x += this.vx;
+                if (this.x > canvas.width) this.active = false;
+
+                // 檢測是否擊中敵人
+                if (gameState === 'PLAYING') {
+                    for (let i = 0; i < enemies.length; i++) {
+                        let e = enemies[i];
+                        if (intersect(this, e)) {
+                            e.takeDamage(25); // 狗的攻擊力
+                            createParticles(this.x + this.width, this.y + this.height/2, '#facc15', 5);
+                            this.active = false;
+                            break;
+                        }
+                    }
+                }
+            }
+            draw() {
+                ctx.fillStyle = '#facc15'; // 黃色光球
+                ctx.fillRect(this.x, this.y, this.width, this.height);
+            }
+        }
+
+        class Player {
+            constructor() {
+                this.width = 40;
+                this.height = 70;
+                this.x = 100;
+                this.y = GROUND_Y - this.height;
+                this.vx = 0;
+                this.vy = 0;
+                this.speed = 6;
+                this.jumpPower = -14;
+                this.gravity = 0.8;
+                this.isGrounded = true;
+                
+                this.maxHp = 100;
+                this.hp = 100;
+                this.isDead = false;
+
+                this.facing = 1; // 1: right, -1: left
+                this.isAttacking = false;
+                this.attackTimer = 0;
+                this.attackCooldown = 0;
+                this.hitbox = { x: 0, y: 0, width: 50, height: 40 };
+            }
+
+            update() {
+                if (this.isDead) return; // 玩家死亡後躺在地上不動
+
+                // 物理與重力
+                this.vy += this.gravity;
+                this.y += this.vy;
+                if (this.y >= GROUND_Y - this.height) {
+                    this.y = GROUND_Y - this.height;
+                    this.vy = 0;
+                    this.isGrounded = true;
+                } else {
+                    this.isGrounded = false;
+                }
+
+                // 移動邏輯
+                if (keys.left) {
+                    this.vx = -this.speed;
+                    this.facing = -1;
+                } else if (keys.right) {
+                    this.vx = this.speed;
+                    this.facing = 1;
+                } else {
+                    this.vx = 0;
+                }
+                this.x += this.vx;
+
+                // 邊界限制 (不能走出畫面左側，也不能踩到狗)
+                let minX = dog.x + dog.width + 10;
+                if (this.x < minX) this.x = minX;
+                if (this.x > canvas.width - this.width) this.x = canvas.width - this.width;
+
+                // 跳躍邏輯
+                if (keys.up && this.isGrounded) {
+                    this.vy = this.jumpPower;
+                    this.isGrounded = false;
+                    createParticles(this.x + this.width/2, this.y + this.height, '#94a3b8', 5);
+                }
+
+                // 攻擊邏輯
+                if (this.attackCooldown > 0) this.attackCooldown--;
+                if (keys.attack && !this.isAttacking && this.attackCooldown <= 0) {
+                    this.isAttacking = true;
+                    this.attackTimer = 10; // 攻擊持續幀數
+                    this.attackCooldown = 25;
+                    
+                    // 設定 hitbox
+                    this.hitbox.x = this.facing === 1 ? this.x + this.width : this.x - this.hitbox.width;
+                    this.hitbox.y = this.y + 15;
+
+                    // 碰撞檢測
+                    enemies.forEach(e => {
+                        if (intersect(this.hitbox, e)) {
+                            e.takeDamage(30); // 玩家攻擊力
+                            e.x += this.facing === 1 ? 15 : -15; // 小擊退
+                            createParticles(e.x + e.width/2, e.y + e.height/2, '#fff', 8);
+                            triggerScreenShake(3, 4);
+                        }
+                    });
+                }
+
+                if (this.isAttacking) {
+                    this.attackTimer--;
+                    if (this.attackTimer <= 0) this.isAttacking = false;
+                }
+            }
+
+            draw() {
+                ctx.save();
+
+                if (this.isDead) {
+                    ctx.translate(this.x, this.y + this.height);
+                    ctx.scale(1, 0.3); // 玩家死亡變扁
+                    ctx.translate(-this.x, -(this.y + this.height));
+                }
+
+                // 繪製血條 (僅在活著時)
+                if (!this.isDead && gameState !== 'GAME_OVER') {
+                    ctx.fillStyle = '#111827';
+                    ctx.fillRect(this.x, this.y - 15, this.width, 8);
+                    ctx.fillStyle = '#3b82f6';
+                    ctx.fillRect(this.x, this.y - 15, Math.max(0, this.width * (this.hp / this.maxHp)), 8);
+                }
+
+                // 繪製玩家主體 (藍色武術家)
+                ctx.fillStyle = '#3b82f6';
+                ctx.fillRect(this.x, this.y, this.width, this.height);
+
+                // 眼睛
+                ctx.fillStyle = '#fff';
+                let eyeX = this.facing === 1 ? this.x + 25 : this.x + 5;
+                ctx.fillRect(eyeX, this.y + 15, 8, 8);
+
+                // 繪製攻擊特效 (劍氣 / 拳風)
+                if (this.isAttacking) {
+                    ctx.fillStyle = 'rgba(255, 255, 255, 0.8)';
+                    ctx.fillRect(this.hitbox.x, this.hitbox.y, this.hitbox.width, this.hitbox.height);
+                }
+
+                ctx.restore();
+            }
+
+            takeDamage(amt) {
+                if (this.isDead) return;
+                this.hp -= amt;
+                createParticles(this.x + this.width/2, this.y + this.height/2, '#ef4444', 15);
+                triggerScreenShake(5, 5);
+                
+                if (this.hp <= 0) {
+                    this.hp = 0;
+                    this.isDead = true;
+                    createParticles(this.x + this.width/2, this.y + this.height, '#3b82f6', 40, 2);
+                    // 玩家死亡不會直接 Game Over，而是讓敵人穿過玩家去攻擊小狗！
+                }
+            }
+        }
+
+        class Enemy {
+            constructor(x) {
+                this.width = 45;
+                this.height = 60;
+                this.x = x;
+                this.y = GROUND_Y - this.height;
+                
+                // 隨著分數提升難度
+                let difficultyBonus = Math.floor(score / 100);
+                this.maxHp = 40 + difficultyBonus * 10;
+                this.hp = this.maxHp;
+                this.speed = 2 + Math.random() * 1.5 + (difficultyBonus * 0.2);
+                
+                this.isAttacking = false;
+                this.attackTimer = 0;
+                
+                // 處決模式專用變數
+                this.isExecutioner = false;
+                this.executionStage = 0;
+            }
+
+            update() {
+                // 如果是處決者，其行為由主迴圈控制
+                if (this.isExecutioner) return;
+
+                // 尋找目標 (如果玩家活著且在右側，打玩家；否則打小狗)
+                let target = (!player.isDead && player.x > dog.x) ? player : dog;
+                
+                if (this.isAttacking) {
+                    this.attackTimer--;
+                    // 在特定幀數給予傷害
+                    if (this.attackTimer === 15) {
+                        if (intersect(this, target)) {
+                            if (target === player) player.takeDamage(15);
+                            else if (target === dog) {
+                                dog.hp -= 20;
+                                createParticles(dog.x + dog.width, dog.y + 20, '#ef4444', 15);
+                                triggerScreenShake(8, 8);
+                            }
+                        }
+                    }
+                    if (this.attackTimer <= 0) this.isAttacking = false;
+                } else {
+                    // 移動與觸發攻擊
+                    if (intersect(this, target)) {
+                        this.isAttacking = true;
+                        this.attackTimer = 40; // 攻擊前搖 + 後搖
+                    } else {
+                        // 持續向左走
+                        this.x -= this.speed;
+                    }
+                }
+            }
+
+            draw() {
+                // 敵人主體 (紅色怪物)
+                ctx.fillStyle = '#ef4444';
+                // 處決模式下會閃爍，增加壓迫感
+                if (this.isExecutioner && Math.floor(Date.now() / 100) % 2 === 0) {
+                    ctx.fillStyle = '#b91c1c';
+                }
+                ctx.fillRect(this.x, this.y, this.width, this.height);
+
+                // 單眼 (邪惡)
+                ctx.fillStyle = '#facc15';
+                ctx.fillRect(this.x + 5, this.y + 15, 12, 8);
+
+                // 繪製攻擊預警
+                if (this.isAttacking && !this.isExecutioner) {
+                    ctx.fillStyle = 'rgba(239, 68, 68, 0.5)'; // 紅色半透明 hitbox 提示
+                    ctx.fillRect(this.x - 20, this.y + 20, 20, 20);
+                }
+            }
+
+            takeDamage(amt) {
+                this.hp -= amt;
+                if (this.hp <= 0) {
+                    score += 10;
+                    ui.score.innerText = score;
+                    createParticles(this.x + this.width/2, this.y + this.height/2, '#ef4444', 20, 1.5);
+                }
+            }
+        }
+
+        function drawEnvironment() {
+            // 背景天空漸層
+            let grad = ctx.createLinearGradient(0, 0, 0, canvas.height);
+            grad.addColorStop(0, '#0f172a'); // 夜空深藍
+            grad.addColorStop(1, '#1e293b');
+            ctx.fillStyle = grad;
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // 繪製遠處裝飾 (城市剪影)
+            ctx.fillStyle = '#020617';
+            ctx.fillRect(50, GROUND_Y - 120, 80, 120);
+            ctx.fillRect(150, GROUND_Y - 80, 60, 80);
+            ctx.fillRect(300, GROUND_Y - 150, 100, 150);
+            ctx.fillRect(canvas.width - 200, GROUND_Y - 100, 90, 100);
+
+            // 地板
+            ctx.fillStyle = '#334155';
+            ctx.fillRect(0, GROUND_Y, canvas.width, canvas.height - GROUND_Y);
+            
+            // 地板邊緣亮線
+            ctx.fillStyle = '#475569';
+            ctx.fillRect(0, GROUND_Y, canvas.width, 8);
+        }
+
+        function update() {
+            if (gameState === 'START_SCREEN' || gameState === 'GAME_OVER') return;
+
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            drawEnvironment();
+
+            // 畫面震動套用
+            if (screenShake.duration > 0) {
+                ctx.save();
+                let dx = (Math.random() - 0.5) * screenShake.magnitude;
+                let dy = (Math.random() - 0.5) * screenShake.magnitude;
+                ctx.translate(dx, dy);
+                screenShake.duration--;
+            }
+
+            // 更新與繪製實體
+            dog.update();
+            dog.draw();
+
+            player.update();
+            player.draw();
+
+            // 處理投射物
+            for (let i = projectiles.length - 1; i >= 0; i--) {
+                let p = projectiles[i];
+                p.update();
+                p.draw();
+                if (!p.active) projectiles.splice(i, 1);
+            }
+
+            /* 核心機制：判斷是否觸發處決 (EXECUTION) */
+            // 當小狗血條歸零時，小狗停止並不能攻擊，敵人向左滑動到小狗旁邊並打他
+            if (dog.hp <= 0 && gameState === 'PLAYING') {
+                gameState = 'EXECUTION';
+                ui.hud.classList.add('hidden'); // 隱藏 UI，進入電影模式
+                ui.touchControls.classList.add('hidden');
+                
+                // 尋找最近的敵人作為處決者
+                let closest = null;
+                let minDist = Infinity;
+                enemies.forEach(e => {
+                    let d = Math.abs(e.x - dog.x);
+                    if (d < minDist) { minDist = d; closest = e; }
+                });
+                
+                // 如果場上剛好沒敵人，就生成一個
+                if (!closest) {
+                    closest = new Enemy(canvas.width);
+                }
+                
+                // 清空其他敵人與投射物，只留處決者
+                enemies = [closest];
+                projectiles = [];
+                
+                executionEnemy = closest;
+                executionEnemy.isExecutioner = true;
+                executionEnemy.executionStage = 0; // 用來計時處決動畫
+            }
+
+            /* 遊戲進行中 (PLAYING) 狀態邏輯 */
+            if (gameState === 'PLAYING') {
+                // 敵人生成邏輯
+                spawnTimer--;
+                if (spawnTimer <= 0) {
+                    enemies.push(new Enemy(canvas.width + 50));
+                    // 隨分數提高生成頻率
+                    let rate = Math.max(40, 120 - Math.floor(score / 5));
+                    spawnTimer = rate + Math.random() * 20;
+                }
+
+                // 更新與繪製敵人
+                for (let i = enemies.length - 1; i >= 0; i--) {
+                    let e = enemies[i];
+                    e.update();
+                    e.draw();
+                    if (e.hp <= 0) {
+                        enemies.splice(i, 1);
+                    }
+                }
+            } 
+            /* 特殊處決動畫 (EXECUTION) 狀態邏輯 */
+            else if (gameState === 'EXECUTION') {
+                let ex = executionEnemy;
+                
+                // 1. 敵人向左滑動到綁蝴蝶結小狗旁邊
+                let targetX = dog.x + dog.width + 10;
+                if (ex.x > targetX) {
+                    ex.x -= 15; // 高速滑動 (戲劇性)
+                } else {
+                    ex.x = targetX; // 定位在小狗面前
+                    ex.executionStage++;
+                    
+                    // 2. 準備攻擊 (停頓蓄力)
+                    if (ex.executionStage === 1) {
+                        // 可以加入特殊的集氣特效 (粒子吸入等)
+                        triggerScreenShake(30, 2);
+                    }
+                    
+                    // 3. 打下致命一擊
+                    if (ex.executionStage === 40) {
+                        dog.isDead = true; // 觸發小狗變扁
+                        // 巨大的爆血粒子與極強的畫面震動
+                        createParticles(dog.x + dog.width/2, dog.y + dog.height/2, '#ef4444', 80, 2);
+                        createParticles(dog.x + dog.width/2, dog.y + dog.height/2, '#f8f9fa', 20, 3); // 夾雜白色狗毛
+                        triggerScreenShake(40, 25);
+                    }
+                    
+                    // 4. 動畫結束，進入 Game Over
+                    if (ex.executionStage === 100) {
+                        endGame();
+                    }
+                }
+                
+                // 繪製處決者
+                if (ex) ex.draw();
+            }
+
+            // 更新粒子系統
+            for (let i = particles.length - 1; i >= 0; i--) {
+                let p = particles[i];
+                p.update();
+                p.draw();
+                if (p.life <= 0) particles.splice(i, 1);
+            }
+
+            if (screenShake.duration > 0) {
+                ctx.restore();
+            }
+
+            gameLoopId = requestAnimationFrame(update);
+        }
+
+        function initGame() {
+            player = new Player();
+            dog = new Dog();
+            enemies = [];
+            projectiles = [];
+            particles = [];
+            score = 0;
+            spawnTimer = 60;
+            executionEnemy = null;
+            
+            ui.score.innerText = score;
+            ui.hud.classList.remove('hidden');
+            if ('ontouchstart' in window || navigator.maxTouchPoints > 0) {
+                ui.touchControls.classList.remove('hidden');
+            }
+        }
+
+        function startGame() {
+            ui.start.classList.add('opacity-0');
+            ui.gameOver.classList.add('opacity-0');
+            
+            setTimeout(() => {
+                ui.start.classList.add('hidden');
+                ui.gameOver.classList.add('hidden');
+                
+                initGame();
+                gameState = 'PLAYING';
+                
+                // 確保迴圈沒有重複啟動
+                cancelAnimationFrame(gameLoopId);
+                gameLoopId = requestAnimationFrame(update);
+            }, 300);
+        }
+
+        function endGame() {
+            gameState = 'GAME_OVER';
+            ui.hud.classList.add('hidden');
+            ui.touchControls.classList.add('hidden');
+            
+            // 更新最高分
+            if (score > highScore) {
+                highScore = score;
+                localStorage.setItem('defendDogHighScore', highScore);
+                ui.highScore.innerText = highScore;
+            }
+            
+            ui.finalScore.innerText = score;
+            ui.gameOver.classList.remove('hidden');
+            
+            // 強制重繪最後一幀，確保背景與屍體留在畫面上
+            setTimeout(() => {
+                ui.gameOver.classList.remove('opacity-0');
+            }, 50);
+        }
+
+        // 綁定按鈕事件
+        document.getElementById('startBtn').addEventListener('click', startGame);
+        document.getElementById('restartBtn').addEventListener('click', startGame);
+
+        // 初始化背景繪製 (遊戲尚未開始前的底圖)
+        drawEnvironment();
+
+    </script>
+</body>
+</html>

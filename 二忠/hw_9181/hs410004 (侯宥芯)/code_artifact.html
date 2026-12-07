@@ -1,0 +1,758 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>經典貪食蛇</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Inter:wght@400;600&display=swap');
+        
+        body {
+            background-color: #1a1a1a;
+            color: #fff;
+            font-family: 'Inter', sans-serif;
+            overflow: hidden; /* 防止行動裝置滑動網頁 */
+            touch-action: none; /* 防止預設觸控行為 */
+        }
+        
+        .game-font {
+            font-family: 'Press Start 2P', cursive;
+        }
+
+        #gameCanvas {
+            background-color: #000;
+            box-shadow: 0 0 20px rgba(0, 255, 0, 0.2);
+            border-radius: 8px;
+            image-rendering: pixelated; /* 保持復古感 */
+            max-width: 100%;
+            aspect-ratio: 1 / 1;
+            display: block;
+            margin: 0 auto;
+        }
+
+        /* 遊戲狀態遮罩 */
+        .overlay {
+            position: absolute;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.8);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            border-radius: 8px;
+            z-index: 10;
+        }
+
+        .hidden {
+            display: none !important;
+        }
+
+        /* 分數彈跳動畫 */
+        @keyframes pop {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.3); color: #4ade80; }
+            100% { transform: scale(1); }
+        }
+        .score-pop {
+            animation: pop 0.3s ease-out;
+        }
+
+        /* 虛擬按鍵樣式 */
+        .d-pad-btn {
+            background: rgba(255, 255, 255, 0.1);
+            border: 2px solid rgba(255, 255, 255, 0.2);
+            border-radius: 12px;
+            width: 60px;
+            height: 60px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 24px;
+            color: white;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: none;
+        }
+        .d-pad-btn:active {
+            background: rgba(255, 255, 255, 0.3);
+        }
+
+        /* 傳送門發光特效 */
+        @keyframes portal-glow {
+            0% { box-shadow: 0 0 5px currentColor; }
+            50% { box-shadow: 0 0 15px currentColor; }
+            100% { box-shadow: 0 0 5px currentColor; }
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col items-center justify-center p-4">
+
+    <div class="w-full max-w-[400px] flex flex-col gap-4 relative">
+        
+        <!-- 頂部資訊區 -->
+        <div class="flex justify-between items-end px-2">
+            <div>
+                <p class="text-gray-400 text-xs mb-1">SCORE</p>
+                <div id="scoreDisplay" class="game-font text-xl text-white">0</div>
+            </div>
+            <div class="text-right">
+                <p class="text-gray-400 text-xs mb-1">HIGH SCORE</p>
+                <div id="highScoreDisplay" class="game-font text-lg text-yellow-400">0</div>
+            </div>
+        </div>
+
+        <!-- 遊戲區域 (Canvas + Overlays) -->
+        <div class="relative w-full aspect-square">
+            <canvas id="gameCanvas" width="400" height="400"></canvas>
+            <canvas id="particleCanvas" width="400" height="400" class="absolute top-0 left-0 pointer-events-none rounded-lg"></canvas>
+
+            <!-- 開始畫面 -->
+            <div id="startScreen" class="overlay">
+                <h1 class="game-font text-3xl text-green-400 mb-6 text-center leading-tight">SNAKE</h1>
+                <p class="text-gray-300 text-sm mb-8 text-center max-w-[80%]">
+                    使用方向鍵、WASD<br>或滑動螢幕來控制
+                </p>
+                <button id="startBtn" class="game-font bg-green-500 hover:bg-green-400 text-black px-6 py-3 rounded text-sm transition-colors shadow-[0_0_15px_rgba(74,222,128,0.5)]">
+                    START GAME
+                </button>
+            </div>
+
+            <!-- 暫停畫面 -->
+            <div id="pauseScreen" class="overlay hidden">
+                <h2 class="game-font text-2xl text-yellow-400 mb-4 tracking-widest">PAUSED</h2>
+                <p class="text-gray-400 text-sm">按下空白鍵繼續</p>
+            </div>
+
+            <!-- 結束畫面 -->
+            <div id="gameOverScreen" class="overlay hidden">
+                <h2 class="game-font text-3xl text-red-500 mb-2">GAME OVER</h2>
+                <p class="text-gray-300 mb-6">Score: <span id="finalScore" class="game-font text-white">0</span></p>
+                <button id="restartBtn" class="game-font bg-white hover:bg-gray-200 text-black px-6 py-3 rounded text-sm transition-colors">
+                    PLAY AGAIN
+                </button>
+            </div>
+        </div>
+
+        <!-- 行動裝置虛擬按鍵 (小螢幕顯示) -->
+        <div id="mobileControls" class="md:hidden mt-4 flex flex-col items-center gap-2">
+            <div class="d-pad-btn" id="btnUp">▲</div>
+            <div class="flex gap-12">
+                <div class="d-pad-btn" id="btnLeft">◀</div>
+                <div class="d-pad-btn" id="btnRight">▶</div>
+            </div>
+            <div class="d-pad-btn" id="btnDown">▼</div>
+        </div>
+    </div>
+
+    <script>
+        // --------------------------------------------------------
+        // 核心設定與變數
+        // --------------------------------------------------------
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const particleCanvas = document.getElementById('particleCanvas');
+        const pCtx = particleCanvas.getContext('2d');
+
+        // 網格系統設定
+        const GRID_SIZE = 20; // 每格 20px
+        const TILE_COUNT = canvas.width / GRID_SIZE; // 20x20 網格
+
+        // 遊戲狀態枚舉
+        const STATE = {
+            START: 0,
+            PLAYING: 1,
+            PAUSED: 2,
+            GAMEOVER: 3
+        };
+
+        // 遊戲核心變數
+        let gameState = STATE.START;
+        let snake = [];
+        let food = { x: 0, y: 0 };
+        let dx = 0; // x 軸速度 (-1, 0, 1)
+        let dy = 0; // y 軸速度 (-1, 0, 1)
+        let nextDx = 0; // 防呆機制的緩衝方向
+        let nextDy = 0;
+        let score = 0;
+        let highScore = localStorage.getItem('snakeHighScore') || 0;
+        let foodsEaten = 0; // 用於計算速度提升
+
+        // 傳送門設定
+        // 定義傳送門的位置 (左下與右上)
+        const portals = [
+            { x: 1, y: TILE_COUNT - 2, color: '#a855f7' }, // 紫色：左下角
+            { x: TILE_COUNT - 2, y: 1, color: '#3b82f6' }  // 藍色：右上角
+        ];
+        let justTeleported = false; // 避免在傳送門上反覆傳送
+
+        // 時間與幀率控制
+        let lastRenderTime = 0;
+        // 速度調整：初始變慢，最高變快
+        let baseSpeed = 4; // 初始速度 (更慢)
+        let currentSpeed = baseSpeed;
+        const MAX_SPEED = 30; // 最高速度 (更快)
+
+        // 粒子特效陣列
+        let particles = [];
+
+        // DOM 元素參考
+        const scoreDisplay = document.getElementById('scoreDisplay');
+        const highScoreDisplay = document.getElementById('highScoreDisplay');
+        const startScreen = document.getElementById('startScreen');
+        const pauseScreen = document.getElementById('pauseScreen');
+        const gameOverScreen = document.getElementById('gameOverScreen');
+        const finalScoreDisplay = document.getElementById('finalScore');
+
+        // 初始化最高分顯示
+        highScoreDisplay.innerText = highScore;
+
+        // --------------------------------------------------------
+        // 音效合成系統 (Web Audio API)
+        // --------------------------------------------------------
+        let audioCtx;
+
+        function initAudio() {
+            if (!audioCtx) {
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            }
+        }
+
+        // 吃食物音效：高頻短促嗶聲
+        function playEatSound() {
+            if (!audioCtx) return;
+            const osc = audioCtx.createOscillator();
+            const gainNode = audioCtx.createGain();
+            
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(600, audioCtx.currentTime);
+            osc.frequency.exponentialRampToValueAtTime(800, audioCtx.currentTime + 0.1);
+            
+            gainNode.gain.setValueAtTime(0.3, audioCtx.currentTime);
+            gainNode.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.1);
+            
+            osc.connect(gainNode);
+            gainNode.connect(audioCtx.destination);
+            
+            osc.start();
+            osc.stop(audioCtx.currentTime + 0.1);
+        }
+
+        // 死亡音效：低頻降調
+        function playDeathSound() {
+            if (!audioCtx) return;
+            const osc = audioCtx.createOscillator();
+            const gainNode = audioCtx.createGain();
+            
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(300, audioCtx.currentTime);
+            osc.frequency.exponentialRampToValueAtTime(100, audioCtx.currentTime + 0.3);
+            
+            gainNode.gain.setValueAtTime(0.5, audioCtx.currentTime);
+            gainNode.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.3);
+            
+            osc.connect(gainNode);
+            gainNode.connect(audioCtx.destination);
+            
+            osc.start();
+            osc.stop(audioCtx.currentTime + 0.3);
+        }
+
+        // 傳送音效：快速滑音
+        function playTeleportSound() {
+            if (!audioCtx) return;
+            const osc = audioCtx.createOscillator();
+            const gainNode = audioCtx.createGain();
+            
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(800, audioCtx.currentTime);
+            osc.frequency.exponentialRampToValueAtTime(1200, audioCtx.currentTime + 0.1);
+            osc.frequency.exponentialRampToValueAtTime(400, audioCtx.currentTime + 0.2);
+            
+            gainNode.gain.setValueAtTime(0.2, audioCtx.currentTime);
+            gainNode.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.2);
+            
+            osc.connect(gainNode);
+            gainNode.connect(audioCtx.destination);
+            
+            osc.start();
+            osc.stop(audioCtx.currentTime + 0.2);
+        }
+
+        // --------------------------------------------------------
+        // 遊戲初始化與重置邏輯
+        // --------------------------------------------------------
+        function initGame() {
+            // 初始化蛇的位置 (置中)，長度為 3
+            const mid = Math.floor(TILE_COUNT / 2);
+            snake = [
+                { x: mid, y: mid },
+                { x: mid, y: mid + 1 },
+                { x: mid, y: mid + 2 }
+            ];
+            
+            // 初始往上走
+            dx = 0; dy = -1;
+            nextDx = 0; nextDy = -1;
+            
+            score = 0;
+            foodsEaten = 0;
+            currentSpeed = baseSpeed;
+            particles = [];
+            
+            updateScoreDisplay();
+            placeFood();
+            
+            gameState = STATE.PLAYING;
+            hideAllScreens();
+            
+            // 確保 AudioContext 被啟動 (需由使用者互動觸發)
+            initAudio();
+            
+            // 開始遊戲迴圈
+            window.requestAnimationFrame(gameLoop);
+        }
+
+        function placeFood() {
+            let valid = false;
+            while (!valid) {
+                food.x = Math.floor(Math.random() * TILE_COUNT);
+                food.y = Math.floor(Math.random() * TILE_COUNT);
+                
+                // 檢查食物是否產生在蛇身上
+                valid = true;
+                for (let segment of snake) {
+                    if (segment.x === food.x && segment.y === food.y) {
+                        valid = false;
+                        break;
+                    }
+                }
+                
+                // 檢查食物是否產生在傳送門上
+                for (let portal of portals) {
+                    if (portal.x === food.x && portal.y === food.y) {
+                        valid = false;
+                        break;
+                    }
+                }
+            }
+        }
+
+        // --------------------------------------------------------
+        // 遊戲主迴圈
+        // --------------------------------------------------------
+        function gameLoop(currentTime) {
+            if (gameState !== STATE.PLAYING) return;
+
+            window.requestAnimationFrame(gameLoop);
+
+            const secondsSinceLastRender = (currentTime - lastRenderTime) / 1000;
+            
+            // 根據 currentSpeed 控制更新頻率
+            if (secondsSinceLastRender < 1 / currentSpeed) {
+                // 就算不更新遊戲邏輯，也要更新粒子動畫
+                updateAndDrawParticles();
+                return;
+            }
+            
+            lastRenderTime = currentTime;
+
+            update();
+            draw();
+            updateAndDrawParticles(); // 每次畫面更新也繪製粒子
+        }
+
+        // --------------------------------------------------------
+        // 遊戲邏輯更新
+        // --------------------------------------------------------
+        function update() {
+            // 防呆機制：套用緩衝的下一個方向，確保不會在同一格內轉向兩次導致自殺
+            dx = nextDx;
+            dy = nextDy;
+
+            // 計算新蛇頭位置
+            let head = { x: snake[0].x + dx, y: snake[0].y + dy };
+
+            // 檢查傳送門邏輯
+            let teleportedThisTurn = false;
+            if (!justTeleported) {
+                if (head.x === portals[0].x && head.y === portals[0].y) {
+                    // 從左下角傳送到右上角
+                    head.x = portals[1].x;
+                    head.y = portals[1].y;
+                    teleportedThisTurn = true;
+                    playTeleportSound();
+                    
+                    // 自動轉向機制：避免出來後因距離牆壁太近而直接撞牆
+                    // 右上角傳送門靠近上方與右方牆壁
+                    if (dx === 1) { // 原本向右走，強制改為向下
+                        dx = 0; dy = 1;
+                        nextDx = 0; nextDy = 1;
+                    } else if (dy === -1) { // 原本向上走，強制改為向左
+                        dx = -1; dy = 0;
+                        nextDx = -1; nextDy = 0;
+                    }
+                } else if (head.x === portals[1].x && head.y === portals[1].y) {
+                    // 從右上角傳送到左下角
+                    head.x = portals[0].x;
+                    head.y = portals[0].y;
+                    teleportedThisTurn = true;
+                    playTeleportSound();
+                    
+                    // 自動轉向機制：避免出來後因距離牆壁太近而直接撞牆
+                    // 左下角傳送門靠近下方與左方牆壁
+                    if (dx === -1) { // 原本向左走，強制改為向上
+                        dx = 0; dy = -1;
+                        nextDx = 0; nextDy = -1;
+                    } else if (dy === 1) { // 原本向下走，強制改為向右
+                        dx = 1; dy = 0;
+                        nextDx = 1; nextDy = 0;
+                    }
+                }
+            }
+            justTeleported = teleportedThisTurn;
+
+            // 碰撞偵測：撞牆
+            if (head.x < 0 || head.x >= TILE_COUNT || head.y < 0 || head.y >= TILE_COUNT) {
+                gameOver();
+                return;
+            }
+
+            // 碰撞偵測：撞到自己
+            // 注意：如果蛇尾即將移動，其實不會撞到，但為求嚴謹，檢查到蛇身長度 - 1
+            for (let i = 0; i < snake.length - 1; i++) {
+                if (head.x === snake[i].x && head.y === snake[i].y) {
+                    gameOver();
+                    return;
+                }
+            }
+
+            // 移動蛇：將新蛇頭加入陣列開頭
+            snake.unshift(head);
+
+            // 檢查是否吃到食物
+            if (head.x === food.x && head.y === food.y) {
+                // 吃到食物
+                score += 10;
+                foodsEaten++;
+                
+                // 速度漸進：每吃 2 個食物速度 +1，加速更有感
+                if (foodsEaten % 2 === 0 && currentSpeed < MAX_SPEED) {
+                    currentSpeed++;
+                }
+                
+                updateScoreDisplay();
+                triggerScorePop();
+                playEatSound();
+                createParticles(food.x * GRID_SIZE + GRID_SIZE/2, food.y * GRID_SIZE + GRID_SIZE/2);
+                
+                placeFood();
+                // 注意：吃到食物時不 pop() 尾巴，讓蛇變長
+            } else {
+                // 沒吃到食物，移除尾巴保持長度
+                snake.pop();
+            }
+        }
+
+        function gameOver() {
+            gameState = STATE.GAMEOVER;
+            playDeathSound();
+            
+            // 更新最高分
+            if (score > highScore) {
+                highScore = score;
+                localStorage.setItem('snakeHighScore', highScore);
+                highScoreDisplay.innerText = highScore;
+            }
+            
+            finalScoreDisplay.innerText = score;
+            gameOverScreen.classList.remove('hidden');
+        }
+
+        // --------------------------------------------------------
+        // 畫面繪製
+        // --------------------------------------------------------
+        function draw() {
+            // 清除畫布
+            ctx.fillStyle = '#000';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // 繪製格線 (選用，增加復古感)
+            ctx.strokeStyle = '#111';
+            ctx.lineWidth = 1;
+            for(let i = 0; i < TILE_COUNT; i++) {
+                ctx.beginPath();
+                ctx.moveTo(i * GRID_SIZE, 0);
+                ctx.lineTo(i * GRID_SIZE, canvas.height);
+                ctx.stroke();
+                ctx.beginPath();
+                ctx.moveTo(0, i * GRID_SIZE);
+                ctx.lineTo(canvas.width, i * GRID_SIZE);
+                ctx.stroke();
+            }
+
+            // 繪製傳送門
+            const portalTime = Date.now() * 0.005; // 用於產生動畫
+            portals.forEach(portal => {
+                ctx.save();
+                ctx.translate(portal.x * GRID_SIZE + GRID_SIZE/2, portal.y * GRID_SIZE + GRID_SIZE/2);
+                
+                // 旋轉特效
+                ctx.rotate(portalTime * (portal.color === '#a855f7' ? 1 : -1));
+                
+                ctx.fillStyle = portal.color;
+                
+                // 畫星星/旋渦狀的傳送門
+                ctx.beginPath();
+                for (let i = 0; i < 4; i++) {
+                    ctx.rotate(Math.PI / 2);
+                    ctx.ellipse(0, 4, GRID_SIZE/2 - 2, 3, 0, 0, Math.PI*2);
+                }
+                ctx.fill();
+                
+                // 中心發光
+                ctx.fillStyle = '#fff';
+                ctx.beginPath();
+                ctx.arc(0, 0, 3, 0, Math.PI*2);
+                ctx.fill();
+                
+                ctx.restore();
+            });
+
+            // 繪製食物
+            // 加入些微內邊距 (padding)
+            const padding = 2;
+            ctx.fillStyle = '#ef4444'; // 鮮紅色
+            ctx.beginPath();
+            // 讓食物稍微圓潤
+            ctx.roundRect(
+                food.x * GRID_SIZE + padding, 
+                food.y * GRID_SIZE + padding, 
+                GRID_SIZE - padding * 2, 
+                GRID_SIZE - padding * 2, 
+                4
+            );
+            ctx.fill();
+
+            // 繪製蛇
+            snake.forEach((segment, index) => {
+                // 蛇頭顏色較亮，蛇身較暗
+                ctx.fillStyle = index === 0 ? '#4ade80' : '#22c55e';
+                
+                // 蛇身之間留點空隙，增加區塊感
+                ctx.beginPath();
+                ctx.roundRect(
+                    segment.x * GRID_SIZE + 1, 
+                    segment.y * GRID_SIZE + 1, 
+                    GRID_SIZE - 2, 
+                    GRID_SIZE - 2, 
+                    4 // 圓角
+                );
+                ctx.fill();
+
+                // 蛇頭加上眼睛
+                if (index === 0) {
+                    ctx.fillStyle = '#000';
+                    const eyeSize = 3;
+                    const eyeOffset = 4;
+                    let ex1, ey1, ex2, ey2;
+
+                    // 根據方向決定眼睛位置
+                    if (dx === 1) { // 右
+                        ex1 = segment.x * GRID_SIZE + GRID_SIZE - eyeOffset - eyeSize;
+                        ey1 = segment.y * GRID_SIZE + eyeOffset;
+                        ex2 = segment.x * GRID_SIZE + GRID_SIZE - eyeOffset - eyeSize;
+                        ey2 = segment.y * GRID_SIZE + GRID_SIZE - eyeOffset - eyeSize;
+                    } else if (dx === -1) { // 左
+                        ex1 = segment.x * GRID_SIZE + eyeOffset;
+                        ey1 = segment.y * GRID_SIZE + eyeOffset;
+                        ex2 = segment.x * GRID_SIZE + eyeOffset;
+                        ey2 = segment.y * GRID_SIZE + GRID_SIZE - eyeOffset - eyeSize;
+                    } else if (dy === 1) { // 下
+                        ex1 = segment.x * GRID_SIZE + eyeOffset;
+                        ey1 = segment.y * GRID_SIZE + GRID_SIZE - eyeOffset - eyeSize;
+                        ex2 = segment.x * GRID_SIZE + GRID_SIZE - eyeOffset - eyeSize;
+                        ey2 = segment.y * GRID_SIZE + GRID_SIZE - eyeOffset - eyeSize;
+                    } else { // 上 (預設)
+                        ex1 = segment.x * GRID_SIZE + eyeOffset;
+                        ey1 = segment.y * GRID_SIZE + eyeOffset;
+                        ex2 = segment.x * GRID_SIZE + GRID_SIZE - eyeOffset - eyeSize;
+                        ey2 = segment.y * GRID_SIZE + eyeOffset;
+                    }
+
+                    ctx.fillRect(ex1, ey1, eyeSize, eyeSize);
+                    ctx.fillRect(ex2, ey2, eyeSize, eyeSize);
+                }
+            });
+        }
+
+        // --------------------------------------------------------
+        // 視覺與粒子特效
+        // --------------------------------------------------------
+        function createParticles(x, y) {
+            for (let i = 0; i < 8; i++) {
+                particles.push({
+                    x: x,
+                    y: y,
+                    vx: (Math.random() - 0.5) * 8, // X軸擴散速度
+                    vy: (Math.random() - 0.5) * 8, // Y軸擴散速度
+                    life: 1.0, // 生命週期 1.0 -> 0
+                    color: '#ef4444' // 紅色粒子
+                });
+            }
+        }
+
+        function updateAndDrawParticles() {
+            pCtx.clearRect(0, 0, particleCanvas.width, particleCanvas.height);
+            
+            for (let i = particles.length - 1; i >= 0; i--) {
+                let p = particles[i];
+                p.x += p.vx;
+                p.y += p.vy;
+                p.life -= 0.05; // 衰減速度
+
+                if (p.life <= 0) {
+                    particles.splice(i, 1);
+                    continue;
+                }
+
+                pCtx.globalAlpha = p.life;
+                pCtx.fillStyle = p.color;
+                pCtx.fillRect(p.x - 2, p.y - 2, 4, 4); // 繪製小方塊粒子
+            }
+            pCtx.globalAlpha = 1.0;
+        }
+
+        function updateScoreDisplay() {
+            scoreDisplay.innerText = score;
+        }
+
+        function triggerScorePop() {
+            scoreDisplay.classList.remove('score-pop');
+            // 觸發重繪以重啟動畫
+            void scoreDisplay.offsetWidth;
+            scoreDisplay.classList.add('score-pop');
+        }
+
+        function hideAllScreens() {
+            startScreen.classList.add('hidden');
+            pauseScreen.classList.add('hidden');
+            gameOverScreen.classList.add('hidden');
+        }
+
+        function togglePause() {
+            if (gameState === STATE.PLAYING) {
+                gameState = STATE.PAUSED;
+                pauseScreen.classList.remove('hidden');
+            } else if (gameState === STATE.PAUSED) {
+                gameState = STATE.PLAYING;
+                pauseScreen.classList.add('hidden');
+                lastRenderTime = performance.now(); // 避免暫停恢復後瞬間移動
+                window.requestAnimationFrame(gameLoop);
+            }
+        }
+
+        // --------------------------------------------------------
+        // 輸入控制 (鍵盤、滑動、虛擬按鍵)
+        // --------------------------------------------------------
+        function handleInput(newDx, newDy) {
+            // 防呆：不能 180 度反向移動
+            // 使用 dx/dy 檢查，因為這是當前真正移動的方向
+            if (newDx !== 0 && dx === -newDx) return;
+            if (newDy !== 0 && dy === -newDy) return;
+
+            // 更新緩衝方向
+            nextDx = newDx;
+            nextDy = newDy;
+            
+            // 如果在開始畫面按下方向鍵，直接開始
+            if (gameState === STATE.START) {
+                initGame();
+            }
+        }
+
+        // 鍵盤控制
+        window.addEventListener('keydown', e => {
+            // 防止方向鍵或空白鍵滾動頁面
+            if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(e.key)) {
+                e.preventDefault();
+            }
+
+            if (e.key === ' ' || e.key === 'Escape') {
+                togglePause();
+                return;
+            }
+
+            if (gameState !== STATE.PLAYING && gameState !== STATE.START) return;
+
+            switch (e.key) {
+                case 'ArrowUp':
+                case 'w':
+                case 'W':
+                    handleInput(0, -1);
+                    break;
+                case 'ArrowDown':
+                case 's':
+                case 'S':
+                    handleInput(0, 1);
+                    break;
+                case 'ArrowLeft':
+                case 'a':
+                case 'A':
+                    handleInput(-1, 0);
+                    break;
+                case 'ArrowRight':
+                case 'd':
+                case 'D':
+                    handleInput(1, 0);
+                    break;
+            }
+        });
+
+        // 觸控滑動控制 (Swipe)
+        let touchStartX = 0;
+        let touchStartY = 0;
+
+        canvas.addEventListener('touchstart', e => {
+            touchStartX = e.changedTouches[0].screenX;
+            touchStartY = e.changedTouches[0].screenY;
+        }, { passive: true });
+
+        canvas.addEventListener('touchend', e => {
+            if (gameState !== STATE.PLAYING && gameState !== STATE.START) return;
+
+            const touchEndX = e.changedTouches[0].screenX;
+            const touchEndY = e.changedTouches[0].screenY;
+            
+            const dxSwipe = touchEndX - touchStartX;
+            const dySwipe = touchEndY - touchStartY;
+            
+            // 必須滑動超過一定距離才判定
+            if (Math.abs(dxSwipe) > 30 || Math.abs(dySwipe) > 30) {
+                if (Math.abs(dxSwipe) > Math.abs(dySwipe)) {
+                    // 水平滑動
+                    if (dxSwipe > 0) handleInput(1, 0);  // 右
+                    else handleInput(-1, 0);             // 左
+                } else {
+                    // 垂直滑動
+                    if (dySwipe > 0) handleInput(0, 1);  // 下
+                    else handleInput(0, -1);             // 上
+                }
+            }
+        }, { passive: true });
+
+        // 虛擬按鍵控制 (行動裝置)
+        document.getElementById('btnUp').addEventListener('touchstart', (e) => { e.preventDefault(); handleInput(0, -1); });
+        document.getElementById('btnDown').addEventListener('touchstart', (e) => { e.preventDefault(); handleInput(0, 1); });
+        document.getElementById('btnLeft').addEventListener('touchstart', (e) => { e.preventDefault(); handleInput(-1, 0); });
+        document.getElementById('btnRight').addEventListener('touchstart', (e) => { e.preventDefault(); handleInput(1, 0); });
+
+        // 按鈕事件
+        document.getElementById('startBtn').addEventListener('click', initGame);
+        document.getElementById('restartBtn').addEventListener('click', initGame);
+
+        // 初始繪製背景
+        draw();
+    </script>
+</body>
+</html>

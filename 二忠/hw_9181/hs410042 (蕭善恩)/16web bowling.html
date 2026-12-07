@@ -1,0 +1,1210 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Web Bowling</title>
+    <style>
+        :root {
+            --wood-dark: #D2B48C;
+            --wood-light: #DEB887;
+            --panel-bg: rgba(20, 20, 30, 0.85);
+            --text-color: #ffffff;
+            --accent-color: #ffcc00;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: none;
+        }
+
+        body, html {
+            width: 100%;
+            height: 100%;
+            background-color: #111;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            overflow: hidden;
+        }
+
+        #game-container {
+            position: relative;
+            /* Force 9:16 aspect ratio */
+            width: 100vmin;
+            max-width: 56.25vh; /* 100 * 9/16 */
+            height: 177.77vmin; /* 100 * 16/9 */
+            max-height: 100vh;
+            background-color: #000;
+            box-shadow: 0 0 20px rgba(0,0,0,0.8);
+            overflow: hidden;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            position: absolute;
+            top: 0;
+            left: 0;
+            z-index: 1;
+        }
+
+        .ui-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 10;
+            pointer-events: none;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .panel {
+            background: var(--panel-bg);
+            padding: 2rem;
+            border-radius: 15px;
+            text-align: center;
+            color: var(--text-color);
+            border: 2px solid rgba(255,255,255,0.1);
+            backdrop-filter: blur(5px);
+            pointer-events: auto;
+        }
+
+        h1 {
+            font-size: 2.5rem;
+            margin-bottom: 1rem;
+            color: var(--accent-color);
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.5);
+        }
+
+        h2 {
+            font-size: 2rem;
+            margin-bottom: 1rem;
+        }
+
+        p {
+            font-size: 1.2rem;
+            margin-bottom: 1.5rem;
+            line-height: 1.5;
+        }
+
+        button {
+            background: linear-gradient(145deg, #ffb700, #ff8c00);
+            border: none;
+            padding: 15px 30px;
+            font-size: 1.2rem;
+            font-weight: bold;
+            color: #fff;
+            border-radius: 30px;
+            cursor: pointer;
+            box-shadow: 0 5px 15px rgba(255, 140, 0, 0.4);
+            transition: transform 0.1s, box-shadow 0.1s;
+            pointer-events: auto;
+        }
+
+        button:active {
+            transform: translateY(2px);
+            box-shadow: 0 2px 5px rgba(255, 140, 0, 0.4);
+        }
+
+        #hud {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            padding: 15px;
+            display: flex;
+            justify-content: space-between;
+            z-index: 5;
+            color: var(--text-color);
+            font-size: 1.2rem;
+            font-weight: bold;
+            text-shadow: 1px 1px 3px #000;
+            pointer-events: none;
+            background: linear-gradient(to bottom, rgba(0,0,0,0.7), transparent);
+        }
+
+        .hud-left { text-align: left; }
+        .hud-right { text-align: right; }
+
+        #btn-action {
+            position: absolute;
+            bottom: 5%;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 15;
+            display: none;
+            width: 150px;
+        }
+
+        .hidden {
+            display: none !important;
+        }
+
+        /* Instructions text */
+        #instructions {
+            position: absolute;
+            top: 30%;
+            left: 0;
+            width: 100%;
+            text-align: center;
+            color: rgba(255,255,255,0.8);
+            font-size: 1.5rem;
+            font-weight: bold;
+            text-shadow: 2px 2px 4px #000;
+            z-index: 4;
+            pointer-events: none;
+        }
+
+        /* 網格計分表樣式 */
+        #scoreboard {
+            position: absolute;
+            top: 45%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 95%;
+            max-width: 500px;
+            background: rgba(10, 10, 15, 0.75);
+            backdrop-filter: blur(4px);
+            border: 2px solid var(--accent-color);
+            border-radius: 8px;
+            z-index: 5;
+            display: flex;
+            flex-direction: column;
+            pointer-events: none;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.5);
+        }
+        .sb-row {
+            display: flex;
+            width: 100%;
+            border-bottom: 1px solid rgba(255,255,255,0.2);
+        }
+        .sb-row:last-child {
+            border-bottom: none;
+        }
+        .sb-frame {
+            flex: 1;
+            border-right: 1px solid rgba(255,255,255,0.2);
+            display: flex;
+            flex-direction: column;
+        }
+        .sb-frame:last-child {
+            border-right: none;
+        }
+        .sb-frame-num {
+            text-align: center;
+            font-size: 0.75rem;
+            background: rgba(0,0,0,0.6);
+            color: var(--accent-color);
+            padding: 2px 0;
+            font-weight: bold;
+        }
+        .sb-throws {
+            display: flex;
+            height: 25px;
+            border-bottom: 1px solid rgba(255,255,255,0.2);
+        }
+        .sb-throw {
+            flex: 1;
+            text-align: center;
+            line-height: 25px;
+            font-size: 0.9rem;
+            font-weight: bold;
+            color: white;
+            border-right: 1px solid rgba(255,255,255,0.2);
+        }
+        .sb-throw:last-child {
+            border-right: none;
+        }
+        .sb-score {
+            text-align: center;
+            height: 28px;
+            line-height: 28px;
+            font-size: 1rem;
+            font-weight: bold;
+            color: #fff;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="game-container">
+        <canvas id="gameCanvas"></canvas>
+        
+        <div id="hud" class="hidden">
+            <div class="hud-left">
+                Frame: <span id="ui-frame">1</span><br>
+                High Score: <span id="ui-highscore">0</span>
+            </div>
+            <div class="hud-right">
+                Score: <span id="ui-score">0</span>
+            </div>
+        </div>
+
+        <!-- 網格計分表容器 -->
+        <div id="scoreboard" class="hidden"></div>
+
+        <div id="instructions" class="hidden"></div>
+        <button id="btn-action">鎖定位置</button>
+
+        <div id="screen-start" class="ui-layer">
+            <div class="panel">
+                <h1>Web Bowling</h1>
+                <p>1. 拖曳選擇位置<br>2. 拖曳畫面鎖定方向<br>3. 點擊鎖定力道</p>
+                <button id="btn-start">開始遊戲</button>
+            </div>
+        </div>
+
+        <div id="screen-gameover" class="ui-layer hidden">
+            <div class="panel">
+                <h2>遊戲結束</h2>
+                <p>總分: <span id="final-score">0</span></p>
+                <p id="new-record-msg" style="color:var(--accent-color); font-weight:bold; display:none;">新最高分！</p>
+                <button id="btn-restart">再來一局</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d', { alpha: false });
+        
+        // Logical game size for consistent physics scaling
+        const GAME_WIDTH = 900;
+        const GAME_HEIGHT = 1600;
+        
+        // Game States
+        const STATE_START = 0;
+        const STATE_POSITIONING = 1; // 玩家左右移動球
+        const STATE_AIMING = 2; // 玩家拖曳選擇方向
+        const STATE_POWERING = 3; // 力道條跑動
+        const STATE_ROLLING = 4;
+        const STATE_RESOLVING = 5;
+        const STATE_GAMEOVER = 6;
+        let currentState = STATE_START;
+
+        // Physics Constants
+        const BALL_RADIUS = 35;
+        const BALL_MASS = 15;
+        const PIN_RADIUS = 18;
+        const PIN_MASS = 1.5;
+        const FRICTION = 0.985;
+        const PIN_FRICTION = 0.96;
+        const GUTTER_WIDTH = GAME_WIDTH * 0.12;
+
+        // Game Entities
+        let ball = { x: 0, y: 0, vx: 0, vy: 0, radius: BALL_RADIUS, mass: BALL_MASS, active: false };
+        let pins = [];
+        
+        // Mechanics state
+        let aimAngle = -Math.PI / 2;
+        let powerValue = 0;
+        let powerDir = 2.5; // 力道條跑動速度
+        let resolveTimer = 0;
+        let frameCount = 0; // animation frames
+        let vfxTexts = [];
+        let screenDarken = 0;
+        let isDragging = false;
+
+        // Scoring Rules
+        let frames = [];
+        let currentFrameIndex = 0;
+        let currentThrow = 0; // 0 or 1 (or 2 for 10th frame)
+        let pinsKnockedThisThrow = 0;
+        let score = 0;
+        let highScore = localStorage.getItem('webBowlingHighScore') || 0;
+        document.getElementById('ui-highscore').innerText = highScore;
+
+        let audioCtx = null;
+
+        function initAudio() {
+            if (!audioCtx) {
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            }
+            if (audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+        }
+
+        function playBeep(freq = 880, duration = 0.1) {
+            if (!audioCtx) return;
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+            gain.gain.setValueAtTime(0.3, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + duration);
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start();
+            osc.stop(audioCtx.currentTime + duration);
+        }
+
+        function playNoise(volume = 0.5, duration = 0.2) {
+            if (!audioCtx) return;
+            const bufferSize = audioCtx.sampleRate * duration;
+            const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+            const data = buffer.getChannelData(0);
+            for (let i = 0; i < bufferSize; i++) {
+                data[i] = Math.random() * 2 - 1;
+            }
+            const noise = audioCtx.createBufferSource();
+            noise.buffer = buffer;
+            const filter = audioCtx.createBiquadFilter();
+            filter.type = 'lowpass';
+            filter.frequency.value = 1000;
+            const gain = audioCtx.createGain();
+            gain.gain.setValueAtTime(volume, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + duration);
+            
+            noise.connect(filter);
+            filter.connect(gain);
+            gain.connect(audioCtx.destination);
+            noise.start();
+        }
+
+        function playStrikeChime() {
+            if (!audioCtx) return;
+            const notes = [523.25, 659.25, 783.99, 1046.50]; // C5, E5, G5, C6
+            notes.forEach((freq, i) => {
+                setTimeout(() => playBeep(freq, 0.2), i * 150);
+            });
+        }
+
+        let scaleRatio = 1;
+        function resize() {
+            const container = document.getElementById('game-container');
+            const rect = container.getBoundingClientRect();
+            canvas.width = rect.width;
+            canvas.height = rect.height;
+            // Calculate scale based on logical width
+            scaleRatio = canvas.width / GAME_WIDTH;
+        }
+        window.addEventListener('resize', resize);
+        
+        // Utility to map screen coordinates to logic coordinates
+        function getLogicPos(clientX, clientY) {
+            const rect = canvas.getBoundingClientRect();
+            const x = (clientX - rect.left) / scaleRatio;
+            const y = (clientY - rect.top) / scaleRatio;
+            return { x, y };
+        }
+
+        function initGame() {
+            frames = Array(10).fill(null).map(() => ({ throws: [], score: 0 }));
+            currentFrameIndex = 0;
+            currentThrow = 0;
+            score = 0;
+            updateScoreUI();
+            setupNextFrame();
+            changeState(STATE_POSITIONING);
+        }
+
+        function setupNextFrame() {
+            resetPins();
+            resetBall();
+            currentThrow = 0;
+            aimAngle = -Math.PI / 2; // 重置為正前方
+            updateScoreUI();
+        }
+
+        function resetPins() {
+            pins = [];
+            const startX = GAME_WIDTH / 2;
+            const startY = GAME_HEIGHT * 0.15;
+            const spacingX = PIN_RADIUS * 2.8;
+            const spacingY = PIN_RADIUS * 2.5;
+            let id = 0;
+            
+            // Triangle formation (1, 2, 3, 4)
+            for(let row=0; row<4; row++) {
+                for(let col=0; col<=row; col++) {
+                    const x = startX + (col - row/2) * spacingX;
+                    const y = startY + row * spacingY;
+                    pins.push({
+                        id: id++, x: x, y: y, vx: 0, vy: 0,
+                        radius: PIN_RADIUS, mass: PIN_MASS,
+                        active: true, knocked: false, alpha: 1
+                    });
+                }
+            }
+        }
+
+        function resetBall() {
+            ball.x = GAME_WIDTH / 2;
+            ball.y = GAME_HEIGHT * 0.85;
+            ball.vx = 0;
+            ball.vy = 0;
+            ball.active = true;
+        }
+
+        /* 升級計分系統，加入 frame.resolved 狀態用以繪製計分表 */
+        function calculateScore() {
+            let total = 0;
+            for (let i = 0; i < 10; i++) {
+                let frame = frames[i];
+                let frameScore = 0;
+                frame.resolved = false; // 標記此局分數是否已完全確定
+                
+                if (frame.throws.length > 0) {
+                    frameScore += frame.throws[0];
+                    // Strike logic
+                    if (frame.throws[0] === 10 && i < 9) {
+                        let nextFrame = frames[i+1];
+                        if (nextFrame && nextFrame.throws.length > 0) {
+                            frameScore += nextFrame.throws[0];
+                            if (nextFrame.throws.length > 1) {
+                                frameScore += nextFrame.throws[1];
+                                frame.resolved = true;
+                            } else if (nextFrame.throws[0] === 10 && i < 8) {
+                                let nextNextFrame = frames[i+2];
+                                if (nextNextFrame && nextNextFrame.throws.length > 0) {
+                                    frameScore += nextNextFrame.throws[0];
+                                    frame.resolved = true;
+                                }
+                            }
+                        }
+                    } else if (frame.throws.length > 1) {
+                        frameScore += frame.throws[1];
+                        // Spare logic
+                        if (frame.throws[0] + frame.throws[1] === 10 && frame.throws[0] !== 10 && i < 9) {
+                            let nextFrame = frames[i+1];
+                            if (nextFrame && nextFrame.throws.length > 0) {
+                                frameScore += nextFrame.throws[0];
+                                frame.resolved = true;
+                            }
+                        } else {
+                            if (i < 9) {
+                                frame.resolved = true; // 正常開局 (Open frame)
+                            } else {
+                                // 10th frame 判定
+                                if (frame.throws.length === 2 && frame.throws[0] + frame.throws[1] < 10) {
+                                    frame.resolved = true;
+                                } else if (frame.throws.length > 2) {
+                                    frameScore += frame.throws[2]; 
+                                    frame.resolved = true;
+                                }
+                            }
+                        }
+                    }
+                }
+                frame.score = frameScore;
+                total += frameScore;
+            }
+            score = total;
+            return total;
+        }
+
+        /* 繪製網格計分表 */
+        function renderScoreboardGrid() {
+            const sb = document.getElementById('scoreboard');
+            if (!sb) return;
+            
+            let runningTotal = 0;
+            let html = '';
+            const renderThrow = (t) => t === 0 ? '-' : t;
+
+            // 分兩行顯示，每行 5 局，適合手機版面
+            for (let row = 0; row < 2; row++) {
+                html += '<div class="sb-row">';
+                for (let col = 0; col < 5; col++) {
+                    let i = row * 5 + col;
+                    let f = frames[i];
+                    
+                    let throw1 = '&nbsp;', throw2 = '&nbsp;', throw3 = '&nbsp;';
+                    if (f && f.throws.length > 0) {
+                        if (i < 9) { // 1~9局
+                            if (f.throws[0] === 10) {
+                                throw2 = 'X'; // 全倒
+                            } else {
+                                throw1 = renderThrow(f.throws[0]);
+                                if (f.throws.length > 1) {
+                                    throw2 = (f.throws[0] + f.throws[1] === 10) ? '/' : renderThrow(f.throws[1]); // 半倒或一般
+                                }
+                            }
+                        } else { // 第 10 局 (特殊三格)
+                            throw1 = f.throws[0] === 10 ? 'X' : renderThrow(f.throws[0]);
+                            if (f.throws.length > 1) {
+                                if (f.throws[0] === 10 && f.throws[1] === 10) throw2 = 'X';
+                                else if (f.throws[0] !== 10 && f.throws[0] + f.throws[1] === 10) throw2 = '/';
+                                else throw2 = renderThrow(f.throws[1]);
+                            }
+                            if (f.throws.length > 2) {
+                                if (f.throws[2] === 10) throw3 = 'X';
+                                else if (f.throws[1] !== 10 && f.throws[1] + f.throws[2] === 10 && f.throws[0] === 10) throw3 = '/';
+                                else throw3 = renderThrow(f.throws[2]);
+                            }
+                        }
+                    }
+
+                    // 僅當該局分數已判定完畢（resolved）或為正在進行中的局數，才顯示累積加總
+                    let displayScore = '&nbsp;';
+                    if (f && f.resolved) {
+                        runningTotal += f.score;
+                        displayScore = runningTotal;
+                    } else if (f && f.throws.length > 0 && i === currentFrameIndex) {
+                        displayScore = runningTotal + f.score; // 顯示當前暫時分
+                    }
+
+                    html += `<div class="sb-frame">
+                        <div class="sb-frame-num">${i + 1}</div>
+                        <div class="sb-throws">
+                            <div class="sb-throw">${throw1}</div>
+                            <div class="sb-throw">${throw2}</div>
+                            ${i === 9 ? `<div class="sb-throw">${throw3}</div>` : ''}
+                        </div>
+                        <div class="sb-score">${displayScore}</div>
+                    </div>`;
+                }
+                html += '</div>';
+            }
+            sb.innerHTML = html;
+        }
+
+        function updateScoreUI() {
+            calculateScore();
+            document.getElementById('ui-score').innerText = score;
+            document.getElementById('ui-frame').innerText = Math.min(currentFrameIndex + 1, 10);
+            renderScoreboardGrid(); // 每次更新 UI 時重繪網格表
+        }
+
+        function addVFXText(text, color) {
+            vfxTexts.push({
+                text: text,
+                color: color,
+                scale: 0.1,
+                alpha: 1,
+                y: GAME_HEIGHT * 0.4,
+                life: 60 // frames
+            });
+        }
+
+        function processEndOfThrow() {
+            ball.active = false;
+            let knockedThisTime = 0;
+            
+            // Count newly knocked pins and start fade out
+            pins.forEach(p => {
+                if (!p.knocked) {
+                    // Pin is considered knocked if it moved significantly from origin or hit wall
+                    if (!p.active) {
+                        p.knocked = true;
+                        knockedThisTime++;
+                    } else {
+                        // Check if it's off lane
+                        if (p.x < GUTTER_WIDTH || p.x > GAME_WIDTH - GUTTER_WIDTH || p.y < 0 || p.y > GAME_HEIGHT) {
+                            p.knocked = true;
+                            p.active = false;
+                            knockedThisTime++;
+                        }
+                    }
+                }
+            });
+
+            // Store throw result
+            frames[currentFrameIndex].throws.push(knockedThisTime);
+            updateScoreUI();
+
+            let isStrike = (currentThrow === 0 && knockedThisTime === 10);
+            let totalKnockedInFrame = frames[currentFrameIndex].throws.reduce((a,b)=>a+b, 0);
+            let isSpare = (currentThrow === 1 && totalKnockedInFrame === 10 && !isStrike);
+
+            if (isStrike) {
+                addVFXText("STRIKE", "#ffcc00");
+                playStrikeChime();
+            } else if (isSpare) {
+                addVFXText("SPARE", "#00ffcc");
+                playStrikeChime();
+            } else if (knockedThisTime === 0) {
+                if (ball.x < GUTTER_WIDTH || ball.x > GAME_WIDTH - GUTTER_WIDTH) {
+                    addVFXText("GUTTER", "#aaaaaa");
+                    screenDarken = 1; // Flash screen
+                } else {
+                    addVFXText("MISS", "#aaaaaa");
+                }
+            }
+
+            // Frame logic advancement
+            setTimeout(() => {
+                if (currentFrameIndex === 9) { // 10th frame
+                    if (currentThrow === 0) {
+                        if (isStrike) { resetPins(); }
+                        else { removeKnockedPins(); }
+                        currentThrow++;
+                        resetBall();
+                        changeState(STATE_POSITIONING);
+                    } else if (currentThrow === 1) {
+                        if (isStrike || isSpare) {
+                            if (totalKnockedInFrame === 10 || totalKnockedInFrame === 20) { resetPins(); }
+                            else { removeKnockedPins(); }
+                            currentThrow++;
+                            resetBall();
+                            changeState(STATE_POSITIONING);
+                        } else {
+                            endGame();
+                        }
+                    } else {
+                        endGame();
+                    }
+                } else {
+                    if (isStrike || currentThrow === 1) {
+                        currentFrameIndex++;
+                        setupNextFrame();
+                        changeState(STATE_POSITIONING);
+                    } else {
+                        removeKnockedPins();
+                        currentThrow++;
+                        resetBall();
+                        changeState(STATE_POSITIONING);
+                    }
+                }
+            }, 2500);
+        }
+
+        function removeKnockedPins() {
+            pins = pins.filter(p => !p.knocked);
+        }
+
+        function endGame() {
+            changeState(STATE_GAMEOVER);
+            document.getElementById('final-score').innerText = score;
+            if (score > highScore) {
+                highScore = score;
+                localStorage.setItem('webBowlingHighScore', highScore);
+                document.getElementById('new-record-msg').style.display = 'block';
+                document.getElementById('ui-highscore').innerText = highScore;
+            } else {
+                document.getElementById('new-record-msg').style.display = 'none';
+            }
+        }
+
+        function checkCollisions() {
+            // Ball and Pins
+            for (let i = 0; i < pins.length; i++) {
+                let p = pins[i];
+                if (!p.active) continue;
+                resolveElasticCollision(ball, p);
+            }
+
+            // Pin and Pin
+            for (let i = 0; i < pins.length; i++) {
+                for (let j = i + 1; j < pins.length; j++) {
+                    if (!pins[i].active || !pins[j].active) continue;
+                    resolveElasticCollision(pins[i], pins[j]);
+                }
+            }
+        }
+
+        function resolveElasticCollision(c1, c2) {
+            let dx = c2.x - c1.x;
+            let dy = c2.y - c1.y;
+            let dist = Math.sqrt(dx*dx + dy*dy);
+            
+            if (dist < c1.radius + c2.radius) {
+                // Separate to avoid sticking
+                let overlap = c1.radius + c2.radius - dist;
+                let nx = dx / dist;
+                let ny = dy / dist;
+                
+                // Move objects apart based on mass ratio (simpler: move equally if both mobile)
+                let totalMass = c1.mass + c2.mass;
+                let m1Ratio = c2.mass / totalMass;
+                let m2Ratio = c1.mass / totalMass;
+                
+                c1.x -= nx * overlap * m1Ratio;
+                c1.y -= ny * overlap * m1Ratio;
+                c2.x += nx * overlap * m2Ratio;
+                c2.y += ny * overlap * m2Ratio;
+
+                // Relative velocity
+                let kx = c1.vx - c2.vx;
+                let ky = c1.vy - c2.vy;
+                
+                // Velocity along normal
+                let velocityAlongNormal = kx * nx + ky * ny;
+                
+                // Do not resolve if velocities are separating
+                if (velocityAlongNormal < 0) return;
+
+                // Restitution (elasticity)
+                let restitution = 0.8;
+                
+                // Impulse scalar
+                let j = -(1 + restitution) * velocityAlongNormal;
+                j /= (1/c1.mass + 1/c2.mass);
+
+                // Apply impulse
+                let impulseX = j * nx;
+                let impulseY = j * ny;
+                
+                c1.vx += impulseX / c1.mass;
+                c1.vy += impulseY / c1.mass;
+                c2.vx -= impulseX / c2.mass;
+                c2.vy -= impulseY / c2.mass;
+
+                // Sound and state trigger
+                let impactSpeed = Math.abs(velocityAlongNormal);
+                if (impactSpeed > 2) {
+                    playNoise(Math.min(impactSpeed * 0.02, 0.5), 0.1);
+                    if (c2.mass === PIN_MASS) c2.active = false; // Mark pin as hit/moving
+                    if (c1.mass === PIN_MASS) c1.active = false;
+                }
+            }
+        }
+
+        function update() {
+            frameCount++;
+            
+            // 力道條運算
+            if (currentState === STATE_POWERING) {
+                powerValue += powerDir;
+                if (powerValue >= 100) {
+                    powerValue = 100;
+                    powerDir *= -1;
+                } else if (powerValue <= 0) {
+                    powerValue = 0;
+                    powerDir *= -1;
+                }
+            }
+
+            if (currentState === STATE_ROLLING || currentState === STATE_RESOLVING) {
+                // Apply velocity
+                ball.x += ball.vx;
+                ball.y += ball.vy;
+                ball.vx *= FRICTION;
+                ball.vy *= FRICTION;
+
+                // Pins logic
+                let isMoving = false;
+                if (Math.abs(ball.vx) > 0.1 || Math.abs(ball.vy) > 0.1) isMoving = true;
+
+                pins.forEach(p => {
+                    p.x += p.vx;
+                    p.y += p.vy;
+                    p.vx *= PIN_FRICTION;
+                    p.vy *= PIN_FRICTION;
+                    
+                    if (Math.abs(p.vx) > 0.1 || Math.abs(p.vy) > 0.1) isMoving = true;
+                    
+                    // Pin bounds
+                    if (p.x < 0 || p.x > GAME_WIDTH || p.y < 0) {
+                        p.vx = 0; p.vy = 0;
+                        p.active = false;
+                        p.knocked = true;
+                    }
+                });
+
+                checkCollisions();
+
+                // Ball bounds (Gutter)
+                if (ball.active) {
+                    if (ball.x < GUTTER_WIDTH + ball.radius) {
+                        ball.x = GUTTER_WIDTH + ball.radius;
+                        ball.vx = 0;
+                        ball.vy *= 0.95; // slide down gutter
+                        if (currentState === STATE_ROLLING) {
+                            playNoise(0.3, 0.5); // Gutter sound
+                            screenDarken = 1;
+                        }
+                    } else if (ball.x > GAME_WIDTH - GUTTER_WIDTH - ball.radius) {
+                        ball.x = GAME_WIDTH - GUTTER_WIDTH - ball.radius;
+                        ball.vx = 0;
+                        ball.vy *= 0.95;
+                        if (currentState === STATE_ROLLING) {
+                            playNoise(0.3, 0.5);
+                            screenDarken = 1;
+                        }
+                    }
+                    if (ball.y < 0) {
+                        ball.vy = 0;
+                        ball.vx = 0;
+                    }
+                }
+
+                // Check for state change to resolving
+                if (currentState === STATE_ROLLING) {
+                    // If ball passed pins or stopped
+                    if (ball.y < GAME_HEIGHT * 0.1 || (!isMoving && frameCount > resolveTimer + 60)) {
+                        changeState(STATE_RESOLVING);
+                        resolveTimer = frameCount;
+                    }
+                }
+
+                if (currentState === STATE_RESOLVING) {
+                    if (!isMoving && frameCount > resolveTimer + 30) {
+                        processEndOfThrow();
+                        currentState = 99; // Wait for timeout in processEndOfThrow
+                    }
+                }
+            }
+
+            // Update VFX
+            if (screenDarken > 0) screenDarken -= 0.02;
+            for (let i = vfxTexts.length - 1; i >= 0; i--) {
+                let v = vfxTexts[i];
+                v.scale += 0.05;
+                v.life--;
+                if (v.life < 20) v.alpha -= 0.05;
+                if (v.life <= 0) vfxTexts.splice(i, 1);
+            }
+            
+            // Fade out knocked pins
+            pins.forEach(p => {
+                if (p.knocked && p.alpha > 0) p.alpha -= 0.02;
+            });
+        }
+
+        function draw() {
+            ctx.save();
+            ctx.scale(scaleRatio, scaleRatio);
+
+            // 1. Draw Lane / Background
+            ctx.fillStyle = '#111';
+            ctx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
+
+            // Draw Wood Floor
+            ctx.fillStyle = 'var(--wood-dark)';
+            ctx.fillRect(GUTTER_WIDTH, 0, GAME_WIDTH - GUTTER_WIDTH * 2, GAME_HEIGHT);
+            
+            // Wood stripes
+            ctx.fillStyle = 'var(--wood-light)';
+            const stripeWidth = 20;
+            for(let x = GUTTER_WIDTH; x < GAME_WIDTH - GUTTER_WIDTH; x += stripeWidth * 2) {
+                ctx.fillRect(x, 0, stripeWidth, GAME_HEIGHT);
+            }
+
+            // Gutter Lines
+            ctx.fillStyle = '#222';
+            ctx.fillRect(0, 0, GUTTER_WIDTH, GAME_HEIGHT);
+            ctx.fillRect(GAME_WIDTH - GUTTER_WIDTH, 0, GUTTER_WIDTH, GAME_HEIGHT);
+            
+            // Draw lane markers (arrows)
+            ctx.fillStyle = 'rgba(0,0,0,0.3)';
+            const markerY = GAME_HEIGHT * 0.6;
+            for(let i = -2; i <= 2; i++) {
+                drawArrow(GAME_WIDTH/2 + i * 50, markerY, 0, 15);
+            }
+
+            // 2. Draw Pins
+            pins.forEach(p => {
+                if (p.alpha <= 0) return;
+                ctx.globalAlpha = Math.max(0, p.alpha);
+                
+                // Shadow
+                ctx.fillStyle = 'rgba(0,0,0,0.5)';
+                ctx.beginPath();
+                ctx.arc(p.x + 5, p.y + 5, p.radius, 0, Math.PI*2);
+                ctx.fill();
+
+                // Pin body gradient
+                let grad = ctx.createRadialGradient(p.x - 5, p.y - 5, p.radius * 0.1, p.x, p.y, p.radius);
+                grad.addColorStop(0, '#ffffff');
+                grad.addColorStop(0.8, '#eeeeee');
+                grad.addColorStop(1, '#999999');
+                
+                ctx.fillStyle = grad;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.radius, 0, Math.PI*2);
+                ctx.fill();
+                
+                // Red stripe
+                ctx.strokeStyle = '#ff0000';
+                ctx.lineWidth = 4;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.radius * 0.6, Math.PI, 0);
+                ctx.stroke();
+            });
+            ctx.globalAlpha = 1;
+
+            // 3. Draw Ball
+            if (ball.active) {
+                ctx.fillStyle = 'rgba(0,0,0,0.5)';
+                ctx.beginPath();
+                ctx.arc(ball.x + 8, ball.y + 8, ball.radius, 0, Math.PI*2);
+                ctx.fill();
+
+                let bGrad = ctx.createRadialGradient(ball.x - 10, ball.y - 10, ball.radius*0.2, ball.x, ball.y, ball.radius);
+                bGrad.addColorStop(0, '#6688cc');
+                bGrad.addColorStop(0.7, '#112255');
+                bGrad.addColorStop(1, '#000022');
+                
+                ctx.fillStyle = bGrad;
+                ctx.beginPath();
+                ctx.arc(ball.x, ball.y, ball.radius, 0, Math.PI*2);
+                ctx.fill();
+                
+                // Finger holes
+                ctx.fillStyle = '#000';
+                ctx.beginPath(); ctx.arc(ball.x - 8, ball.y - 8, 4, 0, Math.PI*2); ctx.fill();
+                ctx.beginPath(); ctx.arc(ball.x + 8, ball.y - 8, 4, 0, Math.PI*2); ctx.fill();
+                ctx.beginPath(); ctx.arc(ball.x, ball.y + 10, 5, 0, Math.PI*2); ctx.fill();
+            }
+
+            // 4. Draw Aiming & Power UI
+            if (currentState === STATE_POSITIONING) {
+                // 提示箭頭
+                ctx.fillStyle = 'rgba(255,255,255,0.5)';
+                if (frameCount % 60 < 30) {
+                    drawArrow(ball.x - 60, ball.y, Math.PI/2, 20); // 左箭頭
+                    drawArrow(ball.x + 60, ball.y, -Math.PI/2, 20); // 右箭頭
+                }
+            }
+
+            if (currentState === STATE_AIMING || currentState === STATE_POWERING) {
+                ctx.save();
+                ctx.translate(ball.x, ball.y);
+                ctx.rotate(aimAngle + Math.PI/2); // Adjust so 0 is straight up for rendering
+                
+                ctx.strokeStyle = `rgba(255, 204, 0, 0.8)`;
+                ctx.lineWidth = 4;
+                ctx.setLineDash([15, 10]);
+                ctx.beginPath();
+                ctx.moveTo(0, -ball.radius - 10);
+                ctx.lineTo(0, -350);
+                ctx.stroke();
+                
+                // 箭頭
+                ctx.setLineDash([]);
+                ctx.fillStyle = `rgba(255, 204, 0, 0.9)`;
+                ctx.beginPath();
+                ctx.moveTo(0, -365);
+                ctx.lineTo(-15, -345);
+                ctx.lineTo(15, -345);
+                ctx.fill();
+                
+                ctx.restore();
+            }
+
+            // 5. Draw Power Bar
+            if (currentState === STATE_POWERING) {
+                const barWidth = 40;
+                const barHeight = 400;
+                const barX = GAME_WIDTH - barWidth - 20;
+                const barY = GAME_HEIGHT / 2 - barHeight / 2;
+
+                // 力量條背景
+                ctx.fillStyle = 'rgba(0, 0, 0, 0.6)';
+                ctx.fillRect(barX, barY, barWidth, barHeight);
+                ctx.strokeStyle = '#fff';
+                ctx.lineWidth = 2;
+                ctx.strokeRect(barX, barY, barWidth, barHeight);
+
+                // 力量條填充 (動態顏色：綠 -> 黃 -> 紅)
+                let fillHeight = (powerValue / 100) * barHeight;
+                ctx.fillStyle = `hsl(${120 - powerValue * 1.2}, 100%, 50%)`;
+                ctx.fillRect(barX, barY + barHeight - fillHeight, barWidth, fillHeight);
+                
+                // 文字
+                ctx.fillStyle = '#fff';
+                ctx.font = 'bold 24px Arial';
+                ctx.textAlign = 'center';
+                ctx.fillText('POWER', barX + barWidth/2, barY - 15);
+            }
+
+            // Screen Darken (Gutter Flash)
+            if (screenDarken > 0) {
+                ctx.fillStyle = `rgba(20,0,0,${screenDarken * 0.6})`;
+                ctx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
+            }
+
+            // VFX Texts
+            vfxTexts.forEach(v => {
+                ctx.save();
+                ctx.translate(GAME_WIDTH/2, v.y);
+                ctx.scale(v.scale, v.scale);
+                ctx.globalAlpha = Math.max(0, v.alpha);
+                ctx.font = 'bold 100px Arial';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                
+                ctx.fillStyle = v.color;
+                ctx.strokeStyle = '#000';
+                ctx.lineWidth = 8;
+                
+                ctx.strokeText(v.text, 0, 0);
+                ctx.fillText(v.text, 0, 0);
+                ctx.restore();
+            });
+
+            ctx.restore();
+        }
+
+        function drawArrow(x, y, angle, size) {
+            ctx.save();
+            ctx.translate(x, y);
+            ctx.rotate(angle);
+            ctx.beginPath();
+            ctx.moveTo(0, -size);
+            ctx.lineTo(-size/2, 0);
+            ctx.lineTo(size/2, 0);
+            ctx.fill();
+            ctx.restore();
+        }
+
+        function gameLoop() {
+            update();
+            draw();
+            requestAnimationFrame(gameLoop);
+        }
+
+        function setInstruction(text) {
+            const inst = document.getElementById('instructions');
+            if (text) {
+                inst.innerText = text;
+                inst.classList.remove('hidden');
+            } else {
+                inst.classList.add('hidden');
+            }
+        }
+
+        function changeState(newState) {
+            currentState = newState;
+            const btnAction = document.getElementById('btn-action');
+            const scoreboard = document.getElementById('scoreboard');
+            
+            switch(newState) {
+                case STATE_POSITIONING:
+                    setInstruction('左右拖曳移動位置');
+                    btnAction.innerText = '鎖定位置';
+                    btnAction.style.display = 'block';
+                    scoreboard.classList.remove('hidden'); // 準備階段顯示計分表
+                    break;
+                case STATE_AIMING:
+                    setInstruction('在畫面上拖曳選擇投球方向');
+                    btnAction.innerText = '鎖定方向';
+                    btnAction.style.display = 'block';
+                    scoreboard.classList.add('hidden'); // 瞄準時隱藏計分表，避免擋住視線
+                    break;
+                case STATE_POWERING:
+                    setInstruction('看準時機點擊按鈕投出！');
+                    btnAction.innerText = '投球！';
+                    btnAction.style.display = 'block';
+                    scoreboard.classList.add('hidden'); // 投球時保持隱藏
+                    powerValue = 0;
+                    powerDir = 2.5; // 力道跑動速度
+                    break;
+                case STATE_ROLLING:
+                case STATE_RESOLVING:
+                    setInstruction('');
+                    btnAction.style.display = 'none';
+                    scoreboard.classList.add('hidden'); // 滾動時保持隱藏
+                    break;
+                case STATE_GAMEOVER:
+                    setInstruction('');
+                    btnAction.style.display = 'none';
+                    scoreboard.classList.remove('hidden'); // 遊戲結束時顯示計分表
+                    break;
+            }
+
+            if (newState === STATE_GAMEOVER) {
+                document.getElementById('screen-gameover').classList.remove('hidden');
+                document.getElementById('hud').classList.add('hidden');
+                // 遊戲結束時保留計分表，讓玩家檢視整局成績
+            } else if (newState === STATE_POSITIONING) {
+                document.getElementById('hud').classList.remove('hidden');
+            }
+        }
+
+        // Input Logic
+        function handlePointerDown(e) {
+            isDragging = true;
+            if (currentState === STATE_AIMING) {
+                handlePointerMove(e); // 點擊當下立即更新角度
+            }
+        }
+
+        function handlePointerMove(e) {
+            if (!isDragging) return;
+            const pos = getLogicPos(e.clientX, e.clientY);
+            
+            if (currentState === STATE_POSITIONING) {
+                // 限制球只能在球道內移動
+                ball.x = Math.max(GUTTER_WIDTH + ball.radius, Math.min(GAME_WIDTH - GUTTER_WIDTH - ball.radius, pos.x));
+            } else if (currentState === STATE_AIMING) {
+                let dx = pos.x - ball.x;
+                let dy = pos.y - ball.y;
+                
+                // 避免除以零或太近的雜訊
+                if (Math.abs(dx) < 5 && Math.abs(dy) < 5) dy = -10; 
+                
+                let angle = Math.atan2(dy, dx);
+                
+                // 限制角度只能朝上 (避免往後投球)
+                if (angle >= 0 && angle <= Math.PI/2) angle = -0.01;
+                if (angle >= Math.PI/2 && angle <= Math.PI) angle = -Math.PI + 0.01;
+
+                aimAngle = angle;
+            }
+        }
+        
+        function handlePointerUp(e) {
+            isDragging = false;
+        }
+
+        // Event Listeners
+        canvas.addEventListener('mousedown', handlePointerDown);
+        window.addEventListener('mousemove', handlePointerMove);
+        window.addEventListener('mouseup', handlePointerUp);
+
+        canvas.addEventListener('touchstart', (e) => handlePointerDown(e.touches[0]), {passive: false});
+        window.addEventListener('touchmove', (e) => {
+            if(currentState === STATE_POSITIONING || currentState === STATE_AIMING) e.preventDefault(); // 防止滑動螢幕
+            handlePointerMove(e.touches[0]);
+        }, {passive: false});
+        window.addEventListener('touchend', (e) => {
+            handlePointerUp(e);
+        });
+
+        // UI Buttons
+        document.getElementById('btn-start').addEventListener('click', () => {
+            initAudio();
+            playBeep(880, 0.1);
+            document.getElementById('screen-start').classList.add('hidden');
+            initGame();
+        });
+
+        document.getElementById('btn-action').addEventListener('click', () => {
+            initAudio();
+            playBeep(880, 0.1);
+            
+            if (currentState === STATE_POSITIONING) {
+                changeState(STATE_AIMING);
+            } else if (currentState === STATE_AIMING) {
+                changeState(STATE_POWERING);
+            } else if (currentState === STATE_POWERING) {
+                // 發射球！
+                let speed = 15 + (powerValue / 100) * 35; // 基礎速度 15，最大可加 35
+                ball.vx = speed * Math.cos(aimAngle);
+                ball.vy = speed * Math.sin(aimAngle);
+                resolveTimer = frameCount;
+                changeState(STATE_ROLLING);
+            }
+        });
+
+        document.getElementById('btn-restart').addEventListener('click', () => {
+            playBeep(880, 0.1);
+            document.getElementById('screen-gameover').classList.add('hidden');
+            initGame();
+        });
+
+        // Initialization
+        window.addEventListener('load', () => {
+            resize();
+            resetBall();
+            resetPins();
+            requestAnimationFrame(gameLoop);
+        });
+
+    </script>
+</body>
+</html>

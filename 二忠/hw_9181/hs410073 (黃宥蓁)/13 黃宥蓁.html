@@ -1,0 +1,1416 @@
+<!DOCTYPE html>
+<html lang="zh-TW" class="h-full select-none">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>2D 賽博雙搖桿槍戰小遊戲 - Cyber-Arcade Top-Down Shooter</title>
+    <!-- Tailwind CSS for modern HUD overlay styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Rajdhani:wght@500;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Rajdhani', sans-serif;
+            background-color: #030712;
+            overflow: hidden;
+            touch-action: none;
+            -webkit-user-select: none;
+            user-select: none;
+        }
+        .font-orbitron { font-family: 'Orbitron', sans-serif; }
+        
+        /* Neon glowing effects */
+        .neon-border {
+            box-shadow: 0 0 15px rgba(6, 182, 212, 0.4), inset 0 0 15px rgba(6, 182, 212, 0.2);
+            border: 1px solid rgba(6, 182, 212, 0.6);
+        }
+        .neon-border-red {
+            box-shadow: 0 0 15px rgba(239, 68, 68, 0.4), inset 0 0 15px rgba(239, 68, 68, 0.2);
+            border: 1px solid rgba(239, 68, 68, 0.6);
+        }
+        .neon-text-cyan {
+            text-shadow: 0 0 8px rgba(6, 182, 212, 0.8), 0 0 18px rgba(6, 182, 212, 0.4);
+        }
+        .neon-text-amber {
+            text-shadow: 0 0 8px rgba(245, 158, 11, 0.8), 0 0 18px rgba(245, 158, 11, 0.4);
+        }
+        .glass-panel {
+            background: rgba(15, 23, 42, 0.75);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+        }
+
+        /* Canvas Crosshair */
+        #gameCanvas {
+            cursor: crosshair;
+        }
+
+        /* Touch Controls Joystick Styling */
+        .joystick-base {
+            width: 120px;
+            height: 120px;
+            background: rgba(255, 255, 255, 0.08);
+            border: 2px solid rgba(6, 182, 212, 0.4);
+            border-radius: 50%;
+            position: absolute;
+            touch-action: none;
+            pointer-events: auto;
+        }
+        .joystick-stick {
+            width: 50px;
+            height: 50px;
+            background: rgba(6, 182, 212, 0.6);
+            border: 2px solid #22d3ee;
+            border-radius: 50%;
+            position: absolute;
+            top: 35px;
+            left: 35px;
+            box-shadow: 0 0 12px rgba(34, 211, 238, 0.8);
+            pointer-events: none;
+        }
+    </style>
+</head>
+<body class="h-full w-full relative overflow-hidden bg-slate-950 text-slate-100 flex flex-col justify-between">
+
+    <div id="game-container" class="relative w-full h-full">
+        <!-- Main Game Canvas -->
+        <canvas id="gameCanvas" class="block w-full h-full bg-slate-950"></canvas>
+
+        <!-- Top HUD -->
+        <div id="top-hud" class="absolute top-0 left-0 right-0 p-4 flex justify-between items-start pointer-events-none z-10">
+            <!-- Health & Shield Status -->
+            <div class="flex flex-col gap-2 w-52 sm:w-64 glass-panel p-3 rounded-xl border border-slate-700/50">
+                <div class="flex justify-between items-center text-xs font-bold tracking-wider text-rose-400">
+                    <span>HEALTH (HP)</span>
+                    <span id="hp-text">100 / 100</span>
+                </div>
+                <div class="w-full h-3 bg-slate-900 rounded-full overflow-hidden border border-rose-900/40 p-0.5">
+                    <div id="hp-bar" class="h-full bg-gradient-to-r from-rose-600 to-red-400 rounded-full transition-all duration-150" style="width: 100%;"></div>
+                </div>
+
+                <div class="flex justify-between items-center text-xs font-bold tracking-wider text-cyan-400 mt-1">
+                    <span>SHIELD (SHD)</span>
+                    <span id="shield-text">50 / 100</span>
+                </div>
+                <div class="w-full h-2.5 bg-slate-900 rounded-full overflow-hidden border border-cyan-900/40 p-0.5">
+                    <div id="shield-bar" class="h-full bg-gradient-to-r from-cyan-600 to-blue-400 rounded-full transition-all duration-150" style="width: 50%;"></div>
+                </div>
+            </div>
+
+            <!-- Wave & Score Dashboard -->
+            <div class="flex flex-col items-center glass-panel px-6 py-2 rounded-xl border border-slate-700/50">
+                <div class="text-xs tracking-widest text-slate-400 font-orbitron">WAVE</div>
+                <div id="wave-display" class="text-3xl sm:text-4xl font-black font-orbitron text-amber-400 neon-text-amber">1</div>
+                <div class="text-[10px] text-cyan-400 mt-0.5">ENEMIES LEFT: <span id="enemy-count">0</span></div>
+            </div>
+
+            <!-- Score & High Score -->
+            <div class="flex flex-col items-end glass-panel p-3 rounded-xl border border-slate-700/50">
+                <div class="text-xs text-slate-400 font-bold tracking-wider">SCORE</div>
+                <div id="score-display" class="text-2xl sm:text-3xl font-orbitron font-bold text-cyan-400 neon-text-cyan">00000</div>
+                <div class="text-[10px] text-slate-400 mt-1">HIGH: <span id="highscore-display" class="text-amber-400 font-mono">0</span></div>
+            </div>
+        </div>
+
+        <!-- Bottom Right Weapon & Ammo HUD -->
+        <div id="bottom-hud" class="absolute bottom-4 right-4 pointer-events-none z-10 flex flex-col items-end gap-2">
+            <!-- Dash Cooldown Badge -->
+            <div class="glass-panel px-3 py-1.5 rounded-lg border border-slate-700/50 flex items-center gap-2">
+                <span class="text-xs text-slate-300 font-bold">DASH [SPACE]</span>
+                <div id="dash-indicator" class="w-3 h-3 rounded-full bg-cyan-400 shadow-[0_0_8px_#22d3ee]"></div>
+            </div>
+
+            <!-- Active Weapon Card -->
+            <div class="glass-panel p-4 rounded-xl border border-cyan-500/30 flex flex-col items-end w-48 sm:w-56">
+                <div id="weapon-name" class="text-lg font-orbitron font-black text-amber-400 tracking-wider">PISTOL</div>
+                <div class="flex items-baseline gap-1 my-1">
+                    <span id="ammo-clip" class="text-3xl font-orbitron font-bold text-slate-100">12</span>
+                    <span class="text-slate-500 text-lg">/</span>
+                    <span id="ammo-reserve" class="text-slate-400 text-sm font-mono">∞</span>
+                </div>
+                <!-- Reload Progress Indicator -->
+                <div id="reload-bar-container" class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden opacity-0 transition-opacity">
+                    <div id="reload-bar" class="h-full bg-amber-400 w-0"></div>
+                </div>
+                <div class="text-[10px] text-slate-400 mt-1">SWAP: [1/2/3] or Scroll</div>
+            </div>
+        </div>
+
+        <!-- Mobile Virtual Controls Container (Toggled via JS if touch device) -->
+        <div id="mobile-controls" class="absolute inset-0 pointer-events-none z-20 hidden">
+            <!-- Left Touch Zone for Movement Joystick -->
+            <div id="joy-move-zone" class="absolute left-6 bottom-6 w-36 h-36 pointer-events-auto">
+                <div id="joy-move-base" class="joystick-base">
+                    <div id="joy-move-stick" class="joystick-stick"></div>
+                </div>
+            </div>
+
+            <!-- Right Touch Zone for Aiming/Shooting Joystick -->
+            <div id="joy-aim-zone" class="absolute right-6 bottom-36 w-36 h-36 pointer-events-auto">
+                <div id="joy-aim-base" class="joystick-base">
+                    <div id="joy-aim-stick" class="joystick-stick"></div>
+                </div>
+            </div>
+
+            <!-- Mobile Action Buttons -->
+            <div class="absolute right-6 bottom-6 flex gap-3 pointer-events-auto">
+                <button id="btn-mobile-reload" class="w-14 h-14 rounded-full glass-panel border border-amber-500/50 text-amber-400 font-bold text-xs flex items-center justify-center active:scale-95 shadow-lg">RELOAD</button>
+                <button id="btn-mobile-dash" class="w-14 h-14 rounded-full glass-panel border border-cyan-500/50 text-cyan-400 font-bold text-xs flex items-center justify-center active:scale-95 shadow-lg">DASH</button>
+                <button id="btn-mobile-swap" class="w-14 h-14 rounded-full glass-panel border border-slate-500/50 text-slate-200 font-bold text-xs flex items-center justify-center active:scale-95 shadow-lg">WEAPON</button>
+            </div>
+        </div>
+
+        <!-- Pause Button Top Left -->
+        <button id="btn-pause-toggle" class="absolute top-4 left-1/2 -translate-x-1/2 pointer-events-auto z-20 glass-panel border border-slate-700/60 hover:border-cyan-500 px-4 py-1.5 rounded-lg text-xs font-bold text-slate-300 hover:text-cyan-400 transition-colors">
+            PAUSE [P / ESC]
+        </button>
+
+        <!-- Modal: START GAME / MAIN MENU -->
+        <div id="modal-start" class="absolute inset-0 z-30 flex items-center justify-center glass-panel bg-slate-950/85 p-6">
+            <div class="max-w-md w-full glass-panel p-8 rounded-2xl neon-border text-center flex flex-col items-center">
+                <h1 class="text-4xl sm:text-5xl font-orbitron font-black text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 via-teal-300 to-amber-400 neon-text-cyan tracking-wider mb-2">CYBER SURVIVOR</h1>
+                <p class="text-xs font-mono text-cyan-400/80 tracking-widest mb-6">2D TOP-DOWN DUAL-STICK SHOOTER</p>
+
+                <div class="w-full bg-slate-900/80 p-4 rounded-xl border border-slate-800 text-left text-xs text-slate-300 space-y-2 mb-6">
+                    <div class="font-bold text-amber-400 mb-1 border-b border-slate-800 pb-1">CONTROLS / 操作說明:</div>
+                    <div class="flex justify-between"><span class="text-slate-400">移動 Movement:</span><span class="text-cyan-300 font-mono">WASD / 方向鍵</span></div>
+                    <div class="flex justify-between"><span class="text-slate-400">瞄準/射擊 Aim/Shoot:</span><span class="text-cyan-300 font-mono">滑鼠移動 / 左鍵 (Hold)</span></div>
+                    <div class="flex justify-between"><span class="text-slate-400">手動換彈 Reload:</span><span class="text-cyan-300 font-mono">R 鍵</span></div>
+                    <div class="flex justify-between"><span class="text-slate-400">切換武器 Swap Weapon:</span><span class="text-cyan-300 font-mono">1, 2, 3 或 滾輪</span></div>
+                    <div class="flex justify-between"><span class="text-slate-400">戰術衝刺 Dash:</span><span class="text-cyan-300 font-mono">Space / Shift</span></div>
+                    <div class="text-[11px] text-slate-500 italic pt-1">* 行動端自動啟用雙搖桿 Touch Controls</div>
+                </div>
+
+                <button id="btn-start-game" class="w-full py-4 bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-slate-950 font-orbitron font-black text-lg rounded-xl shadow-[0_0_20px_rgba(6,182,212,0.5)] transition-all transform active:scale-95 cursor-pointer">
+                    START OPERATION
+                </button>
+            </div>
+        </div>
+
+        <!-- Modal: PAUSE GAME -->
+        <div id="modal-pause" class="absolute inset-0 z-30 flex items-center justify-center glass-panel bg-slate-950/80 p-6 hidden">
+            <div class="max-w-xs w-full glass-panel p-6 rounded-2xl border border-cyan-500/40 text-center flex flex-col items-center gap-4">
+                <h2 class="text-2xl font-orbitron font-bold text-amber-400 tracking-wider">GAME PAUSED</h2>
+                <button id="btn-resume" class="w-full py-3 bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-orbitron font-bold rounded-lg transition-all">RESUME</button>
+                <button id="btn-restart-pause" class="w-full py-3 bg-slate-800 hover:bg-slate-700 text-rose-400 font-orbitron font-bold rounded-lg border border-rose-900/50 transition-all">RESTART</button>
+            </div>
+        </div>
+
+        <!-- Modal: GAME OVER -->
+        <div id="modal-gameover" class="absolute inset-0 z-30 flex items-center justify-center glass-panel bg-slate-950/90 p-6 hidden">
+            <div class="max-w-md w-full glass-panel p-8 rounded-2xl neon-border-red text-center flex flex-col items-center">
+                <h2 class="text-4xl font-orbitron font-black text-rose-500 tracking-wider mb-1">SYSTEM FAILURE</h2>
+                <p class="text-xs text-slate-400 mb-6 font-mono">CRITICAL SIGNAL LOST - YOU DIED</p>
+
+                <div class="w-full bg-slate-900/90 p-4 rounded-xl border border-slate-800 text-slate-300 space-y-3 mb-6">
+                    <div class="flex justify-between items-center text-sm">
+                        <span class="text-slate-400">FINAL SCORE:</span>
+                        <span id="final-score" class="text-2xl font-orbitron font-bold text-cyan-400">0</span>
+                    </div>
+                    <div class="flex justify-between items-center text-sm">
+                        <span class="text-slate-400">WAVES SURVIVED:</span>
+                        <span id="final-wave" class="text-lg font-orbitron font-bold text-amber-400">0</span>
+                    </div>
+                    <div class="flex justify-between items-center text-sm">
+                        <span class="text-slate-400">HOSTILES ELIMINATED:</span>
+                        <span id="final-kills" class="text-lg font-orbitron font-bold text-rose-400">0</span>
+                    </div>
+                    <div id="new-highscore-badge" class="hidden text-xs font-bold text-amber-400 bg-amber-500/20 py-1 rounded border border-amber-500/40 text-center animate-pulse">
+                        ★ NEW HIGH SCORE RECORD! ★
+                    </div>
+                </div>
+
+                <button id="btn-restart-gameover" class="w-full py-4 bg-gradient-to-r from-rose-600 to-amber-600 hover:from-rose-500 hover:to-amber-500 text-slate-100 font-orbitron font-black text-lg rounded-xl shadow-[0_0_20px_rgba(239,68,68,0.4)] transition-all transform active:scale-95 cursor-pointer">
+                    TRY AGAIN
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Web Audio API Synthesizer Class for Zero-External-Asset Sound Effects
+        class SoundEngine {
+            constructor() {
+                this.ctx = null;
+                this.muted = false;
+            }
+
+            init() {
+                if (!this.ctx) {
+                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                    this.ctx = new AudioCtx();
+                }
+                if (this.ctx.state === 'suspended') {
+                    this.ctx.resume();
+                }
+            }
+
+            playShoot(weaponType) {
+                if (!this.ctx || this.muted) return;
+                const now = this.ctx.currentTime;
+                
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+
+                if (weaponType === 'pistol') {
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(600, now);
+                    osc.frequency.exponentialRampToValueAtTime(80, now + 0.1);
+                    gain.gain.setValueAtTime(0.3, now);
+                    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.1);
+                    osc.start(now);
+                    osc.stop(now + 0.1);
+                } else if (weaponType === 'shotgun') {
+                    osc.type = 'square';
+                    osc.frequency.setValueAtTime(300, now);
+                    osc.frequency.exponentialRampToValueAtTime(40, now + 0.25);
+                    gain.gain.setValueAtTime(0.5, now);
+                    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.25);
+                    osc.start(now);
+                    osc.stop(now + 0.25);
+                } else if (weaponType === 'smg') {
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(800, now);
+                    osc.frequency.exponentialRampToValueAtTime(120, now + 0.06);
+                    gain.gain.setValueAtTime(0.25, now);
+                    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.06);
+                    osc.start(now);
+                    osc.stop(now + 0.06);
+                }
+            }
+
+            playHit() {
+                if (!this.ctx || this.muted) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(180, now);
+                osc.frequency.exponentialRampToValueAtTime(30, now + 0.08);
+                gain.gain.setValueAtTime(0.3, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.08);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.08);
+            }
+
+            playExplosion() {
+                if (!this.ctx || this.muted) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'square';
+                osc.frequency.setValueAtTime(120, now);
+                osc.frequency.exponentialRampToValueAtTime(20, now + 0.35);
+                gain.gain.setValueAtTime(0.5, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.35);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.35);
+            }
+
+            playReload() {
+                if (!this.ctx || this.muted) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(1200, now);
+                osc.frequency.setValueAtTime(1600, now + 0.05);
+                gain.gain.setValueAtTime(0.15, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.12);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.12);
+            }
+
+            playPickup() {
+                if (!this.ctx || this.muted) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(523.25, now); // C5
+                osc.frequency.setValueAtTime(659.25, now + 0.08); // E5
+                osc.frequency.setValueAtTime(783.99, now + 0.16); // G5
+                gain.gain.setValueAtTime(0.2, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.28);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.28);
+            }
+
+            playDash() {
+                if (!this.ctx || this.muted) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(400, now);
+                osc.frequency.exponentialRampToValueAtTime(100, now + 0.15);
+                gain.gain.setValueAtTime(0.3, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.15);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.15);
+            }
+        }
+
+        // Weapon Definitions
+        const WEAPONS = {
+            pistol: {
+                name: 'PISTOL',
+                clipSize: 12,
+                reserve: Infinity,
+                reloadTime: 1100, // ms
+                fireRate: 220, // ms cooldown
+                damage: 28,
+                bulletSpeed: 16,
+                recoilSpread: 0.05,
+                pellets: 1,
+                color: '#38bdf8'
+            },
+            shotgun: {
+                name: 'SHOTGUN',
+                clipSize: 6,
+                reserve: 48,
+                reloadTime: 1800,
+                fireRate: 650,
+                damage: 18,
+                bulletSpeed: 14,
+                recoilSpread: 0.28,
+                pellets: 6,
+                color: '#fbbf24'
+            },
+            smg: {
+                name: 'SMG',
+                clipSize: 30,
+                reserve: 180,
+                reloadTime: 1400,
+                fireRate: 90,
+                damage: 14,
+                bulletSpeed: 17,
+                recoilSpread: 0.12,
+                pellets: 1,
+                color: '#f43f5e'
+            }
+        };
+
+        // Game State Variables
+        const soundEngine = new SoundEngine();
+        let canvas, ctx;
+        let gameState = 'MENU'; // 'MENU', 'PLAYING', 'PAUSED', 'GAMEOVER'
+        let lastTime = 0;
+
+        // Player & World State
+        let player;
+        let bullets = [];
+        let enemyBullets = [];
+        let enemies = [];
+        let particles = [];
+        let pickups = [];
+        let floatingTexts = [];
+
+        // Game Statistics
+        let score = 0;
+        let highScore = parseInt(localStorage.getItem('cyber_shooter_highScore') || '0', 10);
+        let wave = 1;
+        let kills = 0;
+        let waveEnemiesToSpawn = 0;
+        let waveSpawnTimer = 0;
+        let waveInProgress = false;
+
+        // Camera Screen Shake
+        let shakeIntensity = 0;
+
+        // Keyboard & Mouse Controls State
+        const keys = {};
+        const mouse = { x: 0, y: 0, isDown: false };
+
+        // Touch Joystick State
+        const joystickMove = { active: false, startX: 0, startY: 0, vx: 0, vy: 0 };
+        const joystickAim = { active: false, startX: 0, startY: 0, vx: 0, vy: 0, isFiring: false };
+
+        class Player {
+            constructor(x, y) {
+                this.x = x;
+                this.y = y;
+                this.radius = 18;
+                this.speed = 4.2;
+                this.hp = 100;
+                this.maxHp = 100;
+                this.shield = 50;
+                this.maxShield = 100;
+                this.angle = 0;
+
+                // Weapon states
+                this.weaponKeys = ['pistol', 'shotgun', 'smg'];
+                this.currentWeaponIndex = 0;
+                this.ammoState = {
+                    pistol: { clip: WEAPONS.pistol.clipSize, reserve: WEAPONS.pistol.reserve },
+                    shotgun: { clip: WEAPONS.shotgun.clipSize, reserve: WEAPONS.shotgun.reserve },
+                    smg: { clip: WEAPONS.smg.clipSize, reserve: WEAPONS.smg.reserve }
+                };
+
+                this.lastShotTime = 0;
+                this.isReloading = false;
+                this.reloadStartTime = 0;
+
+                // Dash Ability
+                this.dashCooldown = 2000; // ms
+                this.lastDashTime = -2000;
+                this.isDashing = false;
+                this.dashDuration = 180; // ms
+                this.dashStartTime = 0;
+            }
+
+            get activeWeapon() {
+                return WEAPONS[this.weaponKeys[this.currentWeaponIndex]];
+            }
+
+            get activeAmmo() {
+                return this.ammoState[this.weaponKeys[this.currentWeaponIndex]];
+            }
+
+            update(dt, now) {
+                // Handle Movement
+                let moveX = 0;
+                let moveY = 0;
+
+                if (keys['KeyW'] || keys['ArrowUp']) moveY -= 1;
+                if (keys['KeyS'] || keys['ArrowDown']) moveY += 1;
+                if (keys['KeyA'] || keys['ArrowLeft']) moveX -= 1;
+                if (keys['KeyD'] || keys['ArrowRight']) moveX += 1;
+
+                // Combine keyboard & joystick
+                if (joystickMove.active) {
+                    moveX = joystickMove.vx;
+                    moveY = joystickMove.vy;
+                }
+
+                // Normalize vector
+                const mag = Math.hypot(moveX, moveY);
+                if (mag > 0) {
+                    moveX /= mag > 1 ? mag : 1;
+                    moveY /= mag > 1 ? mag : 1;
+                }
+
+                // Dash mechanic
+                let currentSpeed = this.speed;
+                if (this.isDashing) {
+                    if (now - this.dashStartTime < this.dashDuration) {
+                        currentSpeed *= 3.2;
+                    } else {
+                        this.isDashing = false;
+                    }
+                }
+
+                this.x += moveX * currentSpeed;
+                this.y += moveY * currentSpeed;
+
+                // Keep inside arena boundaries
+                this.x = Math.max(this.radius, Math.min(canvas.width - this.radius, this.x));
+                this.y = Math.max(this.radius, Math.min(canvas.height - this.radius, this.y));
+
+                // Handle Aim Angle
+                if (joystickAim.active && Math.hypot(joystickAim.vx, joystickAim.vy) > 0.2) {
+                    this.angle = Math.atan2(joystickAim.vy, joystickAim.vx);
+                } else {
+                    this.angle = Math.atan2(mouse.y - this.y, mouse.x - this.x);
+                }
+
+                // Handle Reloading Logic
+                if (this.isReloading) {
+                    const elapsed = now - this.reloadStartTime;
+                    const progress = Math.min(1, elapsed / this.activeWeapon.reloadTime);
+                    document.getElementById('reload-bar').style.width = `${progress * 100}%`;
+
+                    if (elapsed >= this.activeWeapon.reloadTime) {
+                        this.finishReload();
+                    }
+                }
+
+                // Handle Firing Logic
+                const isTriggerDown = mouse.isDown || joystickAim.isFiring;
+                if (isTriggerDown && !this.isReloading) {
+                    this.shoot(now);
+                }
+            }
+
+            dash(now) {
+                if (now - this.lastDashTime >= this.dashCooldown) {
+                    this.isDashing = true;
+                    this.dashStartTime = now;
+                    this.lastDashTime = now;
+                    soundEngine.playDash();
+
+                    // Dash particles trail
+                    for (let i = 0; i < 12; i++) {
+                        particles.push(new Particle(
+                            this.x, this.y,
+                            (Math.random() - 0.5) * 4,
+                            (Math.random() - 0.5) * 4,
+                            '#22d3ee',
+                            Math.random() * 5 + 3,
+                            25
+                        ));
+                    }
+                }
+            }
+
+            startReload(now) {
+                const weapon = this.activeWeapon;
+                const ammo = this.activeAmmo;
+                if (this.isReloading || ammo.clip >= weapon.clipSize || ammo.reserve <= 0) return;
+
+                this.isReloading = true;
+                this.reloadStartTime = now;
+                soundEngine.playReload();
+                document.getElementById('reload-bar-container').style.opacity = '1';
+            }
+
+            finishReload() {
+                const weapon = this.activeWeapon;
+                const ammo = this.activeAmmo;
+                const needed = weapon.clipSize - ammo.clip;
+
+                if (ammo.reserve === Infinity) {
+                    ammo.clip = weapon.clipSize;
+                } else {
+                    const add = Math.min(needed, ammo.reserve);
+                    ammo.clip += add;
+                    ammo.reserve -= add;
+                }
+
+                this.isReloading = false;
+                document.getElementById('reload-bar-container').style.opacity = '0';
+                updateHUD();
+            }
+
+            switchWeapon(index) {
+                if (index < 0 || index >= this.weaponKeys.length) return;
+                this.currentWeaponIndex = index;
+                this.isReloading = false;
+                document.getElementById('reload-bar-container').style.opacity = '0';
+                updateHUD();
+            }
+
+            shoot(now) {
+                const weapon = this.activeWeapon;
+                const ammo = this.activeAmmo;
+
+                if (now - this.lastShotTime < weapon.fireRate) return;
+
+                if (ammo.clip <= 0) {
+                    this.startReload(now);
+                    return;
+                }
+
+                ammo.clip--;
+                this.lastShotTime = now;
+                soundEngine.playShoot(this.weaponKeys[this.currentWeaponIndex]);
+                shakeIntensity = Math.max(shakeIntensity, weapon.name === 'SHOTGUN' ? 10 : 4);
+
+                // Gun muzzle position calculation
+                const muzzleDist = this.radius + 12;
+                const muzzleX = this.x + Math.cos(this.angle) * muzzleDist;
+                const muzzleY = this.y + Math.sin(this.angle) * muzzleDist;
+
+                // Muzzle Flash Effect
+                particles.push(new Particle(muzzleX, muzzleY, 0, 0, '#fef08a', 14, 4));
+
+                // Bullet casing ejection
+                const caseAngle = this.angle + Math.PI / 2 + (Math.random() - 0.5) * 0.4;
+                particles.push(new Particle(
+                    this.x, this.y,
+                    Math.cos(caseAngle) * (Math.random() * 2 + 2),
+                    Math.sin(caseAngle) * (Math.random() * 2 + 2),
+                    '#fbbf24', 3, 30
+                ));
+
+                // Fire Pellets
+                for (let i = 0; i < weapon.pellets; i++) {
+                    const spread = (Math.random() - 0.5) * weapon.recoilSpread;
+                    const finalAngle = this.angle + spread;
+                    const vx = Math.cos(finalAngle) * weapon.bulletSpeed;
+                    const vy = Math.sin(finalAngle) * weapon.bulletSpeed;
+
+                    bullets.push(new Bullet(muzzleX, muzzleY, vx, vy, weapon.damage, weapon.color, true));
+                }
+
+                updateHUD();
+            }
+
+            takeDamage(amount) {
+                soundEngine.playHit();
+                shakeIntensity = 8;
+
+                if (this.shield > 0) {
+                    if (this.shield >= amount) {
+                        this.shield -= amount;
+                    } else {
+                        const remaining = amount - this.shield;
+                        this.shield = 0;
+                        this.hp -= remaining;
+                    }
+                } else {
+                    this.hp -= amount;
+                }
+
+                if (this.hp <= 0) {
+                    this.hp = 0;
+                    triggerGameOver();
+                }
+                updateHUD();
+            }
+
+            draw(ctx) {
+                ctx.save();
+                ctx.translate(this.x, this.y);
+                ctx.rotate(this.angle);
+
+                // Dash Blur Effect
+                if (this.isDashing) {
+                    ctx.fillStyle = 'rgba(34, 211, 238, 0.3)';
+                    ctx.beginPath();
+                    ctx.arc(-10, 0, this.radius, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+
+                // Laser Sight Line
+                ctx.strokeStyle = 'rgba(239, 68, 68, 0.35)';
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                ctx.moveTo(0, 0);
+                ctx.lineTo(800, 0);
+                ctx.stroke();
+
+                // Player Body
+                ctx.fillStyle = '#06b6d4';
+                ctx.beginPath();
+                ctx.arc(0, 0, this.radius, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.lineWidth = 3;
+                ctx.strokeStyle = '#22d3ee';
+                ctx.stroke();
+
+                // Gun Barrel
+                ctx.fillStyle = '#334155';
+                ctx.fillRect(8, -4, 16, 8);
+                ctx.strokeStyle = '#0284c7';
+                ctx.strokeRect(8, -4, 16, 8);
+
+                // Shield Outer Aura
+                if (this.shield > 0) {
+                    ctx.strokeStyle = `rgba(56, 189, 248, ${0.4 + (this.shield / this.maxShield) * 0.5})`;
+                    ctx.lineWidth = 2;
+                    ctx.beginPath();
+                    ctx.arc(0, 0, this.radius + 5, 0, Math.PI * 2);
+                    ctx.stroke();
+                }
+
+                ctx.restore();
+            }
+        }
+
+        class Bullet {
+            constructor(x, y, vx, vy, damage, color, isPlayer = true) {
+                this.x = x;
+                this.y = y;
+                this.vx = vx;
+                this.vy = vy;
+                this.damage = damage;
+                this.color = color;
+                this.isPlayer = isPlayer;
+                this.radius = isPlayer ? 4 : 5;
+                this.life = 120; // frames
+            }
+
+            update() {
+                this.x += this.vx;
+                this.y += this.vy;
+                this.life--;
+            }
+
+            draw(ctx) {
+                ctx.save();
+                ctx.fillStyle = this.color;
+                ctx.shadowColor = this.color;
+                ctx.shadowBlur = 8;
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            }
+        }
+
+        class Enemy {
+            constructor(x, y, type) {
+                this.x = x;
+                this.y = y;
+                this.type = type; // 'runner', 'tank', 'shooter'
+
+                if (type === 'runner') {
+                    this.radius = 15;
+                    this.speed = 2.7 + wave * 0.15;
+                    this.hp = 35 + wave * 10;
+                    this.maxHp = this.hp;
+                    this.damage = 12;
+                    this.color = '#ef4444';
+                    this.scoreValue = 100;
+                } else if (type === 'tank') {
+                    this.radius = 24;
+                    this.speed = 1.2 + wave * 0.08;
+                    this.hp = 120 + wave * 30;
+                    this.maxHp = this.hp;
+                    this.damage = 25;
+                    this.color = '#a855f7';
+                    this.scoreValue = 250;
+                } else if (type === 'shooter') {
+                    this.radius = 16;
+                    this.speed = 1.8 + wave * 0.1;
+                    this.hp = 50 + wave * 12;
+                    this.maxHp = this.hp;
+                    this.damage = 15;
+                    this.color = '#14b8a6';
+                    this.scoreValue = 200;
+                    this.lastShot = 0;
+                    this.fireRate = 2000; // ms
+                }
+            }
+
+            update(now) {
+                const dx = player.x - this.x;
+                const dy = player.y - this.y;
+                const dist = Math.hypot(dx, dy);
+
+                if (this.type === 'shooter' && dist < 260) {
+                    // Keep distance if too close
+                    this.x -= (dx / dist) * this.speed * 0.6;
+                    this.y -= (dy / dist) * this.speed * 0.6;
+
+                    // Shoot at player
+                    if (now - this.lastShot > this.fireRate) {
+                        this.lastShot = now;
+                        const angle = Math.atan2(dy, dx);
+                        enemyBullets.push(new Bullet(
+                            this.x, this.y,
+                            Math.cos(angle) * 7,
+                            Math.sin(angle) * 7,
+                            10, '#14b8a6', false
+                        ));
+                    }
+                } else {
+                    // Chase player directly
+                    if (dist > 0) {
+                        this.x += (dx / dist) * this.speed;
+                        this.y += (dy / dist) * this.speed;
+                    }
+                }
+            }
+
+            draw(ctx) {
+                ctx.save();
+                ctx.translate(this.x, this.y);
+
+                // Body Outer Glow
+                ctx.shadowColor = this.color;
+                ctx.shadowBlur = 10;
+                ctx.fillStyle = this.color;
+                ctx.beginPath();
+                ctx.arc(0, 0, this.radius, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Inner core detail
+                ctx.fillStyle = '#0f172a';
+                ctx.beginPath();
+                ctx.arc(0, 0, this.radius * 0.5, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Health bar above enemy
+                if (this.hp < this.maxHp) {
+                    const barW = this.radius * 2;
+                    const barH = 4;
+                    ctx.fillStyle = 'rgba(0, 0, 0, 0.6)';
+                    ctx.fillRect(-barW / 2, -this.radius - 10, barW, barH);
+                    ctx.fillStyle = '#ef4444';
+                    ctx.fillRect(-barW / 2, -this.radius - 10, barW * (this.hp / this.maxHp), barH);
+                }
+
+                ctx.restore();
+            }
+        }
+
+        class Particle {
+            constructor(x, y, vx, vy, color, radius, maxLife) {
+                this.x = x;
+                this.y = y;
+                this.vx = vx;
+                this.vy = vy;
+                this.color = color;
+                this.radius = radius;
+                this.life = maxLife;
+                this.maxLife = maxLife;
+            }
+
+            update() {
+                this.x += this.vx;
+                this.y += this.vy;
+                this.vx *= 0.95;
+                this.vy *= 0.95;
+                this.life--;
+            }
+
+            draw(ctx) {
+                ctx.save();
+                ctx.globalAlpha = Math.max(0, this.life / this.maxLife);
+                ctx.fillStyle = this.color;
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            }
+        }
+
+        class Pickup {
+            constructor(x, y, type) {
+                this.x = x;
+                this.y = y;
+                this.type = type; // 'health', 'shield', 'ammo'
+                this.radius = 12;
+                this.life = 600; // 10 seconds timeout
+            }
+
+            draw(ctx) {
+                ctx.save();
+                ctx.translate(this.x, this.y + Math.sin(Date.now() / 200) * 3);
+
+                let color = '#ef4444';
+                let symbol = '❤️';
+                if (this.type === 'shield') { color = '#38bdf8'; symbol = '🛡️'; }
+                if (this.type === 'ammo') { color = '#fbbf24'; symbol = '⚡'; }
+
+                ctx.shadowColor = color;
+                ctx.shadowBlur = 12;
+                ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+                ctx.strokeStyle = color;
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.arc(0, 0, this.radius, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+
+                ctx.font = '12px sans-serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(symbol, 0, 0);
+
+                ctx.restore();
+            }
+        }
+
+        class FloatingText {
+            constructor(x, y, text, color) {
+                this.x = x;
+                this.y = y;
+                this.text = text;
+                this.color = color;
+                this.life = 40;
+            }
+
+            update() {
+                this.y -= 0.8;
+                this.life--;
+            }
+
+            draw(ctx) {
+                ctx.save();
+                ctx.globalAlpha = Math.max(0, this.life / 40);
+                ctx.font = 'bold 14px Orbitron';
+                ctx.fillStyle = this.color;
+                ctx.fillText(this.text, this.x, this.y);
+                ctx.restore();
+            }
+        }
+
+        function initCanvas() {
+            canvas = document.getElementById('gameCanvas');
+            ctx = canvas.getContext('2d');
+            resizeCanvas();
+            window.addEventListener('resize', resizeCanvas);
+            setupInputListeners();
+            setupMobileControls();
+        }
+
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+
+        function setupInputListeners() {
+            window.addEventListener('keydown', (e) => {
+                keys[e.code] = true;
+                if (e.code === 'KeyR' && player && gameState === 'PLAYING') player.startReload(performance.now());
+                if ((e.code === 'Space' || e.code === 'ShiftLeft') && player && gameState === 'PLAYING') player.dash(performance.now());
+                if (e.code === 'Digit1') player?.switchWeapon(0);
+                if (e.code === 'Digit2') player?.switchWeapon(1);
+                if (e.code === 'Digit3') player?.switchWeapon(2);
+                if (e.code === 'KeyP' || e.code === 'Escape') togglePause();
+            });
+
+            window.addEventListener('keyup', (e) => {
+                keys[e.code] = false;
+            });
+
+            window.addEventListener('mousemove', (e) => {
+                mouse.x = e.clientX;
+                mouse.y = e.clientY;
+            });
+
+            window.addEventListener('mousedown', (e) => {
+                if (e.button === 0) mouse.isDown = true;
+            });
+
+            window.addEventListener('mouseup', (e) => {
+                if (e.button === 0) mouse.isDown = false;
+            });
+
+            window.addEventListener('wheel', (e) => {
+                if (!player || gameState !== 'PLAYING') return;
+                let nextIdx = player.currentWeaponIndex + (e.deltaY > 0 ? 1 : -1);
+                if (nextIdx < 0) nextIdx = player.weaponKeys.length - 1;
+                if (nextIdx >= player.weaponKeys.length) nextIdx = 0;
+                player.switchWeapon(nextIdx);
+            });
+        }
+
+        function setupMobileControls() {
+            const isTouch = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+            if (isTouch || window.innerWidth < 768) {
+                document.getElementById('mobile-controls').classList.remove('hidden');
+            }
+
+            // Move Joystick Setup
+            const joyMoveZone = document.getElementById('joy-move-zone');
+            const joyMoveStick = document.getElementById('joy-move-stick');
+
+            joyMoveZone.addEventListener('touchstart', (e) => {
+                e.preventDefault();
+                const touch = e.touches[0];
+                const rect = joyMoveZone.getBoundingClientRect();
+                joystickMove.active = true;
+                joystickMove.startX = rect.left + rect.width / 2;
+                joystickMove.startY = rect.top + rect.height / 2;
+                updateJoystick(touch, joystickMove, joyMoveStick);
+            });
+
+            joyMoveZone.addEventListener('touchmove', (e) => {
+                e.preventDefault();
+                if (joystickMove.active) updateJoystick(e.touches[0], joystickMove, joyMoveStick);
+            });
+
+            joyMoveZone.addEventListener('touchend', (e) => {
+                e.preventDefault();
+                joystickMove.active = false;
+                joystickMove.vx = 0;
+                joystickMove.vy = 0;
+                joyMoveStick.style.transform = 'translate(0px, 0px)';
+            });
+
+            // Aim Joystick Setup
+            const joyAimZone = document.getElementById('joy-aim-zone');
+            const joyAimStick = document.getElementById('joy-aim-stick');
+
+            joyAimZone.addEventListener('touchstart', (e) => {
+                e.preventDefault();
+                const touch = e.touches[0];
+                const rect = joyAimZone.getBoundingClientRect();
+                joystickAim.active = true;
+                joystickAim.startX = rect.left + rect.width / 2;
+                joystickAim.startY = rect.top + rect.height / 2;
+                updateJoystick(touch, joystickAim, joyAimStick);
+            });
+
+            joyAimZone.addEventListener('touchmove', (e) => {
+                e.preventDefault();
+                if (joystickAim.active) updateJoystick(e.touches[0], joystickAim, joyAimStick);
+            });
+
+            joyAimZone.addEventListener('touchend', (e) => {
+                e.preventDefault();
+                joystickAim.active = false;
+                joystickAim.isFiring = false;
+                joystickAim.vx = 0;
+                joystickAim.vy = 0;
+                joyAimStick.style.transform = 'translate(0px, 0px)';
+            });
+
+            // Mobile Action Buttons
+            document.getElementById('btn-mobile-reload').addEventListener('click', () => player?.startReload(performance.now()));
+            document.getElementById('btn-mobile-dash').addEventListener('click', () => player?.dash(performance.now()));
+            document.getElementById('btn-mobile-swap').addEventListener('click', () => {
+                if (player) player.switchWeapon((player.currentWeaponIndex + 1) % player.weaponKeys.length);
+            });
+        }
+
+        function updateJoystick(touch, joyObj, stickElem) {
+            const maxRadius = 40;
+            const dx = touch.clientX - joyObj.startX;
+            const dy = touch.clientY - joyObj.startY;
+            const dist = Math.hypot(dx, dy);
+
+            const clampedDist = Math.min(dist, maxRadius);
+            const angle = Math.atan2(dy, dx);
+
+            const moveX = Math.cos(angle) * clampedDist;
+            const moveY = Math.sin(angle) * clampedDist;
+
+            stickElem.style.transform = `translate(${moveX}px, ${moveY}px)`;
+
+            joyObj.vx = moveX / maxRadius;
+            joyObj.vy = moveY / maxRadius;
+            if (joyObj === joystickAim) {
+                joyObj.isFiring = dist > 15;
+            }
+        }
+
+        function startNewGame() {
+            soundEngine.init();
+            score = 0;
+            wave = 1;
+            kills = 0;
+            bullets = [];
+            enemyBullets = [];
+            enemies = [];
+            particles = [];
+            pickups = [];
+            floatingTexts = [];
+
+            player = new Player(canvas.width / 2, canvas.height / 2);
+            
+            document.getElementById('modal-start').classList.add('hidden');
+            document.getElementById('modal-gameover').classList.add('hidden');
+            document.getElementById('modal-pause').classList.add('hidden');
+
+            gameState = 'PLAYING';
+            startNextWave();
+            updateHUD();
+        }
+
+        function togglePause() {
+            if (gameState === 'PLAYING') {
+                gameState = 'PAUSED';
+                document.getElementById('modal-pause').classList.remove('hidden');
+            } else if (gameState === 'PAUSED') {
+                gameState = 'PLAYING';
+                document.getElementById('modal-pause').classList.add('hidden');
+            }
+        }
+
+        function triggerGameOver() {
+            gameState = 'GAMEOVER';
+            soundEngine.playExplosion();
+
+            const isNewHigh = score > highScore;
+            if (isNewHigh) {
+                highScore = score;
+                localStorage.setItem('cyber_shooter_highScore', highScore.toString());
+            }
+
+            document.getElementById('final-score').innerText = score.toLocaleString();
+            document.getElementById('final-wave').innerText = wave;
+            document.getElementById('final-kills').innerText = kills;
+            document.getElementById('new-highscore-badge').classList.toggle('hidden', !isNewHigh);
+            document.getElementById('modal-gameover').classList.remove('hidden');
+        }
+
+        function startNextWave() {
+            waveEnemiesToSpawn = 6 + wave * 4;
+            waveInProgress = true;
+            floatingTexts.push(new FloatingText(canvas.width / 2 - 60, canvas.height / 2 - 50, `WAVE ${wave} START`, '#f59e0b'));
+        }
+
+        function spawnEnemy() {
+            // Spawn around edges of canvas
+            let x, y;
+            if (Math.random() < 0.5) {
+                x = Math.random() < 0.5 ? -30 : canvas.width + 30;
+                y = Math.random() * canvas.height;
+            } else {
+                x = Math.random() * canvas.width;
+                y = Math.random() < 0.5 ? -30 : canvas.height + 30;
+            }
+
+            const rand = Math.random();
+            let type = 'runner';
+            if (rand > 0.65 && rand < 0.9) type = 'shooter';
+            else if (rand >= 0.9) type = 'tank';
+
+            enemies.push(new Enemy(x, y, type));
+        }
+
+        function update(now, dt) {
+            if (gameState !== 'PLAYING') return;
+
+            // Player Update
+            player.update(dt, now);
+
+            // Wave Spawning Loop
+            if (waveInProgress) {
+                waveSpawnTimer += dt;
+                if (waveSpawnTimer > 600 && waveEnemiesToSpawn > 0) {
+                    spawnEnemy();
+                    waveEnemiesToSpawn--;
+                    waveSpawnTimer = 0;
+                }
+                if (waveEnemiesToSpawn <= 0 && enemies.length === 0) {
+                    waveInProgress = false;
+                    wave++;
+                    setTimeout(() => startNextWave(), 3000);
+                }
+            }
+
+            // Update Bullets
+            for (let i = bullets.length - 1; i >= 0; i--) {
+                const b = bullets[i];
+                b.update();
+
+                // Out of screen or life expired
+                if (b.life <= 0 || b.x < 0 || b.x > canvas.width || b.y < 0 || b.y > canvas.height) {
+                    bullets.splice(i, 1);
+                    continue;
+                }
+
+                // Check collision with enemies
+                for (let j = enemies.length - 1; j >= 0; j--) {
+                    const e = enemies[j];
+                    if (Math.hypot(b.x - e.x, b.y - e.y) < b.radius + e.radius) {
+                        e.hp -= b.damage;
+                        soundEngine.playHit();
+
+                        // Hit Particles
+                        for (let k = 0; k < 5; k++) {
+                            particles.push(new Particle(
+                                b.x, b.y,
+                                (Math.random() - 0.5) * 6,
+                                (Math.random() - 0.5) * 6,
+                                e.color, 3, 15
+                            ));
+                        }
+
+                        // Floating Damage Indicator
+                        floatingTexts.push(new FloatingText(e.x, e.y - 10, `-${b.damage}`, '#ef4444'));
+
+                        bullets.splice(i, 1);
+
+                        // Enemy Defeated
+                        if (e.hp <= 0) {
+                            score += e.scoreValue;
+                            kills++;
+                            soundEngine.playExplosion();
+
+                            // Item Drop Chance (35%)
+                            if (Math.random() < 0.35) {
+                                const types = ['health', 'shield', 'ammo'];
+                                const dropType = types[Math.floor(Math.random() * types.length)];
+                                pickups.push(new Pickup(e.x, e.y, dropType));
+                            }
+
+                            // Enemy Explosion Effect
+                            for (let k = 0; k < 18; k++) {
+                                particles.push(new Particle(
+                                    e.x, e.y,
+                                    (Math.random() - 0.5) * 8,
+                                    (Math.random() - 0.5) * 8,
+                                    e.color, 4, 25
+                                ));
+                            }
+
+                            enemies.splice(j, 1);
+                            updateHUD();
+                        }
+                        break;
+                    }
+                }
+            }
+
+            // Update Enemy Bullets
+            for (let i = enemyBullets.length - 1; i >= 0; i--) {
+                const eb = enemyBullets[i];
+                eb.update();
+
+                if (eb.life <= 0 || eb.x < 0 || eb.x > canvas.width || eb.y < 0 || eb.y > canvas.height) {
+                    enemyBullets.splice(i, 1);
+                    continue;
+                }
+
+                if (Math.hypot(eb.x - player.x, eb.y - player.y) < eb.radius + player.radius) {
+                    player.takeDamage(eb.damage);
+                    enemyBullets.splice(i, 1);
+                }
+            }
+
+            // Update Enemy Movement & Player Collision
+            for (let i = 0; i < enemies.length; i++) {
+                const e = enemies[i];
+                e.update(now);
+
+                if (Math.hypot(e.x - player.x, e.y - player.y) < e.radius + player.radius) {
+                    player.takeDamage(0.4); // Continuous melee contact damage
+                }
+            }
+
+            // Update Pickups
+            for (let i = pickups.length - 1; i >= 0; i--) {
+                const p = pickups[i];
+                p.life--;
+                if (p.life <= 0) {
+                    pickups.splice(i, 1);
+                    continue;
+                }
+
+                if (Math.hypot(p.x - player.x, p.y - player.y) < p.radius + player.radius) {
+                    soundEngine.playPickup();
+                    if (p.type === 'health') {
+                        player.hp = Math.min(player.maxHp, player.hp + 30);
+                        floatingTexts.push(new FloatingText(player.x, player.y - 15, '+30 HP', '#22c55e'));
+                    } else if (p.type === 'shield') {
+                        player.shield = Math.min(player.maxShield, player.shield + 50);
+                        floatingTexts.push(new FloatingText(player.x, player.y - 15, '+50 SHIELD', '#38bdf8'));
+                    } else if (p.type === 'ammo') {
+                        player.activeAmmo.reserve += player.activeWeapon.clipSize * 2;
+                        player.activeAmmo.clip = player.activeWeapon.clipSize;
+                        floatingTexts.push(new FloatingText(player.x, player.y - 15, 'AMMO REFILLED', '#fbbf24'));
+                    }
+                    updateHUD();
+                    pickups.splice(i, 1);
+                }
+            }
+
+            // Update Particles
+            for (let i = particles.length - 1; i >= 0; i--) {
+                particles[i].update();
+                if (particles[i].life <= 0) particles.splice(i, 1);
+            }
+
+            // Update Floating Texts
+            for (let i = floatingTexts.length - 1; i >= 0; i--) {
+                floatingTexts[i].update();
+                if (floatingTexts[i].life <= 0) floatingTexts.splice(i, 1);
+            }
+
+            // Camera Shake Decay
+            shakeIntensity *= 0.88;
+        }
+
+        function draw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            ctx.save();
+
+            // Apply Screen Shake
+            if (shakeIntensity > 0.5) {
+                const shakeX = (Math.random() - 0.5) * shakeIntensity;
+                const shakeY = (Math.random() - 0.5) * shakeIntensity;
+                ctx.translate(shakeX, shakeY);
+            }
+
+            // Background Sci-Fi Grid Pattern
+            ctx.strokeStyle = 'rgba(30, 41, 59, 0.4)';
+            ctx.lineWidth = 1;
+            const gridSize = 50;
+            for (let x = 0; x < canvas.width; x += gridSize) {
+                ctx.beginPath();
+                ctx.moveTo(x, 0);
+                ctx.lineTo(x, canvas.height);
+                ctx.stroke();
+            }
+            for (let y = 0; y < canvas.height; y += gridSize) {
+                ctx.beginPath();
+                ctx.moveTo(0, y);
+                ctx.lineTo(canvas.width, y);
+                ctx.stroke();
+            }
+
+            // Render Pickups
+            pickups.forEach(p => p.draw(ctx));
+
+            // Render Enemies
+            enemies.forEach(e => e.draw(ctx));
+
+            // Render Player
+            if (player && gameState !== 'GAMEOVER') player.draw(ctx);
+
+            // Render Bullets
+            bullets.forEach(b => b.draw(ctx));
+            enemyBullets.forEach(eb => eb.draw(ctx));
+
+            // Render Particles
+            particles.forEach(p => p.draw(ctx));
+
+            // Render Floating Texts
+            floatingTexts.forEach(ft => ft.draw(ctx));
+
+            ctx.restore();
+        }
+
+        function updateHUD() {
+            if (!player) return;
+
+            document.getElementById('hp-bar').style.width = `${(player.hp / player.maxHp) * 100}%`;
+            document.getElementById('hp-text').innerText = `${Math.ceil(player.hp)} / ${player.maxHp}`;
+
+            document.getElementById('shield-bar').style.width = `${(player.shield / player.maxShield) * 100}%`;
+            document.getElementById('shield-text').innerText = `${Math.ceil(player.shield)} / ${player.maxShield}`;
+
+            document.getElementById('score-display').innerText = score.toString().padStart(5, '0');
+            document.getElementById('highscore-display').innerText = highScore.toLocaleString();
+            document.getElementById('wave-display').innerText = wave;
+            document.getElementById('enemy-count').innerText = enemies.length + waveEnemiesToSpawn;
+
+            const weapon = player.activeWeapon;
+            const ammo = player.activeAmmo;
+            document.getElementById('weapon-name').innerText = weapon.name;
+            document.getElementById('weapon-name').style.color = weapon.color;
+            document.getElementById('ammo-clip').innerText = player.isReloading ? '...' : ammo.clip;
+            document.getElementById('ammo-reserve').innerText = ammo.reserve === Infinity ? '∞' : ammo.reserve;
+
+            // Dash indicator glow
+            const now = performance.now();
+            const dashReady = now - player.lastDashTime >= player.dashCooldown;
+            const dashInd = document.getElementById('dash-indicator');
+            dashInd.className = `w-3 h-3 rounded-full ${dashReady ? 'bg-cyan-400 shadow-[0_0_8px_#22d3ee]' : 'bg-slate-700'}`;
+        }
+
+        function gameLoop(timestamp) {
+            if (!lastTime) lastTime = timestamp;
+            const dt = timestamp - lastTime;
+            lastTime = timestamp;
+
+            update(timestamp, dt);
+            draw();
+
+            requestAnimationFrame(gameLoop);
+        }
+
+        // Window Event Loaders & Button Event Bindings
+        window.onload = () => {
+            initCanvas();
+
+            document.getElementById('btn-start-game').addEventListener('click', startNewGame);
+            document.getElementById('btn-restart-gameover').addEventListener('click', startNewGame);
+            document.getElementById('btn-pause-toggle').addEventListener('click', togglePause);
+            document.getElementById('btn-resume').addEventListener('click', togglePause);
+            document.getElementById('btn-restart-pause').addEventListener('click', startNewGame);
+
+            requestAnimationFrame(gameLoop);
+        };
+    </script>
+</body>
+</html>

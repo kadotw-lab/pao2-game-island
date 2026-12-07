@@ -22,6 +22,7 @@ CLASSES = [
     {'key': 'pao2', 'name': '跑二', 'course': '國二跑班資訊科技', 'games': '遊戲程式',          'covers': '遊戲封面',          'color': '#3b3550'},
     {'key': 'pao6', 'name': '跑六', 'course': '國一跑班資訊科技', 'games': '跑六/跑六遊戲程式', 'covers': '跑六/跑六遊戲封面', 'color': '#ef6f53'},
     {'key': 'sm3',  'name': '三美', 'course': '國三資訊科技',     'games': '三美/hw_9254',      'covers': '三美/hw_9253',      'color': '#2a9d8f'},
+    {'key': 'ez2',  'name': '二忠', 'course': '二忠資訊科技',     'games': '二忠/hw_9181',      'covers': '二忠/hw_9205',      'color': '#e9a23b'},
 ]
 
 # ---- 手動修正（可自行增補）----
@@ -31,7 +32,7 @@ COVER_ORDER = {'114170': [2, 1]}
 TITLE_OVERRIDES = {'114218': '達達特攻', '114244': '姜精改史：姜精戰黃帝',
                    '114289': '無名射擊遊戲', '114318': '奇特遊戲：霓虹奇幻騎士',
                    '115159': '記憶翻牌',
-                   '113050': '無盡跑酷', '113074': 'Block Buster 打磚塊', '113088': '銀河霸主：六僚機煉獄版'}
+                   '113050': '無盡跑酷', '113074': 'Block Buster 打磚塊', '410044': '逃不掉，死路一條', '113088': '銀河霸主：六僚機煉獄版'}
 
 def md_page(src, dst, title):
     # 交的是 AI 提示詞（.md）而不是遊戲檔：轉成一頁可閱讀的「遊戲企劃書」
@@ -87,9 +88,18 @@ def students(game_dir, cover_dir):
             if m: ids.setdefault(m.group(1), m.group(2))
     return sorted(ids.items())
 
+def open_img(src):
+    # 封面交成 Word 檔時，取出裡面最大的一張圖
+    if src.lower().endswith('.docx'):
+        import zipfile
+        z = zipfile.ZipFile(src)
+        media = sorted([n for n in z.namelist() if n.startswith('word/media/')], key=lambda n: z.getinfo(n).file_size)
+        return Image.open(io.BytesIO(z.read(media[-1])))
+    return Image.open(src)
+
 def thumb(src, dst, w=640):
     try:
-        im = ImageOps.exif_transpose(Image.open(src)).convert('RGB')
+        im = ImageOps.exif_transpose(open_img(src)).convert('RGB')
         im.thumbnail((w, w * 2))
         im.save(dst, 'JPEG', quality=82, optimize=True, progressive=True)
         return im.size
@@ -164,7 +174,7 @@ for cl in CLASSES:
                 if k - 1 < len(covers): g['cover'] = covers[k - 1]['src']
         ext = [u for u in links if 'http' in u]
         if not games and ext:
-            games.append({'title': TITLE_OVERRIDES.get(num, '線上版遊戲'), 'sub': 'Gemini 線上遊戲', 'href': ext[0], 'external': True,
+            games.append({'title': TITLE_OVERRIDES.get(num, '線上版遊戲'), 'sub': 'Gemini 線上遊戲' if 'gemini' in ext[0] else '線上連結', 'href': ext[0], 'external': True,
                           'cover': covers[0]['src'] if covers else None})
         islands.append({'id': num, 'name': name, 'cls': cl['key'], 'games': games,
                         'covers': [{k: c[k] for k in ('src', 'w', 'h', 'tex')} for c in covers]})

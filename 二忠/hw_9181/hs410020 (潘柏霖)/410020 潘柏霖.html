@@ -1,0 +1,725 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>Don't Rage Game</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body {
+      touch-action: manipulation;
+      user-select: none;
+      -webkit-user-select: none;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    }
+    canvas {
+      image-rendering: pixelated;
+    }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 flex flex-col items-center justify-center min-h-screen p-2 sm:p-4 overflow-hidden">
+
+  <!-- Header Info -->
+  <div class="w-full max-w-[800px] flex items-center justify-between mb-2 px-2">
+    <div class="flex items-center space-x-2">
+      <span class="text-xl font-black tracking-wider text-amber-400">DON'T RAGE!</span>
+      <span class="bg-slate-800 text-slate-300 text-xs px-2 py-1 rounded-md font-mono border border-slate-700">關卡: <span id="level-display" class="text-indigo-400 font-bold">1</span>/10</span>
+    </div>
+    <div class="bg-rose-950/80 border border-rose-800 text-rose-300 text-xs sm:text-sm px-3 py-1 rounded-lg flex items-center space-x-1 shadow">
+      <span>💀 死亡次數:</span>
+      <span id="death-display" class="font-mono text-base font-bold text-rose-400">0</span>
+    </div>
+  </div>
+
+  <!-- Game Screen Area -->
+  <div class="relative w-full max-w-[800px] aspect-[16/9] bg-slate-900 rounded-xl overflow-hidden shadow-2xl border-2 border-slate-800">
+    <canvas id="gameCanvas" width="800" height="450" class="w-full h-full block bg-slate-950"></canvas>
+
+    <!-- Taunt Overlay Banner -->
+    <div id="taunt-banner" class="hidden absolute top-1/4 left-0 w-full bg-rose-600/90 text-white text-center py-3 font-black text-xl sm:text-2xl tracking-wider shadow-lg transform -rotate-1 pointer-events-none transition-all">
+      <span id="taunt-text">這也能踩到？！</span>
+    </div>
+
+    <!-- Start & Victory Modal -->
+    <div id="overlay" class="absolute inset-0 bg-slate-950/90 flex flex-col items-center justify-center p-6 text-center backdrop-blur-sm z-10">
+      <h1 id="overlay-title" class="text-3xl sm:text-4xl font-extrabold text-amber-400 mb-2 drop-shadow-md">🔥 DON'T RAGE GAME</h1>
+      <p id="overlay-desc" class="text-slate-300 text-sm sm:text-base max-w-md mb-6 leading-relaxed">
+        一款隨時會讓你破防的陷阱平台遊戲！<br>
+        留意你腳下的每一個步調，陷阱無所不在！
+      </p>
+
+      <div class="bg-slate-900 border border-slate-800 rounded-lg p-3 mb-6 text-xs text-slate-400 text-left space-y-1 w-full max-w-xs">
+        <div><span class="text-amber-400 font-bold">電腦操作：</span> <kbd class="bg-slate-800 text-white px-1.5 py-0.5 rounded">A</kbd>/<kbd class="bg-slate-800 text-white px-1.5 py-0.5 rounded">D</kbd> 移動，<kbd class="bg-slate-800 text-white px-1.5 py-0.5 rounded">W</kbd>/<kbd class="bg-slate-800 text-white px-1.5 py-0.5 rounded">Space</kbd> 跳躍，<kbd class="bg-slate-800 text-white px-1.5 py-0.5 rounded">R</kbd> 重來</div>
+        <div><span class="text-amber-400 font-bold">手機操作：</span> 使用畫面下方按鈕</div>
+      </div>
+
+      <button id="start-btn" class="bg-amber-500 hover:bg-amber-400 active:scale-95 text-slate-950 font-black px-8 py-3 rounded-xl text-lg shadow-lg transition duration-150">
+        開始遊戲 ▶
+      </button>
+    </div>
+  </div>
+
+  <!-- Touch Controls for Mobile Devices -->
+  <div class="w-full max-w-[800px] grid grid-cols-3 gap-2 mt-3 h-16 sm:h-20">
+    <div class="grid grid-cols-2 gap-2">
+      <button id="btn-left" class="bg-slate-800 active:bg-indigo-600 text-white font-bold rounded-lg text-2xl flex items-center justify-center shadow select-none active:scale-95 transition">◄</button>
+      <button id="btn-right" class="bg-slate-800 active:bg-indigo-600 text-white font-bold rounded-lg text-2xl flex items-center justify-center shadow select-none active:scale-95 transition">►</button>
+    </div>
+    <button id="btn-restart" class="bg-slate-800 active:bg-rose-900 text-rose-400 font-bold rounded-lg text-sm sm:text-base flex items-center justify-center shadow select-none active:scale-95 transition">重來 (R)</button>
+    <button id="btn-jump" class="bg-indigo-600 active:bg-indigo-500 text-white font-bold rounded-lg text-xl flex items-center justify-center shadow select-none active:scale-95 transition">跳躍 (▲)</button>
+  </div>
+
+  <script>
+    // Audio Synthesizer (Web Audio API)
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    function playSound(type) {
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      const now = audioCtx.currentTime;
+
+      if (type === 'jump') {
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(160, now);
+        osc.frequency.exponentialRampToValueAtTime(420, now + 0.12);
+        gain.gain.setValueAtTime(0.2, now);
+        gain.gain.linearRampToValueAtTime(0.01, now + 0.12);
+        osc.start(now); osc.stop(now + 0.12);
+      } else if (type === 'death') {
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(300, now);
+        osc.frequency.linearRampToValueAtTime(50, now + 0.25);
+        gain.gain.setValueAtTime(0.35, now);
+        gain.gain.linearRampToValueAtTime(0.01, now + 0.25);
+        osc.start(now); osc.stop(now + 0.25);
+      } else if (type === 'troll') {
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(650, now);
+        osc.frequency.setValueAtTime(250, now + 0.08);
+        gain.gain.setValueAtTime(0.25, now);
+        gain.gain.linearRampToValueAtTime(0.01, now + 0.18);
+        osc.start(now); osc.stop(now + 0.18);
+      } else if (type === 'bounce') {
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(220, now);
+        osc.frequency.exponentialRampToValueAtTime(700, now + 0.15);
+        gain.gain.setValueAtTime(0.3, now);
+        gain.gain.linearRampToValueAtTime(0.01, now + 0.15);
+        osc.start(now); osc.stop(now + 0.15);
+      }
+    }
+
+    let canvas, ctx;
+    let currentLevel = 1;
+    let deathCount = 0;
+    let gameState = 'START';
+    let isDying = false;
+    let screenShakeTimer = 0;
+    let globalFrameCount = 0;
+    let levelData = null;
+
+    const keys = { left: false, right: false, jump: false };
+
+    const player = {
+      x: 50,
+      y: 350,
+      w: 24,
+      h: 24,
+      vx: 0,
+      vy: 0,
+      speed: 4.2,
+      jumpForce: -10.5,
+      grounded: false,
+      gravityInverted: false
+    };
+
+    let particles = [];
+
+    function loadLevel(lvl) {
+      currentLevel = lvl;
+      levelData = getLevelData(lvl);
+      isDying = false;
+      const levelDisp = document.getElementById('level-display');
+      if (levelDisp) levelDisp.textContent = currentLevel;
+    }
+
+    // Level Definitions
+    function getLevelData(lvl) {
+      player.gravityInverted = false;
+
+      if (lvl === 1) {
+        player.x = 40; player.y = 350;
+        return {
+          platforms: [
+            { x: 0, y: 380, w: 170, h: 70 },
+            { x: 250, y: 380, w: 150, h: 70 },
+            { x: 490, y: 380, w: 230, h: 70 }
+          ],
+          spikes: [
+            { x: 310, y: 356, w: 24, h: 24, hidden: true, revealDist: 45 },
+            { x: 580, y: 356, w: 24, h: 24, hidden: false }
+          ],
+          lasers: [],
+          zones: [],
+          goal: { x: 670, y: 330, w: 30, h: 50, origX: 670, origY: 330, hasTrap: false, moved: false }
+        };
+      } else if (lvl === 2) {
+        player.x = 40; player.y = 350;
+        return {
+          platforms: [
+            { x: 0, y: 380, w: 150, h: 70 },
+            { x: 230, y: 380, w: 130, h: 70 },
+            { x: 440, y: 380, w: 120, h: 70 },
+            { x: 640, y: 380, w: 140, h: 70 }
+          ],
+          spikes: [
+            { x: 490, y: 320, w: 24, h: 24, hidden: false, patroller: true, minY: 250, maxY: 356, speedY: 3.2, dirY: -1 }
+          ],
+          lasers: [],
+          zones: [],
+          goal: { x: 730, y: 330, w: 30, h: 50, origX: 730, origY: 330, hasTrap: true, moved: false, trollDist: 65, targetX: 630 }
+        };
+      } else if (lvl === 3) {
+        player.x = 40; player.y = 350;
+        return {
+          platforms: [
+            { x: 0, y: 380, w: 160, h: 70 },
+            { x: 250, y: 380, w: 150, h: 70 },
+            { x: 480, y: 380, w: 150, h: 70 },
+            { x: 680, y: 380, w: 110, h: 70 }
+          ],
+          spikes: [
+            { x: 120, y: 356, w: 24, h: 24, hidden: true, revealDist: 50, seeker: true, seekerSpeed: 5.0 }
+          ],
+          lasers: [
+            { x: 340, y: 220, w: 12, h: 160, cycle: 90, activeTime: 55 }
+          ],
+          zones: [],
+          goal: { x: 720, y: 330, w: 30, h: 50, origX: 720, origY: 330, hasTrap: false, moved: false }
+        };
+      } else if (lvl === 4) {
+        player.x = 40; player.y = 350;
+        return {
+          platforms: [
+            { x: 0, y: 380, w: 140, h: 70 },
+            { x: 190, y: 130, w: 440, h: 40 },
+            { x: 670, y: 380, w: 110, h: 70 }
+          ],
+          spikes: [
+            { x: 290, y: 170, w: 24, h: 24, inverted: true, hidden: false },
+            { x: 480, y: 170, w: 24, h: 24, inverted: true, hidden: true, revealDist: 50 }
+          ],
+          lasers: [],
+          zones: [
+            { x: 150, y: 0, w: 480, h: 450, type: 'gravity_invert' },
+            { x: 310, y: 0, w: 200, h: 450, type: 'wind_left', forceX: -1.8 }
+          ],
+          goal: { x: 730, y: 330, w: 30, h: 50, origX: 730, origY: 330, hasTrap: true, moved: false, trollDist: 60, targetX: 620 }
+        };
+      } else if (lvl === 5) {
+        player.x = 40; player.y = 350;
+        return {
+          platforms: [
+            { x: 0, y: 380, w: 140, h: 70 },
+            { x: 210, y: 380, w: 130, h: 70 },
+            { x: 410, y: 380, w: 140, h: 70 },
+            { x: 620, y: 380, w: 150, h: 70 }
+          ],
+          spikes: [
+            { x: 250, y: 356, w: 24, h: 24, hidden: true, revealDist: 50, seeker: true, seekerSpeed: 5.2 },
+            { x: 470, y: 330, w: 24, h: 24, hidden: false, patroller: true, minY: 260, maxY: 356, speedY: 3.5, dirY: -1 }
+          ],
+          lasers: [
+            { x: 325, y: 220, w: 10, h: 160, cycle: 80, activeTime: 50 }
+          ],
+          zones: [
+            { x: 410, y: 0, w: 170, h: 450, type: 'wind_left', forceX: -1.5 }
+          ],
+          goal: { x: 720, y: 330, w: 30, h: 50, origX: 720, origY: 330, hasTrap: true, moved: false, trollDist: 65, targetX: 610 }
+        };
+      } else if (lvl === 6) {
+        player.x = 40; player.y = 350;
+        return {
+          platforms: [
+            { x: 0, y: 380, w: 150, h: 70 },
+            { x: 220, y: 380, w: 120, h: 70 },
+            { x: 420, y: 380, w: 120, h: 70 },
+            { x: 630, y: 380, w: 140, h: 70 }
+          ],
+          spikes: [
+            { x: 260, y: 356, w: 24, h: 24, hidden: false },
+            { x: 460, y: 356, w: 24, h: 24, hidden: true, revealDist: 45 }
+          ],
+          lasers: [],
+          zones: [
+            { x: 220, y: 300, w: 120, h: 100, type: 'wind_right', forceX: 2.5 }
+          ],
+          goal: { x: 710, y: 330, w: 30, h: 50, origX: 710, origY: 330, hasTrap: false, moved: false }
+        };
+      } else if (lvl === 7) {
+        player.x = 40; player.y = 350;
+        return {
+          platforms: [
+            { x: 0, y: 380, w: 150, h: 70 },
+            { x: 220, y: 380, w: 160, h: 70 },
+            { x: 470, y: 380, w: 160, h: 70 },
+            { x: 670, y: 380, w: 110, h: 70 }
+          ],
+          spikes: [
+            { x: 330, y: 356, w: 24, h: 24, hidden: true, revealDist: 50 }
+          ],
+          lasers: [
+            { x: 280, y: 220, w: 10, h: 160, cycle: 80, activeTime: 40, offset: 0 },
+            { x: 530, y: 220, w: 10, h: 160, cycle: 80, activeTime: 40, offset: 40 }
+          ],
+          zones: [],
+          goal: { x: 720, y: 330, w: 30, h: 50, origX: 720, origY: 330, hasTrap: true, moved: false, trollDist: 60, targetX: 630 }
+        };
+      } else if (lvl === 8) {
+        player.x = 40; player.y = 350;
+        return {
+          platforms: [
+            { x: 0, y: 380, w: 130, h: 70 },
+            { x: 180, y: 140, w: 460, h: 40 },
+            { x: 680, y: 380, w: 100, h: 70 }
+          ],
+          spikes: [
+            { x: 260, y: 180, w: 24, h: 24, inverted: true, hidden: false },
+            { x: 430, y: 180, w: 24, h: 24, inverted: true, hidden: false, patroller: true, minY: 180, maxY: 300, speedY: 3.5, dirY: 1 }
+          ],
+          lasers: [],
+          zones: [
+            { x: 140, y: 0, w: 520, h: 450, type: 'gravity_invert' },
+            { x: 350, y: 0, w: 200, h: 450, type: 'wind_left', forceX: -2.0 }
+          ],
+          goal: { x: 720, y: 330, w: 30, h: 50, origX: 720, origY: 330, hasTrap: false, moved: false }
+        };
+      } else if (lvl === 9) {
+        player.x = 40; player.y = 350;
+        return {
+          platforms: [
+            { x: 0, y: 380, w: 140, h: 70 },
+            { x: 210, y: 380, w: 120, h: 70 },
+            { x: 400, y: 380, w: 120, h: 70 },
+            { x: 590, y: 380, w: 180, h: 70 }
+          ],
+          spikes: [
+            { x: 240, y: 250, w: 24, h: 24, hidden: false, patroller: true, minY: 230, maxY: 356, speedY: 4.0, dirY: -1 },
+            { x: 430, y: 250, w: 24, h: 24, hidden: false, patroller: true, minY: 230, maxY: 356, speedY: 4.0, dirY: 1 },
+            { x: 120, y: 356, w: 24, h: 24, hidden: true, revealDist: 50, seeker: true, seekerSpeed: 5.5 }
+          ],
+          lasers: [],
+          zones: [],
+          goal: { x: 720, y: 330, w: 30, h: 50, origX: 720, origY: 330, hasTrap: true, moved: false, trollDist: 65, targetX: 620 }
+        };
+      } else if (lvl === 10) {
+        player.x = 40; player.y = 350;
+        return {
+          platforms: [
+            { x: 0, y: 380, w: 130, h: 70 },
+            { x: 190, y: 380, w: 120, h: 70 },
+            { x: 380, y: 380, w: 120, h: 70 },
+            { x: 570, y: 380, w: 190, h: 70 }
+          ],
+          spikes: [
+            { x: 220, y: 356, w: 24, h: 24, hidden: true, revealDist: 50, seeker: true, seekerSpeed: 5.6 },
+            { x: 420, y: 260, w: 24, h: 24, hidden: false, patroller: true, minY: 240, maxY: 356, speedY: 4.2, dirY: -1 }
+          ],
+          lasers: [
+            { x: 335, y: 220, w: 10, h: 160, cycle: 60, activeTime: 35, offset: 0 }
+          ],
+          zones: [
+            { x: 380, y: 0, w: 180, h: 450, type: 'wind_left', forceX: -1.8 }
+          ],
+          goal: { x: 710, y: 330, w: 30, h: 50, origX: 710, origY: 330, hasTrap: true, moved: false, trollDist: 65, targetX: 600 }
+        };
+      }
+    }
+
+    function triggerDeath() {
+      if (isDying) return;
+      isDying = true;
+      deathCount++;
+      const deathDisp = document.getElementById('death-display');
+      if (deathDisp) deathDisp.textContent = deathCount;
+      playSound('death');
+      screenShakeTimer = 12;
+      createExplosion(player.x + player.w / 2, player.y + player.h / 2);
+
+      const banner = document.getElementById('taunt-banner');
+      const tauntText = document.getElementById('taunt-text');
+      const taunts = [
+        "這也能踩到？！",
+        "菜就多練！",
+        "終點是個陷阱吧！",
+        "按 R 可以快速重來喔！",
+        "手速再快點！"
+      ];
+      if (tauntText) tauntText.textContent = taunts[Math.floor(Math.random() * taunts.length)];
+      if (banner) banner.classList.remove('hidden');
+
+      setTimeout(() => {
+        if (banner) banner.classList.add('hidden');
+        respawn();
+      }, 650);
+    }
+
+    function respawn() {
+      loadLevel(currentLevel);
+    }
+
+    function createExplosion(x, y) {
+      particles = [];
+      const colors = ['#ef4444', '#f59e0b', '#3b82f6', '#ffffff'];
+      for (let i = 0; i < 25; i++) {
+        particles.push({
+          x: x,
+          y: y,
+          vx: (Math.random() - 0.5) * 8,
+          vy: (Math.random() - 0.5) * 8,
+          size: Math.random() * 6 + 3,
+          color: colors[Math.floor(Math.random() * colors.length)],
+          life: 30 + Math.floor(Math.random() * 15)
+        });
+      }
+    }
+
+    function nextLevel() {
+      if (currentLevel < 10) {
+        playSound('bounce');
+        loadLevel(currentLevel + 1);
+      } else {
+        gameState = 'VICTORY';
+        const title = document.getElementById('overlay-title');
+        const desc = document.getElementById('overlay-desc');
+        const btn = document.getElementById('start-btn');
+        if (title) title.textContent = "🎉 恭喜破關全 10 關！";
+        if (desc) desc.innerHTML = `你成功征服了全部 10 個地獄關卡！<br>總共累積死亡次數：<span class="text-rose-400 font-bold">${deathCount}</span> 次`;
+        if (btn) btn.textContent = "再玩一次 🔄";
+        const overlay = document.getElementById('overlay');
+        if (overlay) overlay.classList.remove('hidden');
+      }
+    }
+
+    function doJump() {
+      if (player.grounded) {
+        player.vy = player.gravityInverted ? -player.jumpForce : player.jumpForce;
+        player.grounded = false;
+        playSound('jump');
+      }
+    }
+
+    // Update Physics and Trap Triggers
+    function update() {
+      if (gameState !== 'PLAYING' || !levelData || isDying) return;
+
+      globalFrameCount++;
+
+      // Controls
+      if (keys.left) player.vx = -player.speed;
+      else if (keys.right) player.vx = player.speed;
+      else player.vx = 0;
+
+      // Zones Check
+      player.gravityInverted = false;
+      levelData.zones.forEach(z => {
+        if (player.x + player.w > z.x && player.x < z.x + z.w &&
+            player.y + player.h > z.y && player.y < z.y + z.h) {
+          if (z.type === 'gravity_invert') player.gravityInverted = true;
+          if (z.type === 'wind_left') player.vx += z.forceX;
+          if (z.type === 'wind_right') player.vx += z.forceX;
+        }
+      });
+
+      player.x += player.vx;
+
+      const gravity = player.gravityInverted ? -0.55 : 0.55;
+      player.vy += gravity;
+      player.y += player.vy;
+      player.grounded = false;
+
+      // 掉落深淵判定
+      if (player.y > 420 || player.y < -80) {
+        triggerDeath();
+        return;
+      }
+
+      // Platforms Collision
+      levelData.platforms.forEach(p => {
+        if (player.x + player.w > p.x && player.x < p.x + p.w) {
+          if (!player.gravityInverted) {
+            // Normal Gravity: Landing on top of platform
+            if (player.vy >= 0 && player.y + player.h <= p.y + player.vy + 6 && player.y + player.h >= p.y - 6) {
+              player.y = p.y - player.h;
+              player.vy = 0;
+              player.grounded = true;
+            }
+          } else {
+            // Inverted Gravity: Landing on underside of platform
+            if (player.vy <= 0 && player.y >= p.y + p.h - 6 && player.y <= p.y + p.h - player.vy + 6) {
+              player.y = p.y + p.h;
+              player.vy = 0;
+              player.grounded = true;
+            }
+          }
+        }
+      });
+
+      // Spikes Logic & Collision
+      levelData.spikes.forEach(s => {
+        const dist = Math.hypot((player.x + player.w / 2) - (s.x + s.w / 2), (player.y + player.h / 2) - (s.y + s.h / 2));
+
+        if (s.hidden && dist < (s.revealDist || 50)) {
+          s.hidden = false;
+          playSound('troll');
+        }
+
+        if (s.seeker && !s.hidden) {
+          s.seekerVx = -(s.seekerSpeed || 4.2);
+          s.x += s.seekerVx;
+        }
+
+        if (s.patroller) {
+          s.y += s.speedY * s.dirY;
+          if (s.y <= s.minY) { s.y = s.minY; s.dirY = 1; }
+          if (s.y >= s.maxY) { s.y = s.maxY; s.dirY = -1; }
+        }
+
+        if (!s.hidden) {
+          const hitMargin = 3;
+          if (player.x + player.w - hitMargin > s.x + hitMargin &&
+              player.x + hitMargin < s.x + s.w - hitMargin &&
+              player.y + player.h - hitMargin > s.y + hitMargin &&
+              player.y + hitMargin < s.y + s.h - hitMargin) {
+            triggerDeath();
+            return;
+          }
+        }
+      });
+
+      // Lasers
+      levelData.lasers.forEach(l => {
+        const offset = l.offset || 0;
+        const activeCycle = (globalFrameCount + offset) % l.cycle;
+        const isActive = activeCycle < l.activeTime;
+
+        if (isActive) {
+          const hitMargin = 2;
+          if (player.x + player.w - hitMargin > l.x + hitMargin &&
+              player.x + hitMargin < l.x + l.w - hitMargin &&
+              player.y + player.h - hitMargin > l.y + hitMargin &&
+              player.y + hitMargin < l.y + l.h - hitMargin) {
+            triggerDeath();
+            return;
+          }
+        }
+      });
+
+      // Goal Flag & Teleport Spike Trap Trigger
+      const g = levelData.goal;
+      if (g) {
+        if (g.hasTrap && !g.moved) {
+          const distToGoal = Math.hypot((player.x + player.w / 2) - (g.x + g.w / 2), (player.y + player.h / 2) - (g.y + g.h / 2));
+          if (distToGoal < (g.trollDist || 65)) {
+            levelData.spikes.push({
+              x: g.x,
+              y: g.y + 26,
+              w: 24,
+              h: 24,
+              hidden: false
+            });
+            g.x = g.targetX || (g.x - 100);
+            g.moved = true;
+            playSound('troll');
+          }
+        }
+
+        if (player.x + player.w > g.x && player.x < g.x + g.w &&
+            player.y + player.h > g.y && player.y < g.y + g.h) {
+          nextLevel();
+          return;
+        }
+      }
+    }
+
+    // Render Canvas
+    function render() {
+      if (!ctx || !canvas) return;
+
+      ctx.save();
+
+      if (screenShakeTimer > 0) {
+        screenShakeTimer--;
+        const dx = (Math.random() - 0.5) * 10;
+        const dy = (Math.random() - 0.5) * 10;
+        ctx.translate(dx, dy);
+      }
+
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      // Render Zones
+      if (levelData) {
+        levelData.zones.forEach(z => {
+          if (z.type === 'gravity_invert') {
+            ctx.fillStyle = 'rgba(147, 51, 234, 0.15)';
+            ctx.fillRect(z.x, z.y, z.w, z.h);
+            ctx.strokeStyle = '#a855f7';
+            ctx.lineWidth = 2;
+            ctx.setLineDash([6, 6]);
+            ctx.strokeRect(z.x, z.y, z.w, z.h);
+            ctx.setLineDash([]);
+          } else if (z.type === 'wind_left' || z.type === 'wind_right') {
+            const isRight = z.type === 'wind_right';
+            ctx.fillStyle = isRight ? 'rgba(52, 211, 153, 0.12)' : 'rgba(56, 189, 248, 0.1)';
+            ctx.fillRect(z.x, z.y, z.w, z.h);
+            ctx.strokeStyle = isRight ? '#34d399' : '#38bdf8';
+            ctx.lineWidth = 1;
+            ctx.setLineDash([4, 12]);
+            ctx.strokeRect(z.x, z.y, z.w, z.h);
+            ctx.setLineDash([]);
+
+            ctx.fillStyle = isRight ? 'rgba(52, 211, 153, 0.4)' : 'rgba(56, 189, 248, 0.4)';
+            const dirMult = isRight ? 1 : -1;
+            const windAnimX = z.x + ((globalFrameCount * 4 * dirMult + z.w * 10) % z.w);
+            ctx.fillRect(windAnimX, z.y + 100, 16, 2);
+            ctx.fillRect(windAnimX + (isRight ? -40 : 40), z.y + 250, 24, 2);
+          }
+        });
+
+        // Render Platforms / Floor Blocks
+        levelData.platforms.forEach(p => {
+          ctx.fillStyle = '#1e293b';
+          ctx.fillRect(p.x, p.y, p.w, p.h);
+          ctx.strokeStyle = '#475569';
+          ctx.lineWidth = 2;
+          ctx.strokeRect(p.x, p.y, p.w, p.h);
+
+          // Top highlight line
+          ctx.fillStyle = '#64748b';
+          ctx.fillRect(p.x, p.y, p.w, 3);
+        });
+
+        // Render Spikes
+        levelData.spikes.forEach(s => {
+          if (s.hidden) return;
+
+          ctx.fillStyle = s.seeker ? '#ef4444' : (s.patroller ? '#f59e0b' : '#dc2626');
+          ctx.beginPath();
+          if (s.inverted) {
+            ctx.moveTo(s.x, s.y);
+            ctx.lineTo(s.x + s.w / 2, s.y + s.h);
+            ctx.lineTo(s.x + s.w, s.y);
+          } else {
+            ctx.moveTo(s.x, s.y + s.h);
+            ctx.lineTo(s.x + s.w / 2, s.y);
+            ctx.lineTo(s.x + s.w, s.y + s.h);
+          }
+          ctx.closePath();
+          ctx.fill();
+          ctx.strokeStyle = '#fca5a5';
+          ctx.stroke();
+        });
+
+        // Render Goal Flag
+        const g = levelData.goal;
+        if (g) {
+          ctx.fillStyle = '#22c55e';
+          ctx.fillRect(g.x, g.y + 10, 24, 16);
+          ctx.fillStyle = '#cbd5e1';
+          ctx.fillRect(g.x + 20, g.y, 4, g.h);
+        }
+
+        // Render Player
+        if (!isDying) {
+          ctx.fillStyle = player.gravityInverted ? '#c084fc' : '#818cf8';
+          ctx.fillRect(player.x, player.y, player.w, player.h);
+          ctx.strokeStyle = '#ffffff';
+          ctx.strokeRect(player.x, player.y, player.w, player.h);
+
+          // Eyes
+          ctx.fillStyle = '#ffffff';
+          const eyeOffset = player.gravityInverted ? 14 : 6;
+          ctx.fillRect(player.x + 14, player.y + eyeOffset, 4, 4);
+        }
+
+        // Particle Explosions
+        particles.forEach((pt, idx) => {
+          pt.x += pt.vx;
+          pt.y += pt.vy;
+          pt.life--;
+
+          ctx.fillStyle = pt.color;
+          ctx.fillRect(pt.x, pt.y, pt.size, pt.size);
+
+          if (pt.life <= 0) particles.splice(idx, 1);
+        });
+      }
+
+      ctx.restore();
+    }
+
+    function gameLoop() {
+      if (!levelData && gameState === 'PLAYING') {
+        loadLevel(currentLevel);
+      }
+      update();
+      render();
+      requestAnimationFrame(gameLoop);
+    }
+
+    // Input Handlers
+    window.addEventListener('keydown', e => {
+      if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') keys.left = true;
+      if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') keys.right = true;
+      if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W' || e.key === ' ') {
+        keys.jump = true;
+        if (gameState === 'PLAYING') doJump();
+      }
+      if (e.key === 'r' || e.key === 'R') {
+        if (gameState === 'PLAYING') respawn();
+      }
+    });
+
+    window.addEventListener('keyup', e => {
+      if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') keys.left = false;
+      if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') keys.right = false;
+      if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W' || e.key === ' ') keys.jump = false;
+    });
+
+    const bindBtn = (id, onPress, onRelease) => {
+      const btn = document.getElementById(id);
+      if (!btn) return;
+      btn.addEventListener('pointerdown', e => { e.preventDefault(); onPress(); });
+      btn.addEventListener('pointerup', e => { e.preventDefault(); if (onRelease) onRelease(); });
+      btn.addEventListener('pointerleave', e => { e.preventDefault(); if (onRelease) onRelease(); });
+    };
+
+    bindBtn('btn-left', () => keys.left = true, () => keys.left = false);
+    bindBtn('btn-right', () => keys.right = true, () => keys.right = false);
+    bindBtn('btn-jump', () => { keys.jump = true; if (gameState === 'PLAYING') doJump(); }, () => keys.jump = false);
+    bindBtn('btn-restart', () => { if (gameState === 'PLAYING') respawn(); });
+
+    // Initialize Canvas & Event Listeners safely on load
+    window.onload = () => {
+      canvas = document.getElementById('gameCanvas');
+      if (canvas) {
+        ctx = canvas.getContext('2d');
+      }
+
+      document.getElementById('start-btn').addEventListener('click', () => {
+        document.getElementById('overlay').classList.add('hidden');
+        gameState = 'PLAYING';
+        deathCount = 0;
+        document.getElementById('death-display').textContent = '0';
+        loadLevel(1);
+      });
+
+      loadLevel(1);
+      gameLoop();
+    };
+  </script>
+</body>
+</html>

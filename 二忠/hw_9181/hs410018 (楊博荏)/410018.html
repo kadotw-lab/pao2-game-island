@@ -1,0 +1,1603 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>放置格鬥：英雄集結 (Idle Fighter Master)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        :root {
+            --bg-color: #0f172a;
+            --text-color: #f8fafc;
+        }
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            font-family: 'Inter', system-ui, -apple-system, sans-serif;
+            overflow: hidden;
+            touch-action: manipulation;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        @keyframes attackPlayer {
+            0% { transform: translateX(0); }
+            50% { transform: translateX(30px); }
+            100% { transform: translateX(0); }
+        }
+        @keyframes attackEnemy {
+            0% { transform: translateX(0); }
+            50% { transform: translateX(-20px); }
+            100% { transform: translateX(0); }
+        }
+        @keyframes hitShake {
+            0% { transform: translateX(0) scale(1); filter: brightness(1); }
+            25% { transform: translateX(-5px) scale(0.95); filter: brightness(2) drop-shadow(0 0 10px red); }
+            50% { transform: translateX(5px) scale(0.95); filter: brightness(2) drop-shadow(0 0 10px red); }
+            75% { transform: translateX(-5px) scale(0.95); filter: brightness(2) drop-shadow(0 0 10px red); }
+            100% { transform: translateX(0) scale(1); filter: brightness(1); }
+        }
+
+        @keyframes playerHitShake {
+            0% { transform: translateX(0); filter: brightness(1); }
+            25% { transform: translateX(-5px); filter: brightness(2) drop-shadow(0 0 10px red); }
+            50% { transform: translateX(5px); filter: brightness(2) drop-shadow(0 0 10px red); }
+            75% { transform: translateX(-5px); filter: brightness(2) drop-shadow(0 0 10px red); }
+            100% { transform: translateX(0); filter: brightness(1); }
+        }
+        @keyframes floatUpFade {
+            0% { opacity: 1; transform: translateY(0) scale(1); }
+            100% { opacity: 0; transform: translateY(-50px) scale(1.2); }
+        }
+        @keyframes floatGold {
+            0% { opacity: 1; transform: translateY(0) scale(1); }
+            100% { opacity: 0; transform: translateY(-40px) scale(1.5); }
+        }
+
+        @keyframes pulseUpgrade {
+            0% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7); }
+            70% { box-shadow: 0 0 0 10px rgba(16, 185, 129, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
+        }
+        @keyframes unlockGlow {
+            0% { box-shadow: 0 0 0 0 rgba(251, 191, 36, 0.8); border-color: rgba(251, 191, 36, 1); }
+            50% { box-shadow: 0 0 20px 10px rgba(251, 191, 36, 0); border-color: rgba(251, 191, 36, 0.5); }
+            100% { box-shadow: 0 0 0 0 rgba(251, 191, 36, 0); border-color: rgba(71, 85, 105, 1); }
+        }
+        @keyframes spawnFadeIn {
+            0% { opacity: 0; transform: scale(0.8); }
+            100% { opacity: 1; transform: scale(1); }
+        }
+
+        .anim-attack { animation: attackPlayer 0.15s ease-in-out; }
+        .anim-enemy-attack { animation: attackEnemy 0.2s ease-in-out; }
+        .anim-hit { animation: hitShake 0.3s ease-in-out; }
+        .anim-player-hit { animation: playerHitShake 0.3s ease-in-out; }
+        .anim-spawn { animation: spawnFadeIn 0.3s ease-out; }
+        .anim-upgrade-pulse { animation: pulseUpgrade 0.5s ease-out; }
+        .anim-unlock { animation: unlockGlow 1s ease-out; }
+
+        .dmg-text {
+            position: absolute; color: #ef4444; font-weight: 800; font-size: 1.5rem;
+            text-shadow: 2px 2px 0 #000, -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 1px 1px 0 #000;
+            pointer-events: none; z-index: 50; animation: floatUpFade 0.8s ease-out forwards;
+        }
+        .crit-text {
+            color: #fbbf24; font-size: 2.2rem;
+            text-shadow: 2px 2px 0 #b45309, 0 0 10px #fbbf24;
+        }
+        .heal-text { color: #10b981; font-size: 1.5rem; text-shadow: 2px 2px 0 #000; }
+        .gold-text {
+            position: absolute; color: #fbbf24; font-weight: bold; font-size: 1.2rem;
+            text-shadow: 1px 1px 0 #000; pointer-events: none; z-index: 49;
+            animation: floatGold 1s ease-out forwards;
+        }
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: rgba(15, 23, 42, 0.5); }
+        ::-webkit-scrollbar-thumb { background: #475569; border-radius: 4px; }
+
+        .hp-bar-fill { transition: width 0.15s ease-out, background-color 0.3s ease; }
+        .btn-disabled { opacity: 0.5; cursor: not-allowed; filter: grayscale(100%); }
+        .sprite {
+            font-size: 5rem; line-height: 1;
+            filter: drop-shadow(0 10px 8px rgb(0 0 0 / 0.5)); transition: all 0.1s;
+        }
+        @media (min-width: 768px) { .sprite { font-size: 7rem; } }
+        #battle-area { background: radial-gradient(circle at center, #1e293b 0%, #0f172a 100%); }
+        #modal-overlay { backdrop-filter: blur(4px); }
+    </style>
+</head>
+<body class="h-screen w-screen flex flex-col overflow-hidden text-sm md:text-base">
+
+    <header class="bg-slate-900 border-b border-slate-700 p-3 flex justify-between items-center shadow-lg z-10 flex-shrink-0">
+        <div class="flex items-center gap-2 md:gap-4">
+            <div class="bg-slate-800 rounded-lg px-2 md:px-3 py-1 flex items-center gap-2 border border-slate-600">
+                <span class="text-lg md:text-xl">🏆</span>
+                <div class="flex flex-col">
+                    <span class="text-[10px] md:text-xs text-slate-400">關卡</span>
+                    <span id="level-display" class="font-bold text-blue-400 text-sm md:text-base">1</span>
+                </div>
+            </div>
+            <div class="bg-slate-800 rounded-lg px-2 md:px-3 py-1 flex items-center gap-2 border border-slate-600">
+                <span class="text-lg md:text-xl">💀</span>
+                <div class="flex flex-col">
+                    <span class="text-[10px] md:text-xs text-slate-400">擊殺</span>
+                    <span id="kill-display" class="font-bold text-red-400 text-sm md:text-base">0</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="flex items-center gap-3 md:gap-4">
+            <div class="bg-slate-800 rounded-lg px-3 md:px-4 py-1.5 flex items-center gap-2 border border-yellow-600/50 shadow-[0_0_10px_rgba(251,191,36,0.15)]">
+                <span class="text-lg md:text-xl text-yellow-400">💰</span>
+                <span id="gold-display" class="font-bold text-yellow-400 text-base md:text-xl w-16 md:w-24 text-right tabular-nums">0</span>
+            </div>
+            <button id="btn-settings" class="p-2 bg-slate-800 hover:bg-slate-700 rounded-full transition-colors border border-slate-600">
+                ⚙️
+            </button>
+        </div>
+    </header>
+
+    <main class="flex-1 flex flex-col md:flex-row overflow-hidden relative">
+        <!-- Battle Arena -->
+        <section id="battle-area" class="flex-1 flex flex-col relative border-b md:border-b-0 md:border-r border-slate-700 overflow-hidden group">
+            
+            <!-- 按鈕組：多 BOSS、秘境與 AI -->
+            <div class="absolute top-4 right-4 flex items-center gap-2 z-20">
+                <button id="btn-multi-boss" class="bg-red-800/90 hover:bg-red-700 text-red-100 px-2.5 md:px-3 py-1.5 rounded-lg font-bold shadow-[0_0_15px_rgba(220,38,38,0.6)] border border-red-500 transition-all text-xs md:text-sm flex items-center gap-1 backdrop-blur-sm cursor-pointer active:scale-95">
+                    👹 <span id="multi-boss-btn-text">多BOSS聯軍</span>
+                </button>
+                <button id="btn-dungeon" class="bg-purple-700/80 hover:bg-purple-600 text-purple-100 px-2.5 md:px-3 py-1.5 rounded-lg font-bold shadow-[0_0_15px_rgba(126,34,206,0.6)] border border-purple-400 transition-all text-xs md:text-sm flex items-center gap-1 backdrop-blur-sm cursor-pointer active:scale-95">
+                    🔮 <span id="dungeon-btn-text">秘境挑戰</span>
+                </button>
+            </div>
+            
+            <button id="btn-ai-comment" class="absolute top-4 left-4 bg-blue-700/80 hover:bg-blue-600 text-blue-100 px-3 py-1.5 rounded-lg font-bold shadow-[0_0_15px_rgba(37,99,235,0.6)] border border-blue-400 transition-all z-20 text-xs md:text-sm flex items-center gap-1 backdrop-blur-sm cursor-pointer active:scale-95">
+                🎙️ <span>AI 戰況解說</span>
+            </button>
+
+            <div id="ai-broadcast-panel" class="absolute top-16 left-1/2 -translate-x-1/2 w-11/12 md:w-3/4 bg-slate-900/90 border border-blue-500 rounded-lg p-3 text-sm text-blue-200 text-center shadow-[0_0_20px_rgba(37,99,235,0.4)] transition-all duration-300 transform -translate-y-full opacity-0 pointer-events-none z-30 flex flex-col items-center">
+                <div class="font-bold text-blue-400 mb-1 text-xs flex items-center gap-1">🎙️ <span class="animate-pulse">AI 賽評實況中</span></div>
+                <div id="ai-broadcast-text" class="font-medium"></div>
+            </div>
+
+            <div class="absolute top-4 left-1/2 -translate-x-1/2 text-center opacity-30 font-mono tracking-widest pointer-events-none text-2xl z-0">
+                STAGE <span id="stage-bg-text">1</span>
+            </div>
+
+            <div class="flex-1 flex items-center justify-around px-4 md:px-10 mt-8 mb-4 relative z-10">
+                <!-- Player Area -->
+                <div class="flex flex-col items-center gap-3 w-1/3 relative" id="player-container">
+                    <div class="w-full max-w-[150px] bg-slate-900 rounded-full h-4 border border-slate-600 relative overflow-hidden shadow-inner">
+                        <div id="player-hp-fill" class="hp-bar-fill bg-green-500 h-full w-full"></div>
+                        <div id="player-hp-text" class="absolute inset-0 flex items-center justify-center text-[10px] font-bold text-white text-shadow-sm pointer-events-none">100/100</div>
+                    </div>
+                    <div id="player-sprite" class="sprite z-10 select-none">🧑</div>
+                    
+                    <!-- Hero Info Box -->
+                    <div class="flex flex-col items-center bg-slate-800/80 px-3 py-1.5 rounded-lg border border-slate-600 backdrop-blur-sm mt-2">
+                        <span id="hero-name-display" class="font-bold text-blue-300 text-sm">平民</span>
+                        <div class="text-[10px] text-slate-400 flex gap-2 mt-0.5">
+                            <span>⚔️ <span id="stat-atk" class="text-white">10</span></span>
+                            <span>⚡ <span id="stat-spd" class="text-white">1.0</span>/s</span>
+                            <span class="hidden md:inline">🎯 <span id="stat-crt" class="text-white">5</span>%</span>
+                            <span>🩸 <span id="stat-lifesteal" class="text-red-400">0</span>%</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- VS text -->
+                <div class="text-3xl md:text-5xl font-black text-slate-700 italic select-none">VS</div>
+
+                <!-- Enemy Area -->
+                <div class="flex flex-col items-center gap-3 w-1/3 relative transition-transform" id="enemy-container">
+                    <div class="w-full max-w-[150px] bg-slate-900 rounded-full h-4 border border-slate-600 relative overflow-hidden shadow-inner">
+                        <div id="enemy-hp-fill" class="hp-bar-fill bg-red-500 h-full w-full"></div>
+                        <div id="enemy-hp-text" class="absolute inset-0 flex items-center justify-center text-[10px] font-bold text-white text-shadow-sm pointer-events-none">50/50</div>
+                    </div>
+                    <div id="enemy-sprite" class="sprite z-10 select-none anim-spawn drop-shadow-[0_0_15px_rgba(239,68,68,0.2)]">👺</div>
+                    <div id="enemy-name" class="text-xs font-bold text-slate-300 bg-slate-800 px-2 py-1 rounded-md border border-slate-600">Goblin</div>
+                </div>
+
+                <!-- Multi Boss Squad Area (多 BOSS 聯軍容器) -->
+            <div id="multi-boss-container" class="hidden flex-col items-center gap-2 w-1/2 relative">
+                <div class="text-[10px] md:text-xs font-bold text-red-300 bg-red-950/80 px-2.5 py-1 rounded border border-red-600 animate-pulse mb-1 flex items-center gap-1">
+                    ⚔️ 多 BOSS 聯軍陣容 (注意技能充能)
+                </div>
+                <div id="multi-boss-list" class="flex justify-center items-center gap-2 md:gap-3 w-full">
+                    <!-- JS 動態生成 3 位 Boss 狀態卡 -->
+                </div>
+            </div>
+        </div>
+
+        <!-- 英雄必殺技按鈕 -->
+        <button id="btn-player-ult" class="absolute bottom-12 left-1/2 -translate-x-1/2 bg-gradient-to-r from-amber-500 via-orange-500 to-red-600 hover:from-amber-400 hover:to-red-500 text-white font-black px-4 py-2 rounded-full shadow-[0_0_20px_rgba(245,158,11,0.6)] border-2 border-yellow-300 transition-all z-20 text-xs md:text-sm flex items-center gap-2 active:scale-95 cursor-pointer">
+            ⚡ <span id="ult-btn-text">必殺技：萬劍歸宗 (AOE)</span> <span id="ult-cd-badge" class="text-[10px] bg-black/60 px-2 py-0.5 rounded-full text-yellow-300 border border-yellow-500/50">就緒</span>
+        </button>
+        
+        <div class="absolute bottom-3 w-full text-center text-slate-500 text-xs animate-pulse pointer-events-none tracking-wider">
+            ⚔️ 全自動戰鬥中...
+        </div>
+    </section>
+
+        <section class="w-full md:w-[400px] bg-slate-900 flex flex-col h-[45vh] md:h-auto z-20 flex-shrink-0">
+            <!-- Tabs Header -->
+            <div class="flex border-b border-slate-700 bg-slate-950 text-xs md:text-sm">
+                <button id="tab-btn-upgrades" class="flex-1 py-2.5 font-bold text-blue-400 border-b-2 border-blue-500 bg-slate-800/80 transition-colors flex justify-center items-center gap-1">
+                    <span>⬆️ 升級</span>
+                </button>
+                <button id="tab-btn-heroes" class="flex-1 py-2.5 font-bold text-slate-500 border-b-2 border-transparent hover:bg-slate-800/50 transition-colors flex justify-center items-center gap-1">
+                    <span>⚔️ 英雄</span>
+                </button>
+                <button id="tab-btn-craft" class="flex-1 py-2.5 font-bold text-slate-500 border-b-2 border-transparent hover:bg-slate-800/50 transition-colors flex justify-center items-center gap-1">
+                    <span>⚒️ 鍛造</span>
+                </button>
+            </div>
+            
+            <!-- DPS Indicator -->
+            <div class="px-4 py-2 bg-slate-800 text-xs flex justify-between items-center border-b border-slate-700 shadow-md">
+                <span class="text-slate-400">總體戰鬥力評估</span>
+                <span class="font-mono text-green-400">Est. DPS: <span id="dps-display">0</span></span>
+            </div>
+            
+            <!-- Tab Contents -->
+            <div id="tab-upgrades" class="flex-1 overflow-y-auto p-3 space-y-2 block pb-10">
+                <!-- Upgrades injected via JS -->
+            </div>
+
+            <div id="tab-heroes" class="flex-1 overflow-y-auto p-3 space-y-3 hidden pb-10">
+                <!-- Heroes injected via JS -->
+            </div>
+
+            <div id="tab-craft" class="flex-1 overflow-y-auto p-3 space-y-3 hidden pb-10">
+                <!-- Crafting injected via JS -->
+            </div>
+        </section>
+    </main>
+
+    <div id="modal-overlay" class="fixed inset-0 bg-black/80 hidden items-center justify-center z-50 flex-col">
+        <!-- Settings Modal -->
+        <div id="settings-modal" class="bg-slate-800 border border-slate-600 p-6 rounded-xl max-w-sm w-[90%] shadow-2xl hidden flex-col gap-4">
+            <h3 class="text-xl font-bold border-b border-slate-700 pb-2 text-white">⚙️ 遊戲設定</h3>
+            <div class="flex justify-between items-center bg-slate-700/50 p-3 rounded-lg border border-slate-600">
+                <span class="text-slate-200">顯示傷害跳字</span>
+                <input type="checkbox" id="toggle-dmg-text" checked class="w-5 h-5 accent-blue-500 rounded">
+            </div>
+            <button id="btn-save" class="w-full py-3 bg-blue-600 hover:bg-blue-500 text-white rounded-lg font-bold transition-colors shadow-lg active:scale-95">
+                💾 手動存檔
+            </button>
+            <button id="btn-hard-reset" class="w-full py-3 bg-red-900/80 hover:bg-red-800 text-red-200 rounded-lg font-bold transition-colors shadow-lg mt-2 border border-red-700 active:scale-95">
+                ⚠️ 刪除存檔並重新開始
+            </button>
+            <button id="btn-close-settings" class="w-full py-2 bg-slate-600 hover:bg-slate-500 rounded-lg mt-2 transition-colors text-white">
+                關閉
+            </button>
+        </div>
+
+        <!-- Offline Modal -->
+        <div id="offline-modal" class="bg-slate-800 border border-slate-600 p-6 rounded-xl max-w-sm w-[90%] shadow-2xl hidden flex-col gap-4 text-center">
+            <div class="text-5xl mb-2 animate-bounce">👋</div>
+            <h3 class="text-2xl font-bold text-blue-400">歡迎回來！</h3>
+            <p class="text-slate-300">你的英雄在你離開的 <span id="offline-time" class="font-bold text-white text-lg">0</span> 內持續奮戰，為你賺取了：</p>
+            <div class="bg-slate-900 p-4 rounded-lg flex justify-center items-center gap-3 border border-yellow-500/30 shadow-inner">
+                <span class="text-3xl text-yellow-400">💰</span>
+                <span id="offline-gold" class="text-3xl font-black text-yellow-400 tabular-nums tracking-wider">0</span>
+            </div>
+            <button id="btn-claim-offline" class="w-full py-3 bg-green-600 hover:bg-green-500 text-white rounded-lg font-bold transition-transform active:scale-95 shadow-lg shadow-green-900/50 mt-2 text-lg">
+                領取收益
+            </button>
+        </div>
+        
+        <!-- Death Modal -->
+        <div id="death-modal" class="bg-slate-900 border-2 border-red-600 p-6 rounded-xl max-w-sm w-[90%] shadow-[0_0_30px_rgba(220,38,38,0.3)] hidden flex-col gap-4 text-center">
+            <div class="text-6xl mb-2 grayscale">💀</div>
+            <h3 class="text-2xl font-bold text-red-500">英雄倒下了！</h3>
+            <p class="text-slate-300 text-sm">敵人過於強大。請升級營地屬性或招募更強的英雄。</p>
+            <p class="text-yellow-500/90 text-sm bg-yellow-900/30 p-2 rounded border border-yellow-700/50">懲罰：關卡進度退回上一關</p>
+            <button id="btn-respawn" class="w-full py-3 bg-red-700 hover:bg-red-600 text-white rounded-lg font-bold transition-transform active:scale-95 shadow-lg mt-4 text-lg">
+                重新振作
+            </button>
+        </div>
+    </div>
+
+    <!-- Toast -->
+    <div id="toast" class="fixed top-20 left-1/2 -translate-x-1/2 bg-slate-800 border border-slate-600 px-5 py-3 rounded-full shadow-2xl opacity-0 transition-opacity duration-300 pointer-events-none z-50 flex items-center gap-3">
+        <span id="toast-icon" class="text-xl">ℹ️</span>
+        <span id="toast-msg" class="text-sm font-bold text-white tracking-wide">Notification</span>
+    </div>
+
+    <script>
+        const MATERIALS_DB = {
+            dragonScale: { name: '龍之鱗片', icon: '🐉', color: 'text-amber-400' },
+            titanCore: { name: '泰坦核心', icon: '⚙️', color: 'text-slate-300' },
+            darkCrystal: { name: '滅世魔晶', icon: '💎', color: 'text-purple-400' },
+            shadowEssence: { name: '影之精華', icon: '🌌', color: 'text-indigo-400' },
+            mysticRune: { name: '神秘符文', icon: '🔮', color: 'text-cyan-400' }
+        };
+
+        const CRAFT_RECIPES = [
+            {
+                id: 'dragonBlade', name: '屠龍寶刀', icon: '🗡️', desc: '巨龍之力凝結的神兵，大幅提升攻擊與暴擊。',
+                cost: { dragonScale: 3, mysticRune: 1 },
+                effectDesc: '+150 攻擊力 / +5% 暴擊率',
+                stats: { atk: 150, crit: 5 }
+            },
+            {
+                id: 'titanArmor', name: '泰坦神鎧', icon: '🛡️', desc: '泰坦核心打造的堅韌重甲，提供極高生命值。',
+                cost: { titanCore: 4, dragonScale: 2 },
+                effectDesc: '+1000 最大生命值',
+                stats: { hp: 1000 }
+            },
+            {
+                id: 'shadowDaggers', name: '影舞狂刃', icon: '🗡️', desc: '浸透影之精華的雙匕，提升攻速與吸血。',
+                cost: { shadowEssence: 4, mysticRune: 2 },
+                effectDesc: '+0.5 攻速 / +3% 吸血',
+                stats: { aspd: 0.5, lifesteal: 3 }
+            },
+            {
+                id: 'ruinRing', name: '滅世魔戒', icon: '💍', desc: '蘊含滅世魔晶的神秘戒指，全方位提升戰能力。',
+                cost: { darkCrystal: 3, dragonScale: 2, titanCore: 2 },
+                effectDesc: '+300 攻擊力 / +800 生命 / +8% 暴擊',
+                stats: { atk: 300, hp: 800, crit: 8 }
+            },
+            {
+                id: 'sageStone', name: '賢者符石', icon: '🔮', desc: '極度罕見的符文寶物，獲得額外金幣與吸血。',
+                cost: { mysticRune: 5, darkCrystal: 2 },
+                effectDesc: '+50% 金幣收益 / +5% 吸血',
+                stats: { wealth: 0.5, lifesteal: 5 }
+            }
+        ];
+
+        const BOSS_DATABASE = [
+            { id: 'b1', title: '狂暴領主', emoji: '👹', hpMult: 1.5, atkMult: 1.8, color: 'border-red-500 bg-red-950/80', skill: '狂暴重擊', skillDesc: '造成 2.5 倍物理暴擊' },
+            { id: 'b2', title: '鐵壁泰坦', emoji: '🗿', hpMult: 3.2, atkMult: 0.9, color: 'border-amber-500 bg-amber-950/80', skill: '護甲護盾', skillDesc: '賦予全隊 20% 生命護盾' },
+            { id: 'b3', title: '疾風影刃', emoji: '🥷', hpMult: 1.2, atkMult: 1.4, color: 'border-purple-500 bg-purple-950/80', skill: '影舞狂斬', skillDesc: '發動 3 連擊疾速刺殺' },
+            { id: 'b4', title: '滅世魔龍', emoji: '🐉', hpMult: 2.5, atkMult: 2.0, color: 'border-yellow-500 bg-yellow-950/80', skill: '滅世烈焰', skillDesc: '火焰吐息全屏轟炸' },
+            { id: 'b5', title: '深淵巨煞', emoji: '🐙', hpMult: 2.0, atkMult: 1.6, color: 'border-cyan-500 bg-cyan-950/80', skill: '深淵吸血', skillDesc: '偷取玩家生命治療自身' },
+            { id: 'b6', title: '機械暴君', emoji: '🤖', hpMult: 2.8, atkMult: 1.5, color: 'border-blue-500 bg-blue-950/80', skill: '過載死光', skillDesc: '高能死光毀滅衝擊' }
+        ];
+
+        // Hero Database (Base Stats)
+        const HEROES_DB = [
+            { id: 'h1', name: '平民', emoji: '🧑', hp: 100, atk: 10, aspd: 1.0, lifesteal: 0, unlockCost: 0, desc: '懷抱夢想的普通鄉民。' },
+            { id: 'h2', name: '劍士', emoji: '⚔️', hp: 250, atk: 35, aspd: 1.2, lifesteal: 2, unlockCost: 500, desc: '受過正規訓練的戰士，擁有微量吸血能力。' },
+            { id: 'h3', name: '忍者', emoji: '🥷', hp: 150, atk: 25, aspd: 3.0, lifesteal: 0, unlockCost: 2500, desc: '極致攻速，天下武功唯快不破。' },
+            { id: 'h4', name: '大魔導', emoji: '🧙‍♂️', hp: 120, atk: 200, aspd: 0.5, lifesteal: 5, unlockCost: 10000, desc: '施法緩慢，單發傷害高並附帶咒術吸血。' },
+            { id: 'h5', name: '機甲兵', emoji: '🤖', hp: 800, atk: 120, aspd: 1.5, lifesteal: 0, unlockCost: 50000, desc: '高科技產物，擁有堅固裝甲與重火力。' },
+            { id: 'h6', name: '龍騎士', emoji: '🐉', hp: 2000, atk: 500, aspd: 1.2, lifesteal: 8, unlockCost: 200000, desc: '傳說中的存在，擁有強大的龍血回復力。' },
+            { id: 'h7', name: '噬血伯爵', emoji: '🧛', hp: 1200, atk: 380, aspd: 1.8, lifesteal: 25, unlockCost: 800000, desc: '永夜主宰，擁有極高的暴擊與狂暴吸血能力！' }
+        ];
+
+        // Enemy & System Balancing
+        const CONFIG = {
+            maxASPD: 10.0, // Hard cap (0.1s interval)
+            baseCritChance: 5, 
+            baseCritMult: 2.0,
+            
+            baseEnemyHP: 50,
+            enemyHPMultiplier: 1.18, 
+            baseEnemyATK: 5,
+            enemyATKMultiplier: 1.15,
+            enemyASPD: 0.5, // 1 attack every 2s
+            
+            baseGoldDrop: 10,
+            goldMultiplier: 1.12,
+            
+            autoSaveInterval: 10000,
+            offlineGainRate: 0.25, 
+            clickDmgRatio: 0.5, 
+            
+            enemySprites: ['👺', '👹', '👻', '👽', '👾', '🎃', '🧟', '🧛', '🦖', '🦂'],
+            enemyNames: ['哥布林', '獸人', '幽靈', '外星人', '史萊姆', '南瓜怪', '殭屍', '吸血鬼', '暴龍', '巨蠍']
+        };
+
+        // Upgrade Definitions
+        const UPGRADES = {
+            atk: {
+                id: 'atk', icon: '⚔️', name: '鍛造武器', desc: '增加基礎攻擊力 (ATK)。',
+                baseCost: 20, costMult: 1.3, effect: (lvl) => lvl * 10, format: (v) => `+${Math.round(v)}`
+            },
+            hp: {
+                id: 'hp', icon: '❤️', name: '強化體能', desc: '增加最大生命值 (HP)。',
+                baseCost: 25, costMult: 1.3, effect: (lvl) => lvl * 50, format: (v) => `+${Math.round(v)}`
+            },
+            aspd: {
+                id: 'aspd', icon: '⚡', name: '敏捷訓練', desc: '提升攻擊速度 (SPD)。',
+                baseCost: 100, costMult: 1.5, effect: (lvl) => lvl * 0.1, format: (v) => `+${v.toFixed(1)}/s`
+            },
+            crit: {
+                id: 'crit', icon: '🎯', name: '弱點洞察', desc: '增加爆擊機率 (Crit%)。',
+                baseCost: 150, costMult: 1.4, effect: (lvl) => lvl * 1, format: (v) => `+${Math.round(v)}%`
+            },
+            lifesteal: {
+                id: 'lifesteal', icon: '🩸', name: '噬血術', desc: '造成傷害時按比例回復生命 (吸血%)。',
+                baseCost: 200, costMult: 1.6, effect: (lvl) => lvl * 1, format: (v) => `+${Math.round(v)}%`
+            },
+            wealth: {
+                id: 'wealth', icon: '💎', name: '賞金獵人', desc: '增加金幣掉落量。',
+                baseCost: 50, costMult: 1.4, effect: (lvl) => lvl * 0.1, format: (v) => `+${Math.round(v * 100)}%`
+            }
+        };
+
+        const defaultState = {
+            version: "1.4",
+            lastSaveTime: Date.now(),
+            gold: 0,
+            level: 1,
+            kills: 0,
+            killsInStage: 0,
+            dungeonLevel: 1, // 秘境等級
+            
+            unlockedHeroes: ['h1'],
+            equippedHeroId: 'h1',
+            
+            upgrades: { atk: { level: 0 }, hp: { level: 0 }, aspd: { level: 0 }, crit: { level: 0 }, lifesteal: { level: 0 }, wealth: { level: 0 } },
+            materials: { dragonScale: 0, titanCore: 0, darkCrystal: 0, shadowEssence: 0, mysticRune: 0 },
+            craftedItems: {}
+        };
+
+        let state = JSON.parse(JSON.stringify(defaultState));
+        let player = { maxHp: 0, hp: 0, atk: 0, aspd: 0, critChance: 0, lifesteal: 0, wealthMult: 1 };
+        let enemy = { maxHp: 0, hp: 0, atk: 0, isDead: false, isBoss: false };
+        let currentHeroData = null;
+        
+        let loops = { autoAttack: null, enemyAttack: null, autoSave: null };
+        let lastAttackTime = 0;
+        let lastEnemyAttackTime = 0;
+        let showDmgText = true;
+        let isInDungeon = false; // 是否在秘境中
+        let savedEnemyHp = 0;    // 進入秘境前儲存主線怪血量
+
+        // 多 Boss 聯軍狀態變數
+        let isInMultiBossMode = false;
+        let multiBosses = [];
+        let activeBossIndex = 0;
+        let ultCooldown = 0;
+        const ULT_MAX_CD = 10; // 必殺技冷卻 10 秒
+
+        const UI = {
+            gold: document.getElementById('gold-display'),
+            level: document.getElementById('level-display'),
+            kill: document.getElementById('kill-display'),
+            stageBg: document.getElementById('stage-bg-text'),
+            dps: document.getElementById('dps-display'),
+            
+            pFill: document.getElementById('player-hp-fill'),
+            pText: document.getElementById('player-hp-text'),
+            pSprite: document.getElementById('player-sprite'),
+            hName: document.getElementById('hero-name-display'),
+            sAtk: document.getElementById('stat-atk'),
+            sSpd: document.getElementById('stat-spd'),
+            sCrt: document.getElementById('stat-crt'),
+            
+            eFill: document.getElementById('enemy-hp-fill'),
+            eText: document.getElementById('enemy-hp-text'),
+            eSprite: document.getElementById('enemy-sprite'),
+            eName: document.getElementById('enemy-name'),
+            eContainer: document.getElementById('enemy-container'),
+            
+            multiBossContainer: document.getElementById('multi-boss-container'),
+            multiBossList: document.getElementById('multi-boss-list'),
+            btnMultiBoss: document.getElementById('btn-multi-boss'),
+            txtMultiBossBtn: document.getElementById('multi-boss-btn-text'),
+            
+            battleArea: document.getElementById('battle-area'),
+            
+            upgList: document.getElementById('tab-upgrades'),
+            heroList: document.getElementById('tab-heroes'),
+            craftList: document.getElementById('tab-craft'),
+            
+            tabBtnUpg: document.getElementById('tab-btn-upgrades'),
+            tabBtnHero: document.getElementById('tab-btn-heroes'),
+            tabBtnCraft: document.getElementById('tab-btn-craft'),
+            btnDungeon: document.getElementById('btn-dungeon'),
+            txtDungeonBtn: document.getElementById('dungeon-btn-text'),
+            
+            btnUlt: document.getElementById('btn-player-ult'),
+            ultCdBadge: document.getElementById('ult-cd-badge'),
+
+            toast: document.getElementById('toast'),
+            toastIcon: document.getElementById('toast-icon'),
+            toastMsg: document.getElementById('toast-msg'),
+            
+            modalOverlay: document.getElementById('modal-overlay'),
+            settingsModal: document.getElementById('settings-modal'),
+            offlineModal: document.getElementById('offline-modal'),
+            deathModal: document.getElementById('death-modal')
+        };
+
+        function formatNumber(num) {
+            return Math.floor(num).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+        }
+
+        function formatNumberShort(num) {
+            if (num >= 1e9) return (num / 1e9).toFixed(2) + 'B';
+            if (num >= 1e6) return (num / 1e6).toFixed(2) + 'M';
+            if (num >= 1e3) return (num / 1e3).toFixed(2) + 'K';
+            return Math.floor(num).toString();
+        }
+
+        function loadGame() {
+            try {
+                const saved = localStorage.getItem('idleFighterHeroesSave');
+                if (saved) {
+                    const parsed = JSON.parse(saved);
+                    state = { ...defaultState, ...parsed };
+                    
+                    state.unlockedHeroes = parsed.unlockedHeroes || ['h1'];
+                    if (!state.unlockedHeroes.includes(state.equippedHeroId)) state.equippedHeroId = state.unlockedHeroes[0];
+                    if (state.dungeonLevel === undefined) state.dungeonLevel = 1;
+                    if (!state.materials) state.materials = { ...defaultState.materials };
+                    if (!state.craftedItems) state.craftedItems = {};
+                    
+                    for (const key in defaultState.upgrades) {
+                        if (parsed.upgrades && parsed.upgrades[key]) {
+                            state.upgrades[key] = { ...defaultState.upgrades[key], ...parsed.upgrades[key] };
+                        }
+                    }
+                    calculateOfflineProgress();
+                }
+            } catch (e) {
+                console.error("Save corrupted:", e);
+                state = JSON.parse(JSON.stringify(defaultState));
+            }
+            
+            const savedSettings = localStorage.getItem('idleFighterHeroesSettings');
+            if(savedSettings) {
+                showDmgText = JSON.parse(savedSettings).showDmgText ?? true;
+                document.getElementById('toggle-dmg-text').checked = showDmgText;
+            }
+            
+            calculatePlayerStats();
+            player.hp = player.maxHp; 
+            updateUI();
+            renderUpgrades();
+            renderHeroes();
+            renderCrafting();
+            spawnEnemy();
+            startGameLoop();
+            
+            showToast('遊戲載入成功', '✅');
+        }
+
+        function saveGame(manual = false) {
+            state.lastSaveTime = Date.now();
+            localStorage.setItem('idleFighterHeroesSave', JSON.stringify(state));
+            localStorage.setItem('idleFighterHeroesSettings', JSON.stringify({ showDmgText }));
+            if (manual) showToast('進度已儲存', '💾');
+        }
+
+        function calculateOfflineProgress() {
+            const now = Date.now();
+            const timeDiffMin = Math.floor((now - state.lastSaveTime) / 60000);
+            
+            if (timeDiffMin > 1) {
+                calculatePlayerStats(); 
+                
+                const attacksPerMin = player.aspd * 60;
+                const expectedDmgPerMin = attacksPerMin * player.atk * (1 + (player.critChance/100)*(CONFIG.baseCritMult-1));
+                const avgEnemyHp = CONFIG.baseEnemyHP * Math.pow(CONFIG.enemyHPMultiplier, state.level - 1);
+                const avgGoldDrop = Math.floor(CONFIG.baseGoldDrop * Math.pow(CONFIG.goldMultiplier, state.level - 1) * player.wealthMult);
+                
+                const killsPerMin = expectedDmgPerMin / avgEnemyHp;
+                const effectiveTimeMin = Math.min(timeDiffMin, 24 * 60); 
+                
+                let goldEarned = Math.floor(killsPerMin * avgGoldDrop * effectiveTimeMin * CONFIG.offlineGainRate);
+                
+                if (goldEarned > 0) {
+                    showModal('offline');
+                    
+                    let timeStr = `${effectiveTimeMin} 分鐘`;
+                    if(effectiveTimeMin > 60) timeStr = `${Math.floor(effectiveTimeMin/60)} 小時 ${effectiveTimeMin%60} 分鐘`;
+                    
+                    document.getElementById('offline-time').innerText = timeStr;
+                    document.getElementById('offline-gold').innerText = formatNumber(goldEarned);
+                    
+                    document.getElementById('btn-claim-offline').onclick = () => {
+                        addGold(goldEarned);
+                        hideModal('offline');
+                        document.getElementById('btn-claim-offline').onclick = null;
+                    };
+                }
+            }
+            state.lastSaveTime = now;
+        }
+
+        function calculatePlayerStats() {
+            currentHeroData = HEROES_DB.find(h => h.id === state.equippedHeroId);
+            
+            player.atk = currentHeroData.atk + UPGRADES.atk.effect(state.upgrades.atk.level);
+            player.maxHp = currentHeroData.hp + UPGRADES.hp.effect(state.upgrades.hp.level);
+            
+            let rawAspd = currentHeroData.aspd + UPGRADES.aspd.effect(state.upgrades.aspd.level);
+            player.critChance = CONFIG.baseCritChance + UPGRADES.crit.effect(state.upgrades.crit.level);
+            player.lifesteal = (currentHeroData.lifesteal || 0) + UPGRADES.lifesteal.effect(state.upgrades.lifesteal.level);
+            player.wealthMult = 1 + UPGRADES.wealth.effect(state.upgrades.wealth.level);
+
+            // 加上裝備鍛造加成
+            CRAFT_RECIPES.forEach(recipe => {
+                const count = state.craftedItems[recipe.id] || 0;
+                if (count > 0) {
+                    if (recipe.stats.atk) player.atk += recipe.stats.atk * count;
+                    if (recipe.stats.hp) player.maxHp += recipe.stats.hp * count;
+                    if (recipe.stats.aspd) rawAspd += recipe.stats.aspd * count;
+                    if (recipe.stats.crit) player.critChance += recipe.stats.crit * count;
+                    if (recipe.stats.lifesteal) player.lifesteal += recipe.stats.lifesteal * count;
+                    if (recipe.stats.wealth) player.wealthMult += recipe.stats.wealth * count;
+                }
+            });
+
+            player.aspd = Math.min(rawAspd, CONFIG.maxASPD);
+            
+            UI.pSprite.innerText = currentHeroData.emoji;
+            UI.hName.innerText = currentHeroData.name;
+            UI.sAtk.innerText = formatNumberShort(player.atk);
+            if(UI.sSpd) UI.sSpd.innerText = player.aspd.toFixed(1);
+            if(UI.sCrt) UI.sCrt.innerText = player.critChance;
+            const sLifesteal = document.getElementById('stat-lifesteal');
+            if(sLifesteal) sLifesteal.innerText = player.lifesteal;
+            
+            const dps = (player.atk * (1 + (player.critChance/100) * (CONFIG.baseCritMult - 1))) * player.aspd;
+            UI.dps.innerText = formatNumberShort(dps);
+            
+            if(player.hp > player.maxHp) player.hp = player.maxHp;
+            updatePlayerHpBar();
+        }
+
+        function playerAttack(isManual = false) {
+            if (player.hp <= 0) return;
+
+            const isCrit = Math.random() * 100 < player.critChance;
+            let dmg = player.atk * (isCrit ? CONFIG.baseCritMult : 1);
+            dmg = Math.floor(dmg * (0.9 + Math.random() * 0.2));
+
+            triggerAnim(UI.pSprite, 'anim-attack');
+
+            let dealDamage = 0;
+
+            if (isInMultiBossMode) {
+                const targetBoss = multiBosses[activeBossIndex];
+                if (targetBoss && !targetBoss.isDead) {
+                    dealDamage = Math.min(targetBoss.hp, dmg);
+                    targetBoss.hp -= dmg;
+
+                    if (targetBoss.hp <= 0) {
+                        targetBoss.hp = 0;
+                        targetBoss.isDead = true;
+                        const nextBossIdx = multiBosses.findIndex(b => !b.isDead);
+                        if (nextBossIdx !== -1) activeBossIndex = nextBossIdx;
+                    }
+
+                    renderMultiBossSquadUI();
+
+                    const allDead = multiBosses.every(b => b.isDead);
+                    if (allDead) enemyKilled();
+                }
+            } else {
+                if (enemy.isDead) return;
+                triggerAnim(UI.eSprite, 'anim-hit');
+
+                dealDamage = Math.min(enemy.hp, dmg);
+                enemy.hp -= dmg;
+
+                if (showDmgText) {
+                    const textClass = isCrit ? 'dmg-text crit-text' : 'dmg-text';
+                    const label = isCrit ? `💥 -${formatNumberShort(dmg)}` : `-${formatNumberShort(dmg)}`;
+                    spawnFloatingText(UI.eSprite, label, textClass);
+                }
+
+                if (enemy.hp <= 0) {
+                    enemy.hp = 0;
+                    enemyKilled();
+                } else {
+                    updateEnemyHpBar();
+                }
+            }
+
+            // 吸血 (Lifesteal) 觸發機制
+            if (player.lifesteal > 0 && dealDamage > 0 && player.hp < player.maxHp) {
+                const healAmt = Math.max(1, Math.floor(dealDamage * (player.lifesteal / 100)));
+                healPlayer(healAmt);
+            }
+        }
+        function triggerPlayerUlt() {
+            if (ultCooldown > 0 || player.hp <= 0) return;
+
+            ultCooldown = ULT_MAX_CD;
+            updateUltButtonUI();
+
+            triggerAnim(UI.pSprite, 'anim-attack');
+            
+            const ultDmg = Math.floor(player.atk * 6 * (1 + player.critChance / 50));
+            let totalUltDamageDealt = 0;
+
+            if (isInMultiBossMode) {
+                multiBosses.forEach((b, idx) => {
+                    if (!b.isDead) {
+                        const dealDmg = Math.min(b.hp, ultDmg);
+                        b.hp -= ultDmg;
+                        totalUltDamageDealt += dealDmg;
+                        if (b.hp <= 0) {
+                            b.hp = 0;
+                            b.isDead = true;
+                        }
+                    }
+                });
+
+                showToast(`💥 必殺技！對全體 BOSS 造成 ${formatNumberShort(ultDmg)} 點重創！`, '⚡');
+                
+                const allDead = multiBosses.every(b => b.isDead);
+                if (allDead) {
+                    enemyKilled();
+                } else {
+                    if (multiBosses[activeBossIndex]?.isDead) {
+                        activeBossIndex = multiBosses.findIndex(b => !b.isDead);
+                    }
+                    renderMultiBossSquadUI();
+                }
+            } else {
+                totalUltDamageDealt = Math.min(enemy.hp, ultDmg);
+                enemy.hp -= ultDmg;
+                triggerAnim(UI.eSprite, 'anim-hit');
+                spawnFloatingText(UI.eSprite, `💥 -${formatNumberShort(ultDmg)}`, 'dmg-text crit-text');
+                if (enemy.hp <= 0) enemyKilled();
+                else updateEnemyHpBar();
+            }
+
+            // 必殺技吸血 (Lifesteal) 觸發
+            if (player.lifesteal > 0 && totalUltDamageDealt > 0 && player.hp < player.maxHp) {
+                const ultHealAmt = Math.max(1, Math.floor(totalUltDamageDealt * (player.lifesteal / 100)));
+                healPlayer(ultHealAmt);
+            }
+
+            // 開始必殺技冷卻倒數
+            const cdTimer = setInterval(() => {
+                ultCooldown--;
+                updateUltButtonUI();
+                if (ultCooldown <= 0) {
+                    clearInterval(cdTimer);
+                }
+            }, 1000);
+        }
+
+        function updateUltButtonUI() {
+            if (!UI.btnUlt) return;
+            if (ultCooldown > 0) {
+                UI.btnUlt.classList.add('opacity-50', 'pointer-events-none');
+                if (UI.ultCdBadge) UI.ultCdBadge.innerText = `${ultCooldown}s`;
+            } else {
+                UI.btnUlt.classList.remove('opacity-50', 'pointer-events-none');
+                if (UI.ultCdBadge) UI.ultCdBadge.innerText = '就緒';
+            }
+        }
+
+        function spawnEnemy() {
+            lastEnemyAttackTime = Date.now();
+
+            if (isInMultiBossMode) {
+                initMultiBossSquad();
+                startEnemyAttack();
+                return;
+            }
+
+            enemy.isDead = false;
+            let stageLevel = isInDungeon ? state.dungeonLevel * 5 : state.level;
+            
+            const reqKills = 10 + Math.floor(state.level / 5) * 2;
+            enemy.isBoss = !isInDungeon && (state.killsInStage >= reqKills - 1 || state.level % 5 === 0);
+
+            const hpMult = enemy.isBoss ? 4.5 : 1.0;
+            const atkMult = enemy.isBoss ? 1.8 : 1.0;
+
+            enemy.maxHp = Math.floor(CONFIG.baseEnemyHP * Math.pow(CONFIG.enemyHPMultiplier, stageLevel - 1) * hpMult);
+            enemy.hp = enemy.maxHp;
+            enemy.atk = Math.floor(CONFIG.baseEnemyATK * Math.pow(CONFIG.enemyATKMultiplier, stageLevel - 1) * atkMult);
+
+            const idx = (stageLevel - 1) % CONFIG.enemySprites.length;
+            let sprite = CONFIG.enemySprites[idx];
+            let name = CONFIG.enemyNames[idx];
+
+            if (enemy.isBoss) {
+                sprite = '👹';
+                name = `👑 ${name} 領主`;
+            } else if (isInDungeon) {
+                sprite = '🔮';
+                name = `[秘境] 守護者 Lv.${state.dungeonLevel}`;
+            }
+
+            UI.eSprite.innerText = sprite;
+            UI.eName.innerText = name;
+            UI.eSprite.classList.remove('hidden');
+            UI.eContainer.classList.remove('hidden');
+
+            updateEnemyHpBar();
+            triggerAnim(UI.eSprite, 'anim-spawn');
+
+            if (isInDungeon) {
+                mutateDungeonBossAI();
+            }
+
+            // 確保新怪物生成時重新開啟攻擊循環
+            startEnemyAttack();
+        }
+
+        function initMultiBossSquad() {
+            multiBosses = [];
+            const availableBosses = [...BOSS_DATABASE].sort(() => 0.5 - Math.random()).slice(0, 3);
+            const stageLevel = state.level;
+
+            availableBosses.forEach((template) => {
+                const baseHp = Math.floor(CONFIG.baseEnemyHP * Math.pow(CONFIG.enemyHPMultiplier, stageLevel) * template.hpMult * 3);
+                const baseAtk = Math.floor(CONFIG.baseEnemyATK * Math.pow(CONFIG.enemyATKMultiplier, stageLevel) * template.atkMult * 1.2);
+                
+                multiBosses.push({
+                    id: template.id,
+                    name: template.title,
+                    emoji: template.emoji,
+                    maxHp: baseHp,
+                    hp: baseHp,
+                    atk: baseAtk,
+                    color: template.color,
+                    skill: template.skill,
+                    skillDesc: template.skillDesc,
+                    energy: 0,
+                    maxEnergy: 5,
+                    isDead: false
+                });
+            });
+
+            activeBossIndex = 0;
+            renderMultiBossSquadUI();
+        }
+
+        function renderMultiBossSquadUI() {
+            if (!UI.multiBossList) return;
+            UI.multiBossList.innerHTML = '';
+            multiBosses.forEach((b, idx) => {
+                const isActive = idx === activeBossIndex && !b.isDead;
+                const pct = Math.max(0, (b.hp / b.maxHp) * 100);
+                
+                const card = document.createElement('div');
+                card.className = `flex-1 p-2 rounded-lg border ${b.color} flex flex-col items-center gap-1 transition-all ${isActive ? 'ring-2 ring-yellow-400 scale-105' : 'opacity-70'} ${b.isDead ? 'grayscale opacity-30' : ''}`;
+                
+                card.innerHTML = `
+                    <div class="text-2xl md:text-3xl">${b.emoji}</div>
+                    <div class="text-[10px] md:text-xs font-bold text-white truncate max-w-[80px]">${b.name}</div>
+                    <div class="w-full bg-slate-900 rounded-full h-2 border border-slate-700 overflow-hidden">
+                        <div class="bg-red-500 h-full transition-all" style="width: ${pct}%"></div>
+                    </div>
+                    <div class="text-[9px] text-slate-300 font-mono">${Math.ceil(b.hp)}/${b.maxHp}</div>
+                    <div class="text-[9px] text-yellow-300 bg-black/40 px-1 rounded">⚡ ${b.energy}/${b.maxEnergy}</div>
+                `;
+                
+                if (!b.isDead) {
+                    card.onclick = () => {
+                        activeBossIndex = idx;
+                        renderMultiBossSquadUI();
+                    };
+                }
+                
+                UI.multiBossList.appendChild(card);
+            });
+        }
+
+        function enemyAttack() {
+            if (player.hp <= 0) return;
+
+            if (isInMultiBossMode) {
+                const livingBosses = multiBosses.filter(b => !b.isDead);
+                if (livingBosses.length === 0) return;
+
+                const attackingBoss = livingBosses[Math.floor(Math.random() * livingBosses.length)];
+                attackingBoss.energy++;
+
+                if (attackingBoss.energy >= attackingBoss.maxEnergy) {
+                    attackingBoss.energy = 0;
+                    const skillDmg = Math.floor(attackingBoss.atk * 2.2);
+                    player.hp -= skillDmg;
+                    showToast(`⚠️ ${attackingBoss.name} 發動【${attackingBoss.skill}】！`, '👹');
+                    triggerAnim(UI.pSprite, 'anim-player-hit');
+                    spawnFloatingText(UI.pSprite, `⚡ -${formatNumberShort(skillDmg)}`, 'dmg-text crit-text');
+                } else {
+                    const normalDmg = Math.floor(attackingBoss.atk * (0.8 + Math.random() * 0.4));
+                    player.hp -= normalDmg;
+                    triggerAnim(UI.pSprite, 'anim-player-hit');
+                    if (showDmgText) spawnFloatingText(UI.pSprite, `-${formatNumberShort(normalDmg)}`, 'dmg-text');
+                }
+                renderMultiBossSquadUI();
+            } else {
+                if (enemy.isDead) return;
+                const normalDmg = Math.floor(enemy.atk * (0.8 + Math.random() * 0.4));
+                player.hp -= normalDmg;
+                triggerAnim(UI.pSprite, 'anim-player-hit');
+                if (showDmgText) spawnFloatingText(UI.pSprite, `-${formatNumberShort(normalDmg)}`, 'dmg-text');
+            }
+
+            if (player.hp <= 0) {
+                player.hp = 0;
+                playerDied();
+            } else {
+                updatePlayerHpBar();
+            }
+        }
+
+        function healPlayer(amount) {
+            player.hp = Math.min(player.maxHp, player.hp + amount);
+            updatePlayerHpBar();
+            if (showDmgText) spawnFloatingText(UI.pSprite, `+${formatNumberShort(amount)}`, 'dmg-text heal-text');
+        }
+
+        function dropBossLoot() {
+            const matKeys = Object.keys(MATERIALS_DB);
+            const dropped = [];
+            const dropCount = Math.floor(Math.random() * 2) + 1; // 掉落 1~2 種材料
+
+            for (let i = 0; i < dropCount; i++) {
+                const randomKey = matKeys[Math.floor(Math.random() * matKeys.length)];
+                const amount = Math.floor(Math.random() * 2) + 1;
+                state.materials[randomKey] = (state.materials[randomKey] || 0) + amount;
+                dropped.push(`${MATERIALS_DB[randomKey].icon} +${amount}`);
+            }
+
+            if (dropped.length > 0) {
+                spawnFloatingText(UI.eSprite, `📦 ${dropped.join(' ')}`, 'gold-text');
+                showToast(`擊敗 BOSS！獲得戰利品：${dropped.join(' ')}`, '🎁');
+            }
+            renderCrafting();
+        }
+
+        function enemyKilled() {
+            enemy.isDead = true;
+            if (loops.enemyAttack) clearInterval(loops.enemyAttack);
+            
+            if (isInMultiBossMode) {
+                // 多 BOSS 聯軍勝利掉落
+                dropBossLoot();
+                dropBossLoot(); // 雙倍掉落
+                const baseGold = Math.floor(CONFIG.baseGoldDrop * Math.pow(CONFIG.goldMultiplier, state.level));
+                const hugeReward = Math.max(1, Math.floor(baseGold * player.wealthMult * 80));
+                addGold(hugeReward);
+
+                showToast(`成功殲滅多 BOSS 聯軍陣容！獲得特級賞金與豐厚掉落！`, '👹');
+                toggleMultiBossMode();
+                return;
+            }
+
+            if (isInDungeon) {
+                // 秘境通關掉落
+                dropBossLoot();
+                const baseGold = Math.floor(CONFIG.baseGoldDrop * Math.pow(CONFIG.goldMultiplier, state.level));
+                const hugeReward = Math.max(1, Math.floor(baseGold * player.wealthMult * 50 * state.dungeonLevel));
+                addGold(hugeReward);
+                spawnFloatingText(UI.eSprite, `+${formatNumberShort(hugeReward)} 💎`, 'gold-text');
+                showToast(`秘境 Lv.${state.dungeonLevel} 討伐成功！獲得鉅額賞金與材料！`, '🔮');
+                
+                state.dungeonLevel++;
+                toggleDungeon();
+            } else {
+                // 主線擊殺
+                if (enemy.isBoss) {
+                    dropBossLoot();
+                }
+
+                const baseGold = Math.floor(CONFIG.baseGoldDrop * Math.pow(CONFIG.goldMultiplier, state.level - 1));
+                let rewardMult = enemy.isBoss ? 10 : 1;
+                const goldEarned = Math.max(1, Math.floor(baseGold * player.wealthMult * rewardMult));
+                
+                addGold(goldEarned);
+                spawnFloatingText(UI.eSprite, `+${formatNumberShort(goldEarned)} 💰`, 'gold-text');
+                
+                UI.eSprite.style.opacity = '0';
+                
+                state.kills++;
+                state.killsInStage++;
+                
+                const reqKills = enemy.isBoss ? 1 : (10 + Math.floor(state.level / 5) * 2);
+                
+                if (state.killsInStage >= reqKills) {
+                    state.level++;
+                    state.killsInStage = 0;
+                    
+                    let healPct = enemy.isBoss ? 0.5 : 0.2;
+                    healPlayer(Math.floor(player.maxHp * healPct));
+                    
+                    if(enemy.isBoss) {
+                        showToast(`擊破強敵！挺進第 ${state.level} 關!`, '🎉');
+                    } else {
+                        showToast(`突破至第 ${state.level} 關!`, '🚀');
+                    }
+                }
+                
+                updateUI();
+                setTimeout(() => {
+                    UI.eSprite.style.opacity = '1';
+                    spawnEnemy();
+                }, 400);
+            }
+        }
+
+        function toggleMultiBossMode() {
+            if (player.hp <= 0) return;
+
+            if(isInDungeon) toggleDungeon(); // 若在秘境先關閉秘境
+
+            isInMultiBossMode = !isInMultiBossMode;
+            stopGameLoops();
+
+            if (isInMultiBossMode) {
+                savedEnemyHp = enemy.hp;
+                UI.eContainer.classList.add('hidden');
+                UI.multiBossContainer.classList.remove('hidden');
+                UI.multiBossContainer.classList.add('flex');
+                UI.stageBg.innerText = "BOSS RAID";
+                UI.txtMultiBossBtn.innerText = "離開聯軍";
+                UI.btnMultiBoss.classList.replace('bg-red-800/90', 'bg-slate-700/90');
+            } else {
+                UI.multiBossContainer.classList.add('hidden');
+                UI.multiBossContainer.classList.remove('flex');
+                UI.eContainer.classList.remove('hidden');
+                UI.stageBg.innerText = state.level;
+                UI.txtMultiBossBtn.innerText = "多BOSS聯軍";
+                UI.btnMultiBoss.classList.replace('bg-slate-700/90', 'bg-red-800/90');
+            }
+
+            updateUI();
+            spawnEnemy();
+            startGameLoop();
+        }
+
+        function playerDied() {
+            player.hp = 0;
+            updatePlayerHpBar();
+            stopGameLoops();
+            if (isInDungeon) toggleDungeon();
+            if (isInMultiBossMode) toggleMultiBossMode();
+            if (state.level > 1) state.level--;
+            state.killsInStage = 0;
+            updateUI();
+            showModal('death');
+        }
+
+        function toggleDungeon() {
+            if (player.hp <= 0) return;
+            isInDungeon = !isInDungeon;
+            stopGameLoops();
+
+            if (isInDungeon) {
+                savedEnemyHp = enemy.hp;
+                UI.stageBg.innerText = `DUNGEON ${state.dungeonLevel}`;
+                UI.txtDungeonBtn.innerText = "離開秘境";
+                UI.btnDungeon.classList.replace('bg-purple-700/80', 'bg-slate-700/90');
+            } else {
+                UI.stageBg.innerText = state.level;
+                UI.txtDungeonBtn.innerText = "秘境挑戰";
+                UI.btnDungeon.classList.replace('bg-slate-700/90', 'bg-purple-700/80');
+            }
+            updateUI();
+            spawnEnemy();
+            startGameLoop();
+        }
+
+        function renderCrafting() {
+            if (!UI.craftList) return;
+            UI.craftList.innerHTML = '';
+
+            // 材料倉庫 Header
+            const matContainer = document.createElement('div');
+            matContainer.className = 'bg-slate-950 p-2.5 rounded-lg border border-slate-700 mb-3';
+            matContainer.innerHTML = `<div class="text-xs font-bold text-slate-300 mb-1.5 flex items-center justify-between">
+                <span>🎒 BOSS 戰利品背包</span>
+                <span class="text-[10px] text-slate-400">挑戰 BOSS 或秘境可獲得材料</span>
+            </div>`;
+
+            const matGrid = document.createElement('div');
+            matGrid.className = 'grid grid-cols-3 gap-1.5 text-xs';
+            
+            Object.keys(MATERIALS_DB).forEach(key => {
+                const mat = MATERIALS_DB[key];
+                const count = state.materials[key] || 0;
+                matGrid.innerHTML += `
+                    <div class="bg-slate-900 px-2 py-1 rounded border border-slate-800 flex items-center justify-between">
+                        <span>${mat.icon} ${mat.name}</span>
+                        <span class="font-mono font-bold ${mat.color}">${count}</span>
+                    </div>
+                `;
+            });
+            matContainer.appendChild(matGrid);
+            UI.craftList.appendChild(matContainer);
+
+            // 鍛造配方列表
+            CRAFT_RECIPES.forEach(recipe => {
+                const ownedCount = state.craftedItems[recipe.id] || 0;
+                let canCraft = true;
+
+                let reqHtml = '';
+                Object.keys(recipe.cost).forEach(matKey => {
+                    const reqAmt = recipe.cost[matKey];
+                    const currentAmt = state.materials[matKey] || 0;
+                    const mat = MATERIALS_DB[matKey];
+                    const satisfied = currentAmt >= reqAmt;
+                    if (!satisfied) canCraft = false;
+
+                    reqHtml += `<span class="${satisfied ? 'text-green-400' : 'text-red-400'} mr-2">${mat.icon} ${currentAmt}/${reqAmt}</span>`;
+                });
+
+                const card = document.createElement('div');
+                card.className = `p-3 rounded-lg border ${canCraft ? 'bg-slate-800 border-slate-600 hover:border-yellow-500' : 'bg-slate-900 border-slate-800'} transition-all`;
+
+                card.innerHTML = `
+                    <div class="flex items-start gap-3">
+                        <div class="text-3xl bg-slate-950 p-2 rounded-lg border border-slate-700 flex-shrink-0">${recipe.icon}</div>
+                        <div class="flex-1">
+                            <div class="flex justify-between items-center">
+                                <span class="font-bold text-slate-200 text-sm">${recipe.name}</span>
+                                ${ownedCount > 0 ? `<span class="text-[10px] bg-yellow-600/30 text-yellow-300 px-2 py-0.5 rounded border border-yellow-500/50">已鍛造 x${ownedCount}</span>` : ''}
+                            </div>
+                            <div class="text-[11px] text-slate-400 mt-0.5">${recipe.desc}</div>
+                            <div class="text-xs font-bold text-green-400 mt-1">✨ ${recipe.effectDesc}</div>
+                            <div class="text-[10px] font-mono mt-2 bg-slate-950 p-1.5 rounded flex flex-wrap items-center">
+                                <span class="text-slate-400 mr-2">需求材料:</span> ${reqHtml}
+                            </div>
+                        </div>
+                    </div>
+                    <button class="w-full mt-2.5 py-1.5 text-xs font-bold rounded transition-all ${canCraft ? 'bg-yellow-600 hover:bg-yellow-500 text-white shadow-lg shadow-yellow-900/30 active:scale-95' : 'bg-slate-800 text-slate-500 cursor-not-allowed'}">
+                        ${ownedCount > 0 ? '🛠️ 再次鍛造 (強化效能)' : '⚒️ 鍛造神兵'}
+                    </button>
+                `;
+
+                if (canCraft) {
+                    card.querySelector('button').onclick = () => craftItem(recipe.id);
+                }
+
+                UI.craftList.appendChild(card);
+            });
+        }
+
+        function craftItem(recipeId) {
+            const recipe = CRAFT_RECIPES.find(r => r.id === recipeId);
+            if (!recipe) return;
+
+            // 扣除材料
+            Object.keys(recipe.cost).forEach(matKey => {
+                state.materials[matKey] -= recipe.cost[matKey];
+            });
+
+            state.craftedItems[recipeId] = (state.craftedItems[recipeId] || 0) + 1;
+
+            calculatePlayerStats();
+            renderCrafting();
+            showToast(`成功鍛造神兵：${recipe.name}！`, '⚒️');
+        }
+
+        // Tab Switching Logic Update
+        UI.tabBtnUpg.addEventListener('click', () => {
+            UI.upgList.style.display = 'block'; UI.heroList.style.display = 'none'; UI.craftList.style.display = 'none';
+            UI.tabBtnUpg.className = 'flex-1 py-2.5 font-bold text-blue-400 border-b-2 border-blue-500 bg-slate-800/80 transition-colors flex justify-center items-center gap-1';
+            UI.tabBtnHero.className = 'flex-1 py-2.5 font-bold text-slate-500 border-b-2 border-transparent hover:bg-slate-800/50 transition-colors flex justify-center items-center gap-1';
+            UI.tabBtnCraft.className = 'flex-1 py-2.5 font-bold text-slate-500 border-b-2 border-transparent hover:bg-slate-800/50 transition-colors flex justify-center items-center gap-1';
+        });
+        
+        UI.tabBtnHero.addEventListener('click', () => {
+            UI.upgList.style.display = 'none'; UI.heroList.style.display = 'block'; UI.craftList.style.display = 'none';
+            UI.tabBtnHero.className = 'flex-1 py-2.5 font-bold text-blue-400 border-b-2 border-blue-500 bg-slate-800/80 transition-colors flex justify-center items-center gap-1';
+            UI.tabBtnUpg.className = 'flex-1 py-2.5 font-bold text-slate-500 border-b-2 border-transparent hover:bg-slate-800/50 transition-colors flex justify-center items-center gap-1';
+            UI.tabBtnCraft.className = 'flex-1 py-2.5 font-bold text-slate-500 border-b-2 border-transparent hover:bg-slate-800/50 transition-colors flex justify-center items-center gap-1';
+        });
+
+        UI.tabBtnCraft.addEventListener('click', () => {
+            UI.upgList.style.display = 'none'; UI.heroList.style.display = 'none'; UI.craftList.style.display = 'block';
+            UI.tabBtnCraft.className = 'flex-1 py-2.5 font-bold text-yellow-400 border-b-2 border-yellow-500 bg-slate-800/80 transition-colors flex justify-center items-center gap-1';
+            UI.tabBtnUpg.className = 'flex-1 py-2.5 font-bold text-slate-500 border-b-2 border-transparent hover:bg-slate-800/50 transition-colors flex justify-center items-center gap-1';
+            UI.tabBtnHero.className = 'flex-1 py-2.5 font-bold text-slate-500 border-b-2 border-transparent hover:bg-slate-800/50 transition-colors flex justify-center items-center gap-1';
+        });
+
+        let isAiCommentating = false;
+        async function fetchWithRetry(url, options, retries = 3, delay = 1000) {
+            for (let i = 0; i < retries; i++) {
+                try {
+                    const res = await fetch(url, options);
+                    if (res.ok) return res;
+                } catch (e) {
+                    if (i === retries - 1) throw e;
+                }
+                await new Promise(r => setTimeout(r, delay));
+            }
+            throw new Error("API Call failed");
+        }
+
+        async function requestAICommentary() {
+            if (isAiCommentating) return;
+            isAiCommentating = true;
+            const btnText = document.querySelector('#btn-ai-comment span');
+            if(btnText) btnText.innerText = 'AI 思考中...';
+
+            const apiKey = "";
+            if (!apiKey) {
+                showAIBroadcast("🎙️ AI 賽評：「雙方你來我往，戰況十分激烈！英雄招式凌厲，敵人咬牙苦撐！」");
+                isAiCommentating = false;
+                if(btnText) btnText.innerText = 'AI 戰況解說';
+                return;
+            }
+
+            const prompt = `你是一位熱血的電競賽評。請用繁體中文簡短用兩句話（40字內）講評當前戰況：英雄 HP ${Math.ceil(player.hp)}/${player.maxHp}，關卡 Lv.${state.level}，敵人 HP ${Math.ceil(enemy.hp)}/${enemy.maxHp}。`;
+            const payload = { contents: [{ parts: [{ text: prompt }] }] };
+            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent?key=${apiKey}`;
+
+            try {
+                const response = await fetchWithRetry(apiUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                const result = await response.json();
+                if (result.candidates && result.candidates.length > 0) {
+                    const text = result.candidates[0].content.parts[0].text;
+                    showAIBroadcast(text);
+                } else {
+                    showAIBroadcast("AI 賽評喝水去了，暫時無法播報！");
+                }
+            } catch(e) {
+                console.error(e);
+                showAIBroadcast("📡 AI 賽評連線中斷！");
+            } finally {
+                isAiCommentating = false;
+                if(btnText) btnText.innerText = 'AI 戰況解說';
+            }
+        }
+
+        function showAIBroadcast(text) {
+            const panel = document.getElementById('ai-broadcast-panel');
+            const textBox = document.getElementById('ai-broadcast-text');
+            if(!panel || !textBox) return;
+            
+            textBox.innerText = text.replace(/["*]/g, ''); 
+            
+            panel.classList.remove('-translate-y-full', 'opacity-0');
+            panel.classList.add('translate-y-0', 'opacity-100');
+            
+            setTimeout(() => {
+                panel.classList.remove('translate-y-0', 'opacity-100');
+                panel.classList.add('-translate-y-full', 'opacity-0');
+            }, 6000); 
+        }
+
+        async function mutateDungeonBossAI() {
+            const apiKey = ""; // <--- 您可以在這裡填入您的 Gemini API Key
+            if (!apiKey) return; // 沒 Key 就不執行突變
+
+            const prompt = "Please generate a unique, fantasy boss name in Traditional Chinese and a matching single emoji. Make it sound extremely powerful, dangerous, and epic (e.g. 虛空吞噬者, 煉獄魔龍, 混沌核心).";
+            const payload = {
+                contents: [{ parts: [{ text: prompt }] }],
+                generationConfig: {
+                    responseMimeType: "application/json",
+                    responseSchema: {
+                        type: "OBJECT",
+                        properties: { name: { type: "STRING" }, emoji: { type: "STRING" } },
+                        required: ["name", "emoji"]
+                    }
+                }
+            };
+            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent?key=${apiKey}`;
+            
+            try {
+                const response = await fetchWithRetry(apiUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                const result = await response.json();
+                
+                if (result.candidates && result.candidates.length > 0) {
+                    const jsonText = result.candidates[0].content.parts[0].text;
+                    const aiData = JSON.parse(jsonText);
+                    
+                    if (isInDungeon && !enemy.isDead) {
+                        UI.eSprite.innerText = aiData.emoji;
+                        UI.eName.innerText = `[AI 突變] ${aiData.name} Lv.${state.dungeonLevel}`;
+                        UI.eName.classList.add('text-fuchsia-300');
+                        spawnFloatingText(UI.eSprite, '⚠️ AI 形態突變!', 'crit-text');
+                    }
+                }
+            } catch(e) {
+                console.error("AI Boss generation failed", e);
+            }
+        }
+
+        function startAutoAttack() {
+            if (loops.autoAttack) clearInterval(loops.autoAttack);
+            const intMs = 1000 / player.aspd;
+            loops.autoAttack = setInterval(() => {
+                const now = Date.now();
+                if (now - lastAttackTime >= intMs - 50) {
+                    playerAttack(false);
+                    lastAttackTime = now;
+                }
+            }, 50); 
+        }
+        
+        function startEnemyAttack() {
+            if (loops.enemyAttack) clearInterval(loops.enemyAttack);
+            const intMs = 1000 / CONFIG.enemyASPD;
+            loops.enemyAttack = setInterval(() => {
+                const now = Date.now();
+                if (now - lastEnemyAttackTime >= intMs - 50 && !enemy.isDead) {
+                    enemyAttack();
+                    lastEnemyAttackTime = now;
+                }
+            }, 100);
+        }
+
+        function startGameLoop() {
+            startAutoAttack();
+            if(!enemy.isDead) startEnemyAttack();
+            if (loops.autoSave) clearInterval(loops.autoSave);
+            loops.autoSave = setInterval(() => saveGame(false), CONFIG.autoSaveInterval);
+        }
+        
+        function stopGameLoops() {
+            if(loops.autoAttack) clearInterval(loops.autoAttack);
+            if(loops.enemyAttack) clearInterval(loops.enemyAttack);
+        }
+
+        function addGold(amt) {
+            state.gold += amt;
+            UI.gold.innerText = formatNumberShort(state.gold);
+            renderUpgrades();
+            renderHeroes();
+        }
+
+        function updateUI() {
+            UI.gold.innerText = formatNumberShort(state.gold);
+            UI.level.innerText = state.level;
+            UI.kill.innerText = state.kills;
+            if(!isInDungeon) UI.stageBg.innerText = state.level;
+        }
+
+        function updatePlayerHpBar() {
+            const pct = Math.max(0, (player.hp / player.maxHp) * 100);
+            UI.pFill.style.width = `${pct}%`;
+            
+            if(pct > 50) UI.pFill.className = 'hp-bar-fill bg-green-500 h-full w-full';
+            else if(pct > 20) UI.pFill.className = 'hp-bar-fill bg-yellow-500 h-full w-full';
+            else UI.pFill.className = 'hp-bar-fill bg-red-500 h-full w-full';
+            
+            UI.pText.innerText = `${Math.ceil(player.hp)}/${player.maxHp}`;
+        }
+
+        function updateEnemyHpBar() {
+            const pct = Math.max(0, (enemy.hp / enemy.maxHp) * 100);
+            UI.eFill.style.width = `${pct}%`;
+            UI.eText.innerText = `${Math.ceil(enemy.hp)}/${enemy.maxHp}`;
+        }
+
+        function triggerAnim(element, animClass) {
+            element.classList.remove(animClass);
+            void element.offsetWidth; // trigger reflow
+            element.classList.add(animClass);
+        }
+
+        function spawnFloatingText(parent, text, className) {
+            const el = document.createElement('div');
+            el.className = className;
+            el.innerText = text;
+            
+            // Random scatter
+            const offX = (Math.random() - 0.5) * 40;
+            const offY = (Math.random() - 0.5) * 20;
+            el.style.left = `calc(50% + ${offX}px)`;
+            el.style.top = `calc(50% + ${offY}px)`;
+            el.style.transform = 'translate(-50%, -50%)';
+            
+            parent.parentElement.appendChild(el);
+            setTimeout(() => el.remove(), 1000);
+        }
+
+        function renderUpgrades() {
+            UI.upgList.innerHTML = '';
+            for (const key in UPGRADES) {
+                const upg = UPGRADES[key];
+                const data = state.upgrades[key];
+                const cost = Math.floor(upg.baseCost * Math.pow(upg.costMult, data.level));
+                const canAfford = state.gold >= cost;
+                
+                const card = document.createElement('div');
+                card.className = `p-3 rounded-lg border ${canAfford ? 'bg-slate-800 border-slate-600 hover:border-blue-500 cursor-pointer' : 'bg-slate-900 border-slate-800 btn-disabled'} transition-colors flex justify-between items-center`;
+                
+                card.innerHTML = `
+                    <div class="flex items-center gap-3">
+                        <div class="text-2xl">${upg.icon}</div>
+                        <div>
+                            <div class="font-bold text-slate-200">${upg.name} <span class="text-xs text-blue-400 ml-1">Lv.${data.level}</span></div>
+                            <div class="text-xs text-slate-400 mt-0.5">${upg.desc} <span class="text-green-400 font-mono ml-1">${upg.format(upg.effect(data.level))} &rarr; ${upg.format(upg.effect(data.level+1))}</span></div>
+                        </div>
+                    </div>
+                    <div class="flex flex-col items-end gap-1">
+                        <div class="bg-slate-950 px-2 py-0.5 rounded text-xs font-mono font-bold ${canAfford ? 'text-yellow-400' : 'text-slate-500'} flex items-center gap-1">
+                            💰 ${formatNumberShort(cost)}
+                        </div>
+                        ${canAfford ? `<button class="text-[10px] bg-blue-700/80 hover:bg-blue-600 text-white px-2 py-0.5 rounded">升級</button>` : ''}
+                    </div>
+                `;
+                
+                if (canAfford) {
+                    card.onclick = () => buyUpgrade(key, cost, card);
+                }
+                UI.upgList.appendChild(card);
+            }
+        }
+
+        function buyUpgrade(key, cost, cardElement) {
+            if (state.gold >= cost) {
+                state.gold -= cost;
+                state.upgrades[key].level++;
+                
+                calculatePlayerStats();
+                updateUI();
+                renderUpgrades();
+                
+                triggerAnim(cardElement, 'anim-upgrade-pulse');
+            }
+        }
+
+        function renderHeroes() {
+            UI.heroList.innerHTML = '';
+            HEROES_DB.forEach(hero => {
+                const isUnlocked = state.unlockedHeroes.includes(hero.id);
+                const isEquipped = state.equippedHeroId === hero.id;
+                const canAfford = state.gold >= hero.unlockCost;
+                
+                const card = document.createElement('div');
+                let borderClass = isEquipped ? 'border-yellow-500 shadow-[0_0_15px_rgba(234,179,8,0.3)] bg-slate-800' : 
+                                 isUnlocked ? 'border-slate-600 bg-slate-800 hover:border-blue-400 cursor-pointer' : 
+                                 'border-slate-800 bg-slate-900';
+                                 
+                card.className = `p-3 rounded-lg border ${borderClass} transition-all relative overflow-hidden`;
+                
+                if(!isUnlocked && !canAfford) card.classList.add('btn-disabled');
+
+                card.innerHTML = `
+                    <div class="flex items-start gap-3">
+                        <div class="text-4xl bg-slate-700 p-2 rounded-lg flex-shrink-0">${hero.emoji}</div>
+                        <div class="flex-1">
+                            <div class="flex justify-between items-center">
+                                <span class="font-bold text-base ${isEquipped ? 'text-yellow-400' : 'text-slate-200'}">${hero.name}</span>
+                                ${isEquipped ? '<span class="text-xs bg-yellow-600/50 text-yellow-200 px-2 py-0.5 rounded border border-yellow-500/50">出戰中</span>' : ''}
+                            </div>
+                            <div class="text-[10px] text-slate-400 mt-1 mb-2 leading-tight h-6 overflow-hidden">${hero.desc}</div>
+                            <div class="grid grid-cols-2 gap-x-2 gap-y-1 text-[10px] bg-slate-950 p-1.5 rounded text-slate-300 font-mono">
+                                <div>❤️ ${formatNumberShort(hero.hp)}</div>
+                                <div>⚔️ ${formatNumberShort(hero.atk)}</div>
+                                <div>⚡ ${hero.aspd.toFixed(1)}/s</div>
+                            </div>
+                        </div>
+                    </div>
+                    ${!isUnlocked ? `
+                        <button class="absolute inset-0 w-full h-full bg-slate-900/80 backdrop-blur-[2px] flex items-center justify-center flex-col gap-1 hover:bg-slate-800/90 transition-colors z-10">
+                            <span class="text-lg">🔒 招募英雄</span>
+                            <span class="font-mono font-bold ${canAfford ? 'text-yellow-400' : 'text-red-400'} bg-black/50 px-3 py-1 rounded-full">💰 ${formatNumberShort(hero.unlockCost)}</span>
+                        </button>
+                    ` : ''}
+                `;
+
+                if (!isUnlocked && canAfford) {
+                    card.querySelector('button').onclick = (e) => { e.stopPropagation(); buyHero(hero.id, hero.unlockCost, card); };
+                } else if (isUnlocked && !isEquipped) {
+                    card.onclick = () => equipHero(hero.id);
+                }
+                
+                UI.heroList.appendChild(card);
+            });
+        }
+
+        function buyHero(id, cost, cardElement) {
+            if (state.gold >= cost && !state.unlockedHeroes.includes(id)) {
+                state.gold -= cost;
+                state.unlockedHeroes.push(id);
+                
+                updateUI();
+                renderHeroes();
+                showToast(`成功招募英雄！`, '✨');
+                
+                // Animate the newly rendered card
+                setTimeout(() => {
+                    const newCards = document.querySelectorAll('#tab-heroes > div');
+                    const idx = HEROES_DB.findIndex(h => h.id === id);
+                    if(newCards[idx]) triggerAnim(newCards[idx], 'anim-unlock');
+                }, 50);
+            }
+        }
+
+        function equipHero(id) {
+            if (state.unlockedHeroes.includes(id) && state.equippedHeroId !== id) {
+                state.equippedHeroId = id;
+                calculatePlayerStats();
+                player.hp = player.maxHp; // Heal to full on switch
+                renderHeroes();
+                showToast(`已切換出戰英雄`, '⚔️');
+            }
+        }
+
+        // Modal helpers
+        function showModal(id) {
+            UI.modalOverlay.style.display = 'flex';
+            document.querySelectorAll('#modal-overlay > div').forEach(d => d.classList.add('hidden'));
+            document.getElementById(`${id}-modal`).classList.remove('hidden');
+        }
+        function hideModal() { UI.modalOverlay.style.display = 'none'; }
+
+        // Event Listeners
+        UI.btnMultiBoss.addEventListener('click', (e) => {
+            e.stopPropagation();
+            toggleMultiBossMode();
+        });
+
+        UI.btnUlt?.addEventListener('click', (e) => {
+            e.stopPropagation();
+            triggerPlayerUlt();
+        });
+
+        UI.btnDungeon.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if(isInMultiBossMode) toggleMultiBossMode();
+            toggleDungeon();
+        });
+
+        document.getElementById('btn-ai-comment')?.addEventListener('click', (e) => {
+            e.stopPropagation();
+            requestAICommentary();
+        });
+
+        // Tab Switching
+        UI.tabBtnUpg.addEventListener('click', () => {
+            UI.upgList.style.display = 'block'; UI.heroList.style.display = 'none';
+            UI.tabBtnUpg.className = 'flex-1 py-3 font-bold text-blue-400 border-b-2 border-blue-500 bg-slate-800/80 transition-colors flex justify-center items-center gap-2';
+            UI.tabBtnHero.className = 'flex-1 py-3 font-bold text-slate-500 border-b-2 border-transparent hover:bg-slate-800/50 transition-colors flex justify-center items-center gap-2';
+        });
+        
+        UI.tabBtnHero.addEventListener('click', () => {
+            UI.upgList.style.display = 'none'; UI.heroList.style.display = 'block';
+            UI.tabBtnHero.className = 'flex-1 py-3 font-bold text-blue-400 border-b-2 border-blue-500 bg-slate-800/80 transition-colors flex justify-center items-center gap-2';
+            UI.tabBtnUpg.className = 'flex-1 py-3 font-bold text-slate-500 border-b-2 border-transparent hover:bg-slate-800/50 transition-colors flex justify-center items-center gap-2';
+        });
+
+        document.getElementById('btn-settings').addEventListener('click', () => showModal('settings'));
+        document.getElementById('btn-close-settings').addEventListener('click', hideModal);
+        document.getElementById('btn-save').addEventListener('click', () => { saveGame(true); hideModal(); });
+        
+        document.getElementById('btn-hard-reset').addEventListener('click', () => {
+            if(confirm("確定要刪除所有進度並重新開始嗎？此動作無法復原！")) {
+                localStorage.removeItem('idleFighterHeroesSave');
+                location.reload();
+            }
+        });
+        
+        document.getElementById('toggle-dmg-text').addEventListener('change', (e) => { showDmgText = e.target.checked; saveGame(); });
+        
+        document.getElementById('btn-respawn').addEventListener('click', () => {
+            hideModal();
+            player.hp = player.maxHp;
+            updatePlayerHpBar();
+            spawnEnemy();
+            startGameLoop();
+        });
+
+        function showToast(msg, icon = 'ℹ️') {
+            UI.toastMsg.innerText = msg;
+            UI.toastIcon.innerText = icon;
+            UI.toast.classList.remove('opacity-0');
+            UI.toast.classList.add('opacity-100');
+            UI.toast.style.transform = 'translate(-50%, 0)';
+            
+            setTimeout(() => {
+                UI.toast.classList.remove('opacity-100');
+                UI.toast.classList.add('opacity-0');
+                UI.toast.style.transform = 'translate(-50%, -20px)';
+            }, 3000);
+        }
+
+        // Init Game
+        window.onload = loadGame;
+
+    </script>
+</body>
+</html>

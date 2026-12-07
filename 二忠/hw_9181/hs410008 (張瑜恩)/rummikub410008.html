@@ -1,0 +1,1225 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>德國麻將 (Rummikub) - 單機/連線完整版</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            background-color: #1e3a2f; /* 桌布綠 */
+            color: #ecfdf5;
+            font-family: 'Inter', sans-serif;
+            overflow: hidden; /* 防止整個畫面捲動 */
+            touch-action: none; /* 禁用預設觸控行為 (如雙指縮放) */
+            -webkit-user-select: none;
+            user-select: none;
+        }
+
+        /* 隱藏捲軸但可捲動 */
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: rgba(0,0,0,0.1); }
+        ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.3); border-radius: 10px; }
+
+        .tile {
+            width: 3.5rem;
+            height: 4.5rem;
+            background-color: #f8f9fa;
+            border-radius: 0.5rem;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.2), 0 2px 4px -1px rgba(0, 0, 0, 0.1);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            font-size: 2rem;
+            font-weight: 800;
+            cursor: grab;
+            transition: transform 0.1s ease, box-shadow 0.1s ease;
+            position: relative;
+            -webkit-user-drag: none; /* 關閉瀏覽器預設拖曳影像 */
+        }
+        
+        .board-group .tile {
+            /* 桌面上牌稍微小一點 */
+            width: 3rem;
+            height: 4rem;
+            font-size: 1.75rem;
+        }
+
+        .tile:active { cursor: grabbing; }
+        .tile.dragging { opacity: 0; } /* 拖曳時原本的牌隱藏 */
+
+        .color-black { color: #111827; }
+        .color-red { color: #ef4444; }
+        .color-blue { color: #3b82f6; }
+        .color-yellow { color: #eab308; text-shadow: 0 0 2px rgba(0,0,0,0.2); }
+
+        .board-area {
+            min-height: 50vh;
+            background-color: rgba(0, 0, 0, 0.2);
+            border-radius: 0.5rem;
+            display: flex;
+            flex-wrap: wrap;
+            align-content: flex-start;
+            gap: 1rem;
+            padding: 1rem;
+            overflow-y: auto;
+        }
+
+        .board-group {
+            display: flex;
+            gap: 0.25rem;
+            padding: 0.5rem;
+            background-color: rgba(255, 255, 255, 0.05);
+            border-radius: 0.5rem;
+            min-width: 4rem;
+            min-height: 5rem;
+            border: 2px dashed transparent;
+            transition: border-color 0.2s;
+        }
+        .board-group.drag-over {
+            border-color: #34d399; /* 拖放時的視覺反饋 */
+            background-color: rgba(52, 211, 153, 0.1);
+        }
+
+        .rack-area {
+            min-height: 6rem;
+            background-color: rgba(0, 0, 0, 0.4);
+            border-radius: 0.5rem;
+            padding: 1rem;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.5rem;
+            justify-content: center;
+        }
+
+        /* 拖曳替身 */
+        #drag-ghost {
+            position: fixed;
+            pointer-events: none;
+            z-index: 9999;
+            transform: translate3d(-50%, -50%, 0);
+            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.3);
+        }
+        
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-5px); }
+            75% { transform: translateX(5px); }
+        }
+        .shake-err { animation: shake 0.4s ease-in-out; border: 2px solid #ef4444 !important; }
+        .valid-glow { border: 2px solid #34d399 !important; box-shadow: 0 0 10px #34d399; }
+
+        button {
+            touch-action: manipulation;
+            cursor: pointer;
+        }
+    </style>
+</head>
+<body class="h-screen w-screen flex flex-col">
+
+    <!-- 大廳介面 -->
+    <div id="lobby-screen" class="absolute inset-0 z-50 flex items-center justify-center bg-gray-900 bg-opacity-95 backdrop-blur-sm">
+        <div class="bg-gray-800 p-8 rounded-xl shadow-2xl max-w-md w-full mx-4 border border-gray-700">
+            <h1 class="text-3xl font-bold text-center mb-6 text-white tracking-wider">德國麻將 <span class="text-yellow-400">Rummikub</span></h1>
+            
+            <div id="step-mode-select">
+                <input type="text" id="player-name" placeholder="請輸入你的暱稱" class="w-full bg-gray-700 text-white rounded p-3 mb-6 text-center outline-none focus:ring-2 focus:ring-yellow-400" value="玩家">
+                <div class="grid grid-cols-1 gap-4">
+                    <button id="btn-mode-local" class="bg-blue-600 hover:bg-blue-500 text-white font-bold py-4 rounded transition">單機對戰 (vs AI)</button>
+                    <button id="btn-mode-online" class="bg-green-600 hover:bg-green-500 text-white font-bold py-4 rounded transition">線上連線多人</button>
+                </div>
+            </div>
+
+            <div id="step-local-setup" class="hidden">
+                <h2 class="text-xl text-center mb-4 text-gray-300">選擇遊戲人數</h2>
+                <div class="grid grid-cols-3 gap-2 mb-6">
+                    <button class="local-player-btn bg-gray-700 hover:bg-gray-600 py-2 rounded transition" data-num="2">2 人</button>
+                    <button class="local-player-btn bg-gray-700 hover:bg-gray-600 py-2 rounded transition" data-num="3">3 人</button>
+                    <button class="local-player-btn bg-yellow-600 py-2 rounded transition font-bold" data-num="4">4 人</button>
+                </div>
+                <button id="btn-start-local" class="w-full bg-yellow-500 hover:bg-yellow-400 text-gray-900 font-bold py-3 rounded transition mb-3">開始單機遊戲</button>
+                <button id="btn-back-mode-local" class="w-full text-gray-400 hover:text-white py-2 transition">返回</button>
+            </div>
+
+            <div id="step-online-setup" class="hidden">
+                <div class="flex flex-col gap-4 mb-6">
+                    <button id="btn-create-room" class="bg-purple-600 hover:bg-purple-500 text-white font-bold py-3 rounded transition">創建新房間</button>
+                    <div class="flex items-center gap-2">
+                        <hr class="flex-grow border-gray-600"><span class="text-gray-500 text-sm">或</span><hr class="flex-grow border-gray-600">
+                    </div>
+                    <div class="flex gap-2">
+                        <input type="text" id="room-code-input" placeholder="輸入 4 碼房間號" class="flex-grow bg-gray-700 text-white rounded p-3 text-center uppercase tracking-widest outline-none focus:ring-2 focus:ring-purple-400" maxlength="4">
+                        <button id="btn-join-room" class="bg-indigo-600 hover:bg-indigo-500 text-white font-bold px-6 rounded transition">加入</button>
+                    </div>
+                </div>
+                <button id="btn-back-mode-online" class="w-full text-gray-400 hover:text-white py-2 transition">返回</button>
+            </div>
+
+            <div id="step-online-waiting" class="hidden text-center">
+                <h2 class="text-2xl font-bold mb-2">房間號碼: <span id="display-room-code" class="text-yellow-400 tracking-widest text-3xl"></span></h2>
+                <p class="text-gray-400 mb-4">等待玩家加入... (<span id="player-count">1</span>/4)</p>
+                <ul id="joined-players-list" class="space-y-2 mb-6 bg-gray-700 p-3 rounded min-h-[100px] text-left">
+                    <!-- 玩家列表 -->
+                </ul>
+                <button id="btn-start-online" class="w-full bg-yellow-500 hover:bg-yellow-400 text-gray-900 font-bold py-3 rounded transition hidden mb-3">開始遊戲</button>
+                <button id="btn-leave-room" class="w-full bg-gray-600 hover:bg-gray-500 text-white font-bold py-3 rounded transition">離開房間</button>
+            </div>
+            
+            <p id="toast-msg" class="text-red-400 text-center mt-4 h-6 transition-opacity duration-300 opacity-0"></p>
+        </div>
+    </div>
+
+    <!-- 遊戲主介面 -->
+    <!-- 頂部資訊列 -->
+    <header class="bg-gray-900 p-2 shadow-md flex justify-between items-center z-10 shrink-0 flex-wrap">
+        <div class="flex items-center gap-4 text-sm sm:text-base">
+            <span class="font-bold text-yellow-400">Rummikub</span>
+            <span class="bg-gray-800 px-3 py-1 rounded text-gray-300">牌堆剩餘: <span id="deck-count" class="text-white">0</span></span>
+            <span id="room-info" class="hidden bg-purple-900 text-purple-200 px-3 py-1 rounded">房間: <span id="room-code-display"></span></span>
+        </div>
+        <div id="opponents-info" class="flex gap-3 text-xs sm:text-sm">
+            <!-- 顯示對手手牌數量 -->
+        </div>
+    </header>
+
+    <!-- 中間桌面區 -->
+    <main class="flex-grow p-4 relative overflow-hidden flex flex-col">
+        <div id="turn-indicator" class="absolute top-2 left-1/2 transform -translate-x-1/2 bg-yellow-500 text-gray-900 font-bold px-6 py-2 rounded-full shadow-lg z-20 transition-all opacity-0 pointer-events-none">
+            換你了！
+        </div>
+        
+        <div id="board-container" class="board-area flex-grow w-full max-w-6xl mx-auto shadow-inner">
+            <!-- 牌組動態生成區 -->
+        </div>
+    </main>
+
+    <!-- 底部玩家手牌區與操作 -->
+    <footer class="bg-gray-800 p-4 shrink-0 shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.1)] z-10">
+        <div class="max-w-6xl mx-auto flex flex-col sm:flex-row gap-4 items-center">
+            <div id="rack-container" class="rack-area flex-grow w-full relative">
+                <!-- 手牌動態生成區 -->
+            </div>
+            <div class="flex flex-row sm:flex-col gap-2 w-full sm:w-auto shrink-0 justify-center">
+                <button id="btn-draw" class="bg-blue-600 hover:bg-blue-500 text-white font-bold py-3 px-4 rounded shadow transition disabled:opacity-50 flex-1">抽牌</button>
+                <button id="btn-reset" class="bg-amber-600 hover:bg-amber-500 text-white font-bold py-3 px-4 rounded shadow transition disabled:opacity-50 flex-1">重置</button>
+                <button id="btn-sort" class="bg-gray-600 hover:bg-gray-500 text-white font-bold py-3 px-4 rounded shadow transition flex-1">排序</button>
+                <button id="btn-end-turn" class="bg-green-600 hover:bg-green-500 text-white font-bold py-3 px-4 rounded shadow transition disabled:opacity-50 flex-1">結束回合</button>
+            </div>
+        </div>
+    </footer>
+
+    <!-- 遊戲結束 Modal -->
+    <div id="game-over-modal" class="hidden absolute inset-0 z-50 flex items-center justify-center bg-black bg-opacity-90 backdrop-blur-sm">
+        <div class="bg-gray-800 p-8 rounded-xl text-center border border-gray-700 shadow-2xl">
+            <h2 id="winner-text" class="text-4xl font-bold text-yellow-400 mb-6">遊戲結束！</h2>
+            <button id="btn-restart" class="bg-blue-600 hover:bg-blue-500 text-white font-bold py-3 px-8 rounded-full text-lg transition shadow-lg">回到大廳</button>
+        </div>
+    </div>
+
+    <!-- 拖曳時的替身元件 -->
+    <div id="drag-ghost" class="tile hidden"></div>
+
+    <script type="module">
+        // Firebase Config Setup
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'rummikub-app';
+        let firebaseConfig = {};
+        try {
+            if (typeof __firebase_config !== 'undefined') {
+                firebaseConfig = typeof __firebase_config === 'string' ? JSON.parse(__firebase_config) : __firebase_config;
+            }
+        } catch (e) { console.warn("Using default firebase config"); }
+
+        // 動態 Firebase 載入（避免靜態 import 失敗導致整頁按鈕點擊無反應）
+        let app = null, db = null, auth = null, user = null;
+        let initializeApp, getAuth, signInAnonymously, signInWithCustomToken, getFirestore, doc, getDoc, setDoc, updateDoc, onSnapshot, collection;
+
+        async function initFirebaseModules() {
+            if (app) return true;
+            try {
+                const fbApp = await import("https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js");
+                const fbAuth = await import("https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js");
+                const fbFs = await import("https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js");
+                
+                initializeApp = fbApp.initializeApp;
+                getAuth = fbAuth.getAuth;
+                signInAnonymously = fbAuth.signInAnonymously;
+                signInWithCustomToken = fbAuth.signInWithCustomToken;
+                getFirestore = fbFs.getFirestore;
+                doc = fbFs.doc;
+                getDoc = fbFs.getDoc;
+                setDoc = fbFs.setDoc;
+                updateDoc = fbFs.updateDoc;
+                onSnapshot = fbFs.onSnapshot;
+                collection = fbFs.collection;
+
+                if (Object.keys(firebaseConfig).length > 0) {
+                    app = initializeApp(firebaseConfig);
+                    db = getFirestore(app);
+                    auth = getAuth(app);
+                }
+                return true;
+            } catch (e) {
+                console.warn("Firebase 模組載入失敗，僅開啟單機模式:", e);
+                return false;
+            }
+        }
+
+        // 獨立於 Firebase Auth 的 Session ID
+        const generateUUID = () => {
+            if (typeof crypto !== 'undefined' && crypto.randomUUID) return crypto.randomUUID();
+            return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => {
+                const r = Math.random() * 16 | 0, v = c === 'x' ? r : (r & 0x3 | 0x8);
+                return v.toString(16);
+            });
+        };
+        const sessionPlayerId = generateUUID(); 
+        
+        // 取得正確的資料庫路徑參考 (CRITICAL RULE 1)
+        function getRoomRef(roomId) {
+            if (!db) return null;
+            return doc(collection(db, 'artifacts', appId, 'public', 'data', 'rooms'), roomId);
+        }
+
+        // 音效系統 (延遲初始化避免瀏覽器安全性阻擋)
+        let audioCtx = null;
+        function playTone(freq, type, duration, vol=0.1) {
+            try {
+                if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                if (audioCtx.state === 'suspended') audioCtx.resume();
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = type;
+                osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + duration);
+                osc.start();
+                osc.stop(audioCtx.currentTime + duration);
+            } catch (e) { /* 忽略音效錯誤 */ }
+        }
+        const sndClick = () => { try { playTone(600, 'sine', 0.1, 0.05); } catch(e){} };
+        const sndDrop = () => { try { playTone(400, 'triangle', 0.1, 0.05); } catch(e){} };
+        const sndError = () => { try { playTone(150, 'sawtooth', 0.3, 0.1); } catch(e){} };
+        const sndSuccess = () => { 
+            try {
+                playTone(523.25, 'sine', 0.1); 
+                setTimeout(() => playTone(659.25, 'sine', 0.2), 100); 
+            } catch(e){}
+        };
+
+        // 遊戲狀態 (Local / Online 共用結構)
+        let gameMode = 'local'; // 'local' | 'online'
+        let currentRoomId = null;
+        let isHost = false;
+        let unsubscribeRoom = null;
+        let isMyTurn = false;
+
+        let gameState = {
+            status: 'waiting', // waiting, playing, finished
+            players: [], // { uid, name, isAI, hand: [tile...] }
+            deck: [],
+            board: [], // array of groups: [ [tile, tile, tile], [tile, tile, tile] ]
+            turnIndex: 0,
+            winnerName: null
+        };
+
+        // UI 備份 (用於復原不合法的移動)
+        let boardBackup = [];
+        let myHandBackup = [];
+        let myPlayerIndex = -1;
+        let localAiCount = 4; // 預設 4 人單機
+
+        const COLORS = ['black', 'red', 'blue', 'yellow'];
+        
+        // 產生完整牌組 (1-13 兩副四色 + 2 Joker)
+        function generateDeck() {
+            let deck = [];
+            let idCounter = 1;
+            for (let set = 0; set < 2; set++) {
+                COLORS.forEach(color => {
+                    for (let num = 1; num <= 13; num++) {
+                        deck.push({ id: `t${idCounter++}`, color, number: num, isJoker: false });
+                    }
+                });
+            }
+            deck.push({ id: `j1`, color: 'black', number: 0, isJoker: true });
+            deck.push({ id: `j2`, color: 'red', number: 0, isJoker: true });
+            return deck.sort(() => Math.random() - 0.5); // 洗牌
+        }
+
+        // 深拷貝輔助函數
+        const clone = (obj) => JSON.parse(JSON.stringify(obj));
+
+        // 驗證群組 (3-4張，同數字，不同顏色)
+        function isValidGroup(group) {
+            if (group.length < 3 || group.length > 4) return false;
+            // 找出非 Joker 的代表數字
+            const normalTiles = group.filter(t => !t.isJoker);
+            if (normalTiles.length === 0) return true; // 全是 Joker (極端情況)
+            
+            const targetNum = normalTiles[0].number;
+            const seenColors = new Set();
+            
+            for (let t of group) {
+                if (!t.isJoker) {
+                    if (t.number !== targetNum) return false; // 數字不同
+                    if (seenColors.has(t.color)) return false; // 顏色重複
+                    seenColors.add(t.color);
+                }
+            }
+            return true;
+        }
+
+        // 驗證順子 (3-13張，同顏色，連續數字)
+        function isValidRun(group) {
+            if (group.length < 3) return false;
+            const normalTiles = group.filter(t => !t.isJoker);
+            if (normalTiles.length === 0) return true;
+
+            // 必須要是同一種顏色
+            const targetColor = normalTiles[0].color;
+            if (normalTiles.some(t => t.color !== targetColor)) return false;
+
+            // 模擬放置數字，檢查是否能構成連續
+            // 將牌依賴 Joker 排列。這是一個簡化的判斷法：
+            // 找出最前面和最後面的確定數字，中間的空隙用 Joker 填補
+            
+            // 先嘗試對現有陣列進行排序驗證 (嚴格順序要求)
+            // 由於我們要求玩家放好，我們可以只檢查「由左至右是否合理」
+            // 計算每個位置應該是的數字
+            let firstNormalIdx = group.findIndex(t => !t.isJoker);
+            let firstNum = group[firstNormalIdx].number;
+            let expectedStartNum = firstNum - firstNormalIdx;
+            
+            if (expectedStartNum < 1) return false; // 起始數字小於 1 不合法
+            if (expectedStartNum + group.length - 1 > 13) return false; // 結尾大於 13 不合法
+
+            for (let i = 0; i < group.length; i++) {
+                let t = group[i];
+                if (!t.isJoker) {
+                    if (t.number !== expectedStartNum + i) return false; // 數字不連續
+                }
+            }
+            return true;
+        }
+
+        // 驗證整個桌面，並標記有錯誤的群組
+        function validateBoardState() {
+            let allValid = true;
+            let errorIndices = [];
+            gameState.board.forEach((group, index) => {
+                if (group.length === 0) return; // 空群組忽略，渲染時會清掉
+                if (!isValidGroup(group) && !isValidRun(group)) {
+                    allValid = false;
+                    errorIndices.push(index);
+                }
+            });
+            return { valid: allValid, errors: errorIndices };
+        }
+
+        // 解析群組中萬能牌 (Joker) 所代表的實際顏色與數字
+        function resolveGroupPositions(group) {
+            if (!group || group.length === 0) return [];
+            const nonJokers = group.filter(t => !t.isJoker);
+            if (nonJokers.length === 0) {
+                return group.map(t => ({ tile: t, color: t.color, number: 0 }));
+            }
+
+            const isGroup = isValidGroup(group) || (nonJokers.every(t => t.number === nonJokers[0].number));
+            if (isGroup) {
+                const num = nonJokers[0].number;
+                const usedColors = new Set(nonJokers.map(t => t.color));
+                const availColors = COLORS.filter(c => !usedColors.has(c));
+                let colorIdx = 0;
+                return group.map(t => {
+                    if (t.isJoker) {
+                        return { tile: t, color: availColors[colorIdx++] || 'black', number: num };
+                    }
+                    return { tile: t, color: t.color, number: t.number };
+                });
+            }
+
+            // 順子 (Run) 的位置解析
+            const targetColor = nonJokers[0].color;
+            let firstNormalIdx = group.findIndex(t => !t.isJoker);
+            let firstNum = group[firstNormalIdx].number;
+            let startNum = firstNum - firstNormalIdx;
+
+            return group.map((t, i) => {
+                return { tile: t, color: targetColor, number: startNum + i };
+            });
+        }
+
+        // 自動排序單一群組 (讓萬能牌自動插在缺少的數字位置)
+        function sortGroup(group) {
+            if (group.length <= 1) return group;
+            const nonJokers = group.filter(t => !t.isJoker);
+            if (nonJokers.length === 0) return group;
+
+            const isRun = isValidRun(group) || (nonJokers.every(t => t.color === nonJokers[0].color));
+            if (isRun) {
+                const jokers = group.filter(t => t.isJoker);
+                const numbersPresent = new Map();
+                nonJokers.forEach(t => numbersPresent.set(t.number, t));
+
+                let minNum = Math.min(...nonJokers.map(t => t.number));
+                let maxNum = Math.max(...nonJokers.map(t => t.number));
+                let sortedRun = [];
+
+                // 優先用萬能牌填補內部數字缺口
+                for (let n = minNum; n <= maxNum; n++) {
+                    if (numbersPresent.has(n)) {
+                        sortedRun.push(numbersPresent.get(n));
+                    } else if (jokers.length > 0) {
+                        sortedRun.push(jokers.shift());
+                    }
+                }
+                // 剩餘的萬能牌掛在兩端
+                while (jokers.length > 0) {
+                    if (minNum > 1) {
+                        minNum--;
+                        sortedRun.unshift(jokers.shift());
+                    } else {
+                        sortedRun.push(jokers.shift());
+                    }
+                }
+                return sortedRun;
+            }
+
+            // 同數字群組排序
+            group.sort((a, b) => {
+                if (a.isJoker) return 1;
+                if (b.isJoker) return -1;
+                return a.number - b.number;
+            });
+            return group;
+        }
+
+        function getMyPlayerName() {
+            return document.getElementById('player-name').value.trim() || '玩家';
+        }
+
+        function createTileElement(tile, sourceId, groupIndex = null) {
+            const div = document.createElement('div');
+            div.className = `tile color-${tile.color}`;
+            div.dataset.id = tile.id;
+            div.dataset.source = sourceId; // 'rack' 或 'board'
+            if (groupIndex !== null) div.dataset.group = groupIndex;
+            
+            if (tile.isJoker) {
+                div.innerHTML = '★';
+                div.style.color = tile.color === 'red' ? '#ef4444' : '#111827';
+            } else {
+                div.innerHTML = tile.number;
+            }
+
+            // Drag 事件榜定
+            div.addEventListener('pointerdown', handleDragStart);
+            return div;
+        }
+
+        function renderBoard() {
+            const container = document.getElementById('board-container');
+            container.innerHTML = '';
+            
+            // 清理空群組
+            gameState.board = gameState.board.filter(g => g.length > 0);
+
+            gameState.board.forEach((group, index) => {
+                const groupDiv = document.createElement('div');
+                groupDiv.className = 'board-group';
+                groupDiv.dataset.groupIndex = index;
+                
+                group.forEach(tile => {
+                    groupDiv.appendChild(createTileElement(tile, 'board', index));
+                });
+                container.appendChild(groupDiv);
+            });
+            
+            // 產生一個新的空群組供放置
+            const emptyGroup = document.createElement('div');
+            emptyGroup.className = 'board-group';
+            emptyGroup.dataset.groupIndex = gameState.board.length; // 新的索引
+            emptyGroup.innerHTML = '<div class="text-white opacity-20 text-sm flex items-center justify-center w-full h-full">放這裡</div>';
+            container.appendChild(emptyGroup);
+        }
+
+        function renderRack() {
+            const container = document.getElementById('rack-container');
+            container.innerHTML = '';
+            if (myPlayerIndex === -1) return;
+
+            let myHand = gameState.players[myPlayerIndex].hand;
+            myHand.forEach(tile => {
+                container.appendChild(createTileElement(tile, 'rack'));
+            });
+        }
+
+        function updateUI() {
+            document.getElementById('deck-count').innerText = gameState.deck.length;
+            
+            // 對手資訊
+            const oppContainer = document.getElementById('opponents-info');
+            oppContainer.innerHTML = '';
+            gameState.players.forEach((p, idx) => {
+                if (idx !== myPlayerIndex) {
+                    const span = document.createElement('span');
+                    span.className = `bg-gray-700 px-2 py-1 rounded ${gameState.turnIndex === idx ? 'ring-2 ring-yellow-400 text-white' : 'text-gray-400'}`;
+                    span.innerText = `${p.name}: ${p.hand.length}張`;
+                    oppContainer.appendChild(span);
+                }
+            });
+
+            isMyTurn = (gameState.turnIndex === myPlayerIndex) && (gameState.status === 'playing');
+            
+            const btnDraw = document.getElementById('btn-draw');
+            const btnReset = document.getElementById('btn-reset');
+            const btnEnd = document.getElementById('btn-end-turn');
+            btnDraw.disabled = !isMyTurn;
+            if (btnReset) btnReset.disabled = !isMyTurn;
+            btnEnd.disabled = !isMyTurn;
+            
+            const turnInd = document.getElementById('turn-indicator');
+            if (isMyTurn) {
+                turnInd.style.opacity = '1';
+                turnInd.style.transform = 'translate(-50%, 0) scale(1.1)';
+                if (gameState.status === 'playing') {
+                    // Backup state at start of turn
+                    if(boardBackup.length === 0) boardBackup = clone(gameState.board);
+                    if(myHandBackup.length === 0) myHandBackup = clone(gameState.players[myPlayerIndex].hand);
+                }
+            } else {
+                turnInd.style.opacity = '0';
+                turnInd.style.transform = 'translate(-50%, -20px) scale(1)';
+            }
+            
+            if (gameState.status === 'finished') {
+                document.getElementById('winner-text').innerText = `${gameState.winnerName} 贏了！`;
+                document.getElementById('game-over-modal').classList.remove('hidden');
+            }
+        }
+
+        let draggedTile = null;
+        let ghostEl = null;
+        let dragOffset = { x: 0, y: 0 };
+
+        function handleDragStart(e) {
+            if (!isMyTurn) return;
+            e.preventDefault();
+            const target = e.currentTarget;
+            sndClick();
+
+            // 如果是 Joker 且從桌面拔起，加上標記不准放回手牌 (必須當輪用掉)
+            let isJokerFromBoard = target.dataset.source === 'board' && target.innerHTML === '★';
+            
+            draggedTile = {
+                id: target.dataset.id,
+                source: target.dataset.source,
+                groupIndex: target.dataset.group,
+                element: target,
+                mustStayOnBoard: isJokerFromBoard
+            };
+
+            // 建立替身
+            ghostEl = document.getElementById('drag-ghost');
+            ghostEl.className = target.className;
+            ghostEl.innerHTML = target.innerHTML;
+            ghostEl.style.color = target.style.color;
+            ghostEl.classList.remove('hidden');
+            
+            const rect = target.getBoundingClientRect();
+            dragOffset.x = e.clientX - (rect.left + rect.width / 2);
+            dragOffset.y = e.clientY - (rect.top + rect.height / 2);
+            
+            moveGhost(e.clientX, e.clientY);
+            target.classList.add('dragging');
+
+            document.addEventListener('pointermove', handleDragMove);
+            document.addEventListener('pointerup', handleDragEnd);
+        }
+
+        function moveGhost(x, y) {
+            if (ghostEl) {
+                ghostEl.style.transform = `translate3d(calc(${x}px - 50%), calc(${y}px - 50%), 0) scale(1.1)`;
+            }
+        }
+
+        function handleDragMove(e) {
+            if (!draggedTile) return;
+            e.preventDefault();
+            moveGhost(e.clientX, e.clientY);
+            
+            // 視覺提示 drop zone
+            document.querySelectorAll('.board-group, .rack-area').forEach(el => el.classList.remove('drag-over'));
+            const elUnder = document.elementFromPoint(e.clientX, e.clientY);
+            if (!elUnder) return;
+            
+            const dropGroup = elUnder.closest('.board-group');
+            const dropRack = elUnder.closest('.rack-area');
+            if (dropGroup) dropGroup.classList.add('drag-over');
+            if (dropRack && !draggedTile.mustStayOnBoard) dropRack.classList.add('drag-over');
+        }
+
+        function handleDragEnd(e) {
+            document.removeEventListener('pointermove', handleDragMove);
+            document.removeEventListener('pointerup', handleDragEnd);
+            
+            if (!draggedTile) return;
+            draggedTile.element.classList.remove('dragging');
+            ghostEl.classList.add('hidden');
+            document.querySelectorAll('.board-group, .rack-area').forEach(el => el.classList.remove('drag-over'));
+            
+            const elUnder = document.elementFromPoint(e.clientX, e.clientY);
+            if (!elUnder) { draggedTile = null; return; }
+
+            const dropGroup = elUnder.closest('.board-group');
+            const dropRack = elUnder.closest('.rack-area');
+
+            // 取得牌的物件資料
+            let tileObj = null;
+            let me = gameState.players[myPlayerIndex];
+            
+            if (draggedTile.source === 'rack') {
+                const idx = me.hand.findIndex(t => t.id === draggedTile.id);
+                if(idx !== -1) tileObj = me.hand[idx];
+            } else if (draggedTile.source === 'board') {
+                const gIdx = parseInt(draggedTile.groupIndex);
+                const idx = gameState.board[gIdx].findIndex(t => t.id === draggedTile.id);
+                if(idx !== -1) tileObj = gameState.board[gIdx][idx];
+            }
+
+            if (!tileObj) { draggedTile = null; return; }
+
+            let moved = false;
+
+            if (dropGroup) {
+                // 放進桌面群組
+                const targetGIndex = parseInt(dropGroup.dataset.groupIndex);
+                const targetGroup = gameState.board[targetGIndex] || [];
+                
+                // 檢查是否可以拿替換萬能牌 (Joker Substitution)
+                let substitutedJoker = null;
+                if (targetGroup.length > 0 && targetGroup.some(t => t.isJoker) && !tileObj.isJoker) {
+                    const resolved = resolveGroupPositions(targetGroup);
+                    const matchNode = resolved.find(r => r.tile.isJoker && r.color === tileObj.color && r.number === tileObj.number);
+                    if (matchNode) {
+                        substitutedJoker = matchNode.tile;
+                    }
+                }
+
+                // 從來源移除放置的牌
+                if (draggedTile.source === 'rack') {
+                    me.hand = me.hand.filter(t => t.id !== tileObj.id);
+                } else {
+                    const srcGIndex = parseInt(draggedTile.groupIndex);
+                    gameState.board[srcGIndex] = gameState.board[srcGIndex].filter(t => t.id !== tileObj.id);
+                }
+                
+                if (substitutedJoker) {
+                    // 將替換用的實體牌置入原群組，並將萬能牌抽換出來
+                    const jokerIdx = targetGroup.findIndex(t => t.id === substitutedJoker.id);
+                    if (jokerIdx !== -1) {
+                        targetGroup[jokerIdx] = tileObj;
+                    } else {
+                        targetGroup.push(tileObj);
+                    }
+                    gameState.board[targetGIndex] = sortGroup(targetGroup);
+
+                    // 抽換出的萬能牌做為新獨立組，強制留於桌面上使用
+                    gameState.board.push([substitutedJoker]);
+                    showToast("已成功用對應卡牌替換萬能牌！換出的萬能牌必須於當輪在桌面上用掉。");
+                } else {
+                    // 一般放入群組
+                    if (!gameState.board[targetGIndex]) gameState.board[targetGIndex] = [];
+                    gameState.board[targetGIndex].push(tileObj);
+                    gameState.board[targetGIndex] = sortGroup(gameState.board[targetGIndex]);
+                }
+
+                sndDrop();
+                moved = true;
+            } 
+            else if (dropRack) {
+                // 嘗試放回手牌區：禁止桌面上的萬能牌回收
+                if (draggedTile.source === 'board') {
+                    if (tileObj.isJoker || draggedTile.mustStayOnBoard) {
+                        showToast("桌面上的萬能牌不可收回手牌，必須於當輪使用掉！");
+                        sndError();
+                        draggedTile = null;
+                        return;
+                    }
+                    const srcGIndex = parseInt(draggedTile.groupIndex);
+                    gameState.board[srcGIndex] = gameState.board[srcGIndex].filter(t => t.id !== tileObj.id);
+                    me.hand.push(tileObj);
+                    sndDrop();
+                    moved = true;
+                }
+            }
+
+            if (moved) {
+                renderBoard();
+                renderRack();
+            } else if (draggedTile.mustStayOnBoard) {
+                showToast("替換的百搭牌必須放置於桌面上！");
+                sndError();
+            }
+            draggedTile = null;
+        }
+
+        async function commitStateToFirebase() {
+            if (gameMode !== 'online' || !currentRoomId) return;
+            try {
+                await updateDoc(getRoomRef(currentRoomId), gameState);
+            } catch(e) { console.error("Update failed", e); }
+        }
+
+        function processAITurnLocal() {
+            if (gameState.status !== 'playing' || gameMode !== 'online' && !gameState.players[gameState.turnIndex].isAI) return;
+            if (gameMode === 'online') return; // 線上模式無 AI
+
+            let aiPlayer = gameState.players[gameState.turnIndex];
+            
+            // 基礎 AI 邏輯: 嘗試從手牌找出 3 張相同數字或 3 張順子 (不拆桌面)
+            let played = false;
+            let hand = aiPlayer.hand;
+            
+            // 簡單排序方便找
+            hand.sort((a, b) => a.number - b.number);
+            
+            // 找群組 (Group)
+            let numMap = {};
+            hand.forEach(t => {
+                if(!t.isJoker) {
+                    if(!numMap[t.number]) numMap[t.number] = [];
+                    numMap[t.number].push(t);
+                }
+            });
+
+            for (let num in numMap) {
+                let tiles = numMap[num];
+                // 過濾顏色不重複
+                let uniqueColors = [];
+                let groupToPlay = [];
+                tiles.forEach(t => {
+                    if(!uniqueColors.includes(t.color)) {
+                        uniqueColors.push(t.color);
+                        groupToPlay.push(t);
+                    }
+                });
+                
+                if (groupToPlay.length >= 3) {
+                    // 打出
+                    groupToPlay = groupToPlay.slice(0, 3); // 拿3張就好
+                    gameState.board.push(groupToPlay);
+                    // 從手牌移除
+                    groupToPlay.forEach(pt => {
+                        aiPlayer.hand = aiPlayer.hand.filter(ht => ht.id !== pt.id);
+                    });
+                    played = true;
+                    break;
+                }
+            }
+
+            if(played) {
+                sndDrop();
+                checkWinCondition();
+                if(gameState.status === 'playing') passTurnLocal();
+            } else {
+                // 抽牌
+                if (gameState.deck.length > 0) {
+                    aiPlayer.hand.push(gameState.deck.pop());
+                }
+                passTurnLocal();
+            }
+            
+            renderBoard();
+            updateUI();
+        }
+
+        function passTurnLocal() {
+            gameState.turnIndex = (gameState.turnIndex + 1) % gameState.players.length;
+            if (gameState.players[gameState.turnIndex].isAI) {
+                setTimeout(processAITurnLocal, 1500); // AI 延遲思考
+            }
+        }
+
+        function checkWinCondition() {
+            let winner = gameState.players.find(p => p.hand.length === 0);
+            if (winner) {
+                gameState.status = 'finished';
+                gameState.winnerName = winner.name;
+                sndSuccess();
+            }
+        }
+
+        // 行動邏輯: 結束回合按鈕
+        document.getElementById('btn-end-turn').addEventListener('click', async () => {
+            if (!isMyTurn) return;
+            
+            const validation = validateBoardState();
+            if (!validation.valid) {
+                sndError();
+                // 標記錯誤
+                const groups = document.querySelectorAll('.board-group');
+                validation.errors.forEach(idx => {
+                    if (groups[idx]) groups[idx].classList.add('shake-err');
+                });
+                setTimeout(() => {
+                    document.querySelectorAll('.shake-err').forEach(el => el.classList.remove('shake-err'));
+                    // 復原
+                    gameState.board = clone(boardBackup);
+                    gameState.players[myPlayerIndex].hand = clone(myHandBackup);
+                    renderBoard();
+                    renderRack();
+                }, 600);
+                showToast("桌面有不合法的牌組，已退回操作！");
+                return;
+            }
+
+            // 檢查是否真的有出牌 (與備份比較)
+            const handChanged = gameState.players[myPlayerIndex].hand.length < myHandBackup.length;
+            if (!handChanged) {
+                showToast("本回合尚未從手牌出牌！請出牌或點擊『抽牌』結束回合。");
+                sndError();
+                return;
+            }
+
+            sndSuccess();
+            checkWinCondition();
+
+            if (gameMode === 'online') {
+                if (gameState.status === 'playing') gameState.turnIndex = (gameState.turnIndex + 1) % gameState.players.length;
+                await commitStateToFirebase();
+            } else {
+                if (gameState.status === 'playing') passTurnLocal();
+                updateUI();
+            }
+
+            boardBackup = [];
+            myHandBackup = [];
+        });
+
+        // 行動邏輯: 抽牌按鈕
+        document.getElementById('btn-draw').addEventListener('click', async () => {
+            if (!isMyTurn) return;
+            
+            let restored = false;
+            if (boardBackup.length > 0 && JSON.stringify(gameState.board) !== JSON.stringify(boardBackup)) {
+                // 如果有變動桌面，不准直接出牌後抽牌，先復原
+                gameState.board = clone(boardBackup);
+                gameState.players[myPlayerIndex].hand = clone(myHandBackup);
+                renderBoard();
+                renderRack();
+                restored = true;
+            }
+
+            if (gameState.deck.length > 0) {
+                gameState.players[myPlayerIndex].hand.push(gameState.deck.pop());
+                sndDrop();
+                showToast(restored ? "已還原桌面並抽一張牌，回合結束" : "已抽一張牌，回合結束");
+            } else {
+                showToast("牌堆已空，無法抽牌！");
+            }
+
+            if (gameMode === 'online') {
+                gameState.turnIndex = (gameState.turnIndex + 1) % gameState.players.length;
+                await commitStateToFirebase();
+            } else {
+                passTurnLocal();
+                renderRack();
+                updateUI();
+            }
+            
+            boardBackup = [];
+            myHandBackup = [];
+        });
+
+        // 行動邏輯: 重置桌面
+        document.getElementById('btn-reset').addEventListener('click', () => {
+            if (!isMyTurn) return;
+            if (boardBackup.length > 0) {
+                gameState.board = clone(boardBackup);
+                gameState.players[myPlayerIndex].hand = clone(myHandBackup);
+                renderBoard();
+                renderRack();
+                sndClick();
+                showToast("已重置桌面至本回合初始狀態");
+            }
+        });
+
+        // 行動邏輯: 排序手牌
+        document.getElementById('btn-sort').addEventListener('click', () => {
+            if (myPlayerIndex === -1) return;
+            sndClick();
+            gameState.players[myPlayerIndex].hand = sortGroup(gameState.players[myPlayerIndex].hand);
+            renderRack();
+        });
+
+
+        function showToast(msg) {
+            const toast = document.getElementById('toast-msg');
+            toast.innerText = msg;
+            toast.classList.remove('opacity-0');
+            setTimeout(() => toast.classList.add('opacity-0'), 3000);
+        }
+
+        // 隱藏所有選單
+        function hideAllSteps() {
+            document.getElementById('step-mode-select').classList.add('hidden');
+            document.getElementById('step-local-setup').classList.add('hidden');
+            document.getElementById('step-online-setup').classList.add('hidden');
+            document.getElementById('step-online-waiting').classList.add('hidden');
+        }
+
+        document.getElementById('btn-mode-local').addEventListener('click', () => {
+            sndClick();
+            gameMode = 'local';
+            hideAllSteps();
+            document.getElementById('step-local-setup').classList.remove('hidden');
+        });
+
+        document.getElementById('btn-mode-online').addEventListener('click', () => {
+            sndClick();
+            gameMode = 'online';
+            hideAllSteps();
+            document.getElementById('step-online-setup').classList.remove('hidden');
+        });
+
+        document.getElementById('btn-back-mode-local').addEventListener('click', () => {
+            sndClick(); hideAllSteps(); document.getElementById('step-mode-select').classList.remove('hidden');
+        });
+        document.getElementById('btn-back-mode-online').addEventListener('click', () => {
+            sndClick(); hideAllSteps(); document.getElementById('step-mode-select').classList.remove('hidden');
+        });
+
+        // Local 人數選擇
+        document.querySelectorAll('.local-player-btn').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                sndClick();
+                document.querySelectorAll('.local-player-btn').forEach(b => {
+                    b.classList.remove('bg-yellow-600', 'font-bold');
+                    b.classList.add('bg-gray-700');
+                });
+                e.target.classList.remove('bg-gray-700');
+                e.target.classList.add('bg-yellow-600', 'font-bold');
+                localAiCount = parseInt(e.target.dataset.num);
+            });
+        });
+
+        // 啟動單機遊戲
+        document.getElementById('btn-start-local').addEventListener('click', () => {
+            sndClick();
+            
+            // 初始化狀態
+            gameState.deck = generateDeck();
+            gameState.board = [];
+            gameState.turnIndex = 0;
+            gameState.status = 'playing';
+            gameState.players = [];
+
+            // 建立玩家
+            gameState.players.push({
+                uid: sessionPlayerId,
+                name: getMyPlayerName(),
+                isAI: false,
+                hand: gameState.deck.splice(0, 14) // 抽14張
+            });
+
+            for(let i=1; i<localAiCount; i++) {
+                gameState.players.push({
+                    uid: `ai-${i}`,
+                    name: `電腦 ${i}`,
+                    isAI: true,
+                    hand: gameState.deck.splice(0, 14)
+                });
+            }
+
+            myPlayerIndex = 0; // Local 玩家永遠是 0
+            
+            document.getElementById('lobby-screen').classList.add('hidden');
+            renderBoard();
+            renderRack();
+            updateUI();
+        });
+
+
+        async function initAuthIfNeeded() {
+            const loaded = await initFirebaseModules();
+            if (!loaded || !auth) { 
+                showToast("連線服務無法載入，請遊玩單機模式"); 
+                throw new Error("No Auth"); 
+            }
+            if (user) return user;
+            try {
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    const userCred = await signInWithCustomToken(auth, __initial_auth_token);
+                    user = userCred.user;
+                } else {
+                    const userCred = await signInAnonymously(auth);
+                    user = userCred.user;
+                }
+                return user;
+            } catch (e) {
+                console.error("登入失敗", e);
+                throw e;
+            }
+        }
+
+        document.getElementById('btn-create-room').addEventListener('click', async () => {
+            sndClick();
+            await initAuthIfNeeded();
+            
+            const code = Math.random().toString(36).substring(2, 6).toUpperCase();
+            const name = getMyPlayerName();
+            
+            const newRoomData = {
+                status: 'waiting',
+                deck: generateDeck(),
+                board: [],
+                turnIndex: 0,
+                winnerName: null,
+                players: [{ uid: sessionPlayerId, name: name, isAI: false, hand: [] }]
+            };
+
+            try {
+                await setDoc(getRoomRef(code), newRoomData);
+                currentRoomId = code;
+                isHost = true;
+                showWaitingRoom(code);
+                listenToRoom(code);
+            } catch (e) {
+                console.error(e);
+                showToast("建立失敗：" + e.message);
+            }
+        });
+
+        document.getElementById('btn-join-room').addEventListener('click', async () => {
+            sndClick();
+            const code = document.getElementById('room-code-input').value.toUpperCase().trim();
+            if (code.length !== 4) { showToast("請輸入4碼房間號"); return; }
+            await initAuthIfNeeded();
+
+            try {
+                const docRef = getRoomRef(code);
+                const docSnap = await getDoc(docRef);
+                
+                if (!docSnap.exists()) { showToast("找不到該房間！"); return; }
+                const data = docSnap.data();
+                
+                if (data.status !== 'waiting') { showToast("遊戲已經開始了！"); return; }
+                if (data.players.length >= 4) { showToast("房間已滿！"); return; }
+                
+                let playerExists = data.players.find(p => p.uid === sessionPlayerId);
+                if (!playerExists) {
+                    const newPlayers = [...data.players, { uid: sessionPlayerId, name: getMyPlayerName(), isAI: false, hand: [] }];
+                    await updateDoc(docRef, { players: newPlayers });
+                }
+                
+                currentRoomId = code;
+                isHost = false;
+                showWaitingRoom(code);
+                listenToRoom(code);
+            } catch (e) {
+                console.error(e);
+                showToast("加入失敗: " + e.message);
+            }
+        });
+
+        document.getElementById('btn-leave-room').addEventListener('click', async () => {
+            sndClick();
+            if (currentRoomId && user) {
+                try {
+                    const docRef = getRoomRef(currentRoomId);
+                    const docSnap = await getDoc(docRef);
+                    if (docSnap.exists()) {
+                        let data = docSnap.data();
+                        if (data.status === 'waiting') {
+                            const newPlayers = data.players.filter(p => p.uid !== sessionPlayerId);
+                            await updateDoc(docRef, { players: newPlayers });
+                        }
+                    }
+                } catch(e) { console.error(e); }
+            }
+
+            if (unsubscribeRoom) { unsubscribeRoom(); unsubscribeRoom = null; }
+            currentRoomId = null;
+            isHost = false;
+            hideAllSteps();
+            document.getElementById('step-online-setup').classList.remove('hidden');
+        });
+
+        document.getElementById('btn-start-online').addEventListener('click', async () => {
+            sndClick();
+            if (!isHost || !currentRoomId) return;
+
+            let updatedPlayers = clone(gameState.players);
+            let currentDeck = clone(gameState.deck);
+            updatedPlayers.forEach(p => {
+                p.hand = currentDeck.splice(0, 14);
+            });
+
+            await updateDoc(getRoomRef(currentRoomId), {
+                status: 'playing',
+                players: updatedPlayers,
+                deck: currentDeck,
+                turnIndex: 0
+            });
+        });
+
+        function showWaitingRoom(code) {
+            hideAllSteps();
+            document.getElementById('step-online-waiting').classList.remove('hidden');
+            document.getElementById('display-room-code').innerText = code;
+            if (isHost) {
+                document.getElementById('btn-start-online').classList.remove('hidden');
+            } else {
+                document.getElementById('btn-start-online').classList.add('hidden');
+            }
+        }
+
+        function listenToRoom(code) {
+            if (unsubscribeRoom) unsubscribeRoom();
+            
+            unsubscribeRoom = onSnapshot(getRoomRef(code), (docSnap) => {
+                if (docSnap.exists()) {
+                    gameState = docSnap.data();
+                    
+                    if (gameState.status === 'waiting') {
+                        // 更新等待畫面
+                        const list = document.getElementById('joined-players-list');
+                        list.innerHTML = '';
+                        gameState.players.forEach(p => {
+                            const li = document.createElement('li');
+                            li.className = 'text-white border-b border-gray-600 pb-1';
+                            li.innerText = `${p.name} ${p.uid === sessionPlayerId ? '(你)' : ''}`;
+                            list.appendChild(li);
+                        });
+                        document.getElementById('player-count').innerText = gameState.players.length;
+                    } 
+                    else if (gameState.status === 'playing' || gameState.status === 'finished') {
+                        // 遊戲畫面同步
+                        document.getElementById('lobby-screen').classList.add('hidden');
+                        document.getElementById('room-info').classList.remove('hidden');
+                        document.getElementById('room-code-display').innerText = code;
+                        
+                        myPlayerIndex = gameState.players.findIndex(p => p.uid === sessionPlayerId);
+                        
+                        renderBoard();
+                        renderRack();
+                        updateUI();
+                    }
+                }
+            }, (error) => {
+                console.error("Room Sync Error:", error);
+            });
+        }
+
+        document.getElementById('btn-restart').addEventListener('click', () => {
+            sndClick();
+            location.reload();
+        });
+
+    </script>
+</body>
+</html>

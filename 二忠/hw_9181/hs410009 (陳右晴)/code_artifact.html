@@ -1,0 +1,555 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>打地鼠 (Whack-a-Mole)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* 基礎字體與重置 */
+        @import url('https://fonts.googleapis.com/css2?family=Nunito:wght@700;900&display=swap');
+        
+        body {
+            font-family: 'Nunito', sans-serif;
+            /* 更改為柔和的淡綠色漸層背景 */
+            background: linear-gradient(135deg, #e8f5e9 0%, #b2dfdb 100%);
+            min-height: 100vh;
+            margin: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            user-select: none; /* 防止文字被選取影響體驗 */
+            overflow-x: hidden;
+        }
+
+        /* 遊戲區域滑鼠游標設定為槌子 */
+        .game-board-cursor {
+            cursor: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="%234a4a4a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 4l-4-4-4 4 4 4 4-4z"/><path d="M11 8l-6 6a2.828 2.828 0 1 0 4 4l6-6"/></svg>'), pointer;
+        }
+
+        /* 洞穴設計 (淡色系) */
+        .hole {
+            width: 100%;
+            padding-bottom: 100%;
+            position: relative;
+            /* 淡褐色洞穴內陰影 */
+            background: radial-gradient(circle, #d7ccc8 30%, #a1887f 80%);
+            border-radius: 50%;
+            box-shadow: inset 0 8px 15px rgba(0,0,0,0.3), 0 4px 8px rgba(0,0,0,0.1);
+            overflow: hidden;
+            /* 柔和的草綠色邊框 */
+            border: 4px solid #aed581;
+            -webkit-tap-highlight-color: transparent; /* 取消手機端點擊的高光閃爍 */
+        }
+
+        /* 地鼠設計 (淡色系) */
+        .mole {
+            position: absolute;
+            bottom: -100%;
+            left: 15%;
+            width: 70%;
+            height: 90%;
+            /* 柔和的淺棕色 */
+            background-color: #bcaaa4;
+            border-radius: 40% 40% 10% 10%;
+            transition: bottom 0.1s ease-out;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            cursor: pointer;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.2);
+            z-index: 10;
+        }
+
+        .mole.up {
+            bottom: 0;
+            transition: bottom 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+
+        /* 打中時的淡紅色 */
+        .mole.whacked {
+            background-color: #ffb7b2;
+            transform: scaleY(0.6) scaleX(1.1);
+            transform-origin: bottom;
+            transition: all 0.1s;
+        }
+
+        /* 地鼠五官 */
+        .mole::before, .mole::after {
+            content: '';
+            position: absolute;
+            /* 柔和的深褐色眼睛 */
+            background-color: #5d4037;
+            border-radius: 50%;
+        }
+        /* 眼睛 */
+        .mole::before {
+            top: 25%;
+            left: 20%;
+            width: 15%;
+            height: 15%;
+            box-shadow: 45px 0 0 #5d4037;
+        }
+        /* 鼻子 (淡粉紅) */
+        .mole::after {
+            top: 45%;
+            left: 40%;
+            width: 20%;
+            height: 15%;
+            background-color: #f48fb1;
+            border-radius: 50% 50% 40% 40%;
+        }
+
+        /* 加分飄浮文字 */
+        .score-float {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            /* 亮橘黃色搭配柔和陰影 */
+            color: #ff9800;
+            font-size: 2rem;
+            font-weight: bold;
+            text-shadow: 1px 1px 0px #fff, -1px -1px 0 #fff, 1px -1px 0 #fff, -1px 1px 0 #fff;
+            pointer-events: none;
+            animation: floatUp 0.8s ease-out forwards;
+            z-index: 20;
+        }
+
+        @keyframes floatUp {
+            0% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+            100% { opacity: 0; transform: translate(-50%, -150%) scale(1.5); }
+        }
+
+        /* 模態視窗 */
+        .modal-overlay {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(255, 255, 255, 0.4);
+            z-index: 50;
+            justify-content: center;
+            align-items: center;
+            backdrop-filter: blur(8px);
+        }
+
+        .modal-content {
+            background: #ffffff;
+            padding: 2.5rem;
+            border-radius: 1.5rem;
+            text-align: center;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.1);
+            transform: scale(0.8);
+            opacity: 0;
+            transition: all 0.3s ease;
+            border: 4px solid #81c784;
+        }
+
+        .modal-overlay.active {
+            display: flex;
+        }
+        
+        .modal-overlay.active .modal-content {
+            transform: scale(1);
+            opacity: 1;
+        }
+
+        /* 按鈕樣式 (柔和橘色) */
+        .btn-start {
+            background: linear-gradient(to bottom, #ffcc80, #ffb74d);
+            border-bottom: 4px solid #ff9800;
+            color: #5d4037;
+            transition: all 0.1s;
+        }
+        .btn-start:active:not(:disabled) {
+            transform: translateY(4px);
+            border-bottom: 0px solid #ff9800;
+        }
+        .btn-start:disabled {
+            background: #e0e0e0;
+            border-bottom: 4px solid #bdbdbd;
+            cursor: not-allowed;
+            color: #9e9e9e;
+        }
+
+        /* 暫停按鈕樣式 (淡藍色) */
+        .btn-pause {
+            background: linear-gradient(to bottom, #b3e5fc, #81d4fa);
+            border-bottom: 4px solid #29b6f6;
+            color: #01579b;
+            transition: all 0.1s;
+        }
+        .btn-pause:active:not(:disabled) {
+            transform: translateY(4px);
+            border-bottom: 0px solid #29b6f6;
+        }
+        .btn-pause:disabled {
+            background: #e0e0e0;
+            border-bottom: 4px solid #bdbdbd;
+            cursor: not-allowed;
+            color: #9e9e9e;
+        }
+        
+        /* 選擇器樣式 */
+        select {
+            -webkit-appearance: none;
+            -moz-appearance: none;
+            appearance: none;
+            background-image: url("data:image/svg+xml;utf8,<svg fill='black' height='24' viewBox='0 0 24 24' width='24' xmlns='http://www.w3.org/2000/svg'><path d='M7 10l5 5 5-5z'/><path d='M0 0h24v24H0z' fill='none'/></svg>");
+            background-repeat: no-repeat;
+            background-position-x: 95%;
+            background-position-y: 50%;
+        }
+    </style>
+</head>
+<body class="text-gray-700">
+
+    <div class="w-full max-w-md p-4 flex flex-col items-center">
+        
+        <!-- 標題 (柔和湖水綠) -->
+        <h1 class="text-4xl md:text-5xl font-black text-teal-500 mb-6 drop-shadow-sm text-center" style="-webkit-text-stroke: 1.5px #fff;">
+            打地鼠
+        </h1>
+
+        <!-- 頂部資訊區 -->
+        <div class="w-full bg-white bg-opacity-80 rounded-2xl p-4 mb-6 shadow-sm flex justify-between items-center font-bold text-lg md:text-xl border-4 border-green-200 backdrop-blur-sm">
+            <div class="flex flex-col">
+                <span class="text-emerald-600">最高分: <span id="highScoreDisplay" class="text-2xl text-emerald-800">0</span></span>
+                <span class="text-sky-600">分數: <span id="scoreDisplay" class="text-3xl text-sky-800">0</span></span>
+            </div>
+            <div class="flex flex-col items-end">
+                <span class="text-gray-500">剩餘時間</span>
+                <span id="timeDisplay" class="text-4xl text-rose-400 drop-shadow-sm">30</span>
+            </div>
+        </div>
+
+        <!-- 中央遊戲區 (3x3 網格, 柔和底色) -->
+        <div class="grid grid-cols-3 gap-3 md:gap-4 w-full p-5 bg-green-50 rounded-3xl shadow-[inset_0_0_15px_rgba(0,0,0,0.05)] border-4 border-white game-board-cursor relative mb-6" id="gameBoard">
+            <div class="hole" data-index="0"><div class="mole"></div></div>
+            <div class="hole" data-index="1"><div class="mole"></div></div>
+            <div class="hole" data-index="2"><div class="mole"></div></div>
+            <div class="hole" data-index="3"><div class="mole"></div></div>
+            <div class="hole" data-index="4"><div class="mole"></div></div>
+            <div class="hole" data-index="5"><div class="mole"></div></div>
+            <div class="hole" data-index="6"><div class="mole"></div></div>
+            <div class="hole" data-index="7"><div class="mole"></div></div>
+            <div class="hole" data-index="8"><div class="mole"></div></div>
+            
+            <!-- 暫停遮罩 -->
+            <div id="pauseOverlay" class="absolute inset-0 bg-white bg-opacity-70 backdrop-blur-sm z-30 rounded-2xl flex-col items-center justify-center hidden">
+                <span class="text-3xl font-black text-sky-500 drop-shadow-sm mb-2">遊戲暫停</span>
+                <span class="text-sm font-bold text-gray-500">點擊「繼續遊戲」恢復</span>
+            </div>
+        </div>
+
+        <!-- 速度選擇區 -->
+        <div class="w-full max-w-[250px] mb-4">
+            <select id="speedSelect" class="w-full px-4 py-3 rounded-xl border-4 border-green-100 focus:outline-none focus:border-green-300 bg-white text-gray-600 font-bold text-center text-lg cursor-pointer shadow-sm transition">
+                <option value="slow">🐌 慢速 (輕鬆)</option>
+                <option value="normal" selected>🏃 正常 (適中)</option>
+                <option value="fast">🔥 快速 (挑戰)</option>
+                <option value="advanced">🌟 進階 (加速加分)</option>
+            </select>
+        </div>
+
+        <!-- 底部控制區 -->
+        <div class="flex gap-3 w-full max-w-[280px]">
+            <button id="startBtn" class="flex-1 py-3 rounded-full text-xl font-black shadow-md btn-start">
+                開始遊戲
+            </button>
+            <button id="pauseBtn" class="flex-1 py-3 rounded-full text-xl font-black shadow-md btn-pause hidden">
+                暫停
+            </button>
+        </div>
+
+    </div>
+
+    <!-- 自訂結算彈窗 Modal -->
+    <div id="gameOverModal" class="modal-overlay">
+        <div class="modal-content">
+            <h2 class="text-3xl font-black text-gray-700 mb-2">時間到！</h2>
+            <p class="text-lg text-gray-500 mb-4">你的最終分數是</p>
+            <p id="finalScore" class="text-6xl font-black text-sky-400 mb-2 drop-shadow-sm">0</p>
+            <p id="highScoreMessage" class="text-rose-400 font-bold mb-6 h-6 animate-pulse"></p>
+            <button id="closeModalBtn" class="px-6 py-3 bg-teal-400 hover:bg-teal-500 text-white font-bold rounded-xl transition shadow-sm w-full">
+                再玩一次
+            </button>
+        </div>
+    </div>
+
+    <script>
+        const holes = document.querySelectorAll('.hole');
+        const moles = document.querySelectorAll('.mole');
+        const scoreDisplay = document.getElementById('scoreDisplay');
+        const timeDisplay = document.getElementById('timeDisplay');
+        const highScoreDisplay = document.getElementById('highScoreDisplay');
+        const startBtn = document.getElementById('startBtn');
+        const pauseBtn = document.getElementById('pauseBtn');
+        const speedSelect = document.getElementById('speedSelect');
+        const gameOverModal = document.getElementById('gameOverModal');
+        const finalScoreDisplay = document.getElementById('finalScore');
+        const highScoreMessage = document.getElementById('highScoreMessage');
+        const closeModalBtn = document.getElementById('closeModalBtn');
+        const pauseOverlay = document.getElementById('pauseOverlay');
+
+        let lastHoleIndex = -1;
+        let timeUp = false;
+        let isPaused = false;
+        let score = 0;
+        let timeLeft = 30;
+        let gameTimerId = null;
+        let moleTimerId = null;
+        
+        // 記錄暫停時地鼠剩餘的顯示時間 (選做精確控制，目前用簡單重啟代替)
+        let currentMoleTime = 0;
+
+        // 讀取最高分
+        let highScore = localStorage.getItem('whackAMoleHighScore') || 0;
+        highScoreDisplay.textContent = highScore;
+
+        function randomTime(min, max) {
+            return Math.round(Math.random() * (max - min) + min);
+        }
+
+        function randomHole() {
+            const idx = Math.floor(Math.random() * holes.length);
+            if (idx === lastHoleIndex) {
+                return randomHole();
+            }
+            lastHoleIndex = idx;
+            return holes[idx];
+        }
+
+        function peep() {
+            if (timeUp || isPaused) return;
+
+            // 根據玩家選擇的速度設定出現時間範圍
+            const speedSetting = speedSelect.value;
+            let minTime, maxTime;
+            
+            if (speedSetting === 'slow') {
+                minTime = 800; maxTime = 1500;
+            } else if (speedSetting === 'fast') {
+                minTime = 300; maxTime = 700;
+            } else if (speedSetting === 'advanced') {
+                // 進階模式：隨時間大幅加速 (由正常速度變為極快)
+                const progress = (30 - timeLeft) / 30; // 從 0 到 1
+                const speedFactor = Math.max(0.2, 1 - (progress * 0.8)); // 從 1.0 降至最低 0.2
+                minTime = 500 * speedFactor; 
+                maxTime = 1000 * speedFactor;
+            } else {
+                // normal
+                minTime = 500; maxTime = 1000;
+            }
+
+            // 對非 advanced 模式保留原本的微調 (越後面稍微越快)
+            if (speedSetting !== 'advanced') {
+                const speedMultiplier = Math.max(0.7, timeLeft / 30);
+                minTime = minTime * speedMultiplier;
+                maxTime = maxTime * speedMultiplier;
+            }
+            
+            const time = randomTime(minTime, maxTime);
+            
+            const hole = randomHole();
+            const mole = hole.querySelector('.mole');
+            
+            mole.classList.add('up');
+            mole.classList.remove('whacked');
+
+            moleTimerId = setTimeout(() => {
+                mole.classList.remove('up');
+                if (!timeUp && !isPaused) {
+                    setTimeout(peep, randomTime(200, 400)); 
+                }
+            }, time);
+        }
+
+        function whack(e) {
+            if (isPaused) return; 
+            if (e && e.isTrusted === false) return; // 防腳本作弊
+
+            // 將 this 改為指向整個洞穴 (hole)，並尋找裡面的地鼠
+            const mole = this.querySelector('.mole');
+
+            if (mole && mole.classList.contains('up') && !mole.classList.contains('whacked')) {
+                // 計算得分
+                let points = 10;
+                if (speedSelect.value === 'advanced') {
+                    // 進階模式：隨時間分數越來越高 (10分 -> 最高約 50分)
+                    const progress = (30 - timeLeft) / 30;
+                    points = 10 + Math.floor(progress * 40);
+                }
+
+                score += points;
+                scoreDisplay.textContent = score;
+                
+                mole.classList.add('whacked');
+                mole.classList.remove('up');
+                showScoreAnimation(this, points); // 顯示動態分數
+            }
+        }
+
+        function showScoreAnimation(holeElement, points) {
+            const floatText = document.createElement('div');
+            floatText.textContent = `+${points}`;
+            floatText.className = 'score-float';
+            holeElement.appendChild(floatText);
+
+            setTimeout(() => {
+                floatText.remove();
+            }, 800);
+        }
+
+        // 開始計時器
+        function startTimers() {
+            gameTimerId = setInterval(() => {
+                if(isPaused) return;
+                
+                timeLeft--;
+                timeDisplay.textContent = timeLeft;
+
+                if (timeLeft <= 0) {
+                    endGame();
+                }
+            }, 1000);
+        }
+
+        function startGame() {
+            score = 0;
+            timeLeft = 30;
+            timeUp = false;
+            isPaused = false;
+            scoreDisplay.textContent = score;
+            timeDisplay.textContent = timeLeft;
+            lastHoleIndex = -1;
+            
+            // UI 切換
+            startBtn.classList.add('hidden');
+            pauseBtn.classList.remove('hidden');
+            pauseBtn.textContent = '暫停';
+            pauseBtn.classList.remove('bg-green-400'); // 移除繼續的樣式(如果有)
+            pauseOverlay.classList.remove('flex');
+            pauseOverlay.classList.add('hidden');
+            
+            speedSelect.disabled = true; // 遊戲中鎖定速度選擇
+            speedSelect.classList.add('opacity-50', 'cursor-not-allowed');
+
+            moles.forEach(mole => {
+                mole.classList.remove('up', 'whacked');
+            });
+            clearTimeout(moleTimerId);
+            clearInterval(gameTimerId);
+
+            peep();
+            startTimers();
+        }
+        
+        function togglePause() {
+            if (timeUp) return; // 遊戲結束不能暫停
+            
+            isPaused = !isPaused;
+            
+            if (isPaused) {
+                // 暫停狀態
+                clearTimeout(moleTimerId); // 停止目前地鼠的計時
+                moles.forEach(mole => mole.classList.remove('up')); // 把地鼠收回去
+                
+                pauseBtn.textContent = '繼續遊戲';
+                // 改變為淺綠色系提示繼續
+                pauseBtn.style.background = 'linear-gradient(to bottom, #c8e6c9, #a5d6a7)';
+                pauseBtn.style.borderBottomColor = '#81c784';
+                pauseBtn.style.color = '#1b5e20';
+                
+                pauseOverlay.classList.remove('hidden');
+                pauseOverlay.classList.add('flex');
+
+                // 暫停時允許更改難度
+                speedSelect.disabled = false;
+                speedSelect.classList.remove('opacity-50', 'cursor-not-allowed');
+            } else {
+                // 恢復狀態
+                pauseBtn.textContent = '暫停';
+                pauseBtn.style.background = ''; // 恢復 CSS 預設
+                pauseBtn.style.borderBottomColor = '';
+                pauseBtn.style.color = '';
+                
+                pauseOverlay.classList.remove('flex');
+                pauseOverlay.classList.add('hidden');
+                
+                // 恢復遊戲時再次鎖定難度
+                speedSelect.disabled = true;
+                speedSelect.classList.add('opacity-50', 'cursor-not-allowed');
+
+                // 延遲一下再出地鼠，給玩家反應時間
+                setTimeout(peep, 500); 
+            }
+        }
+
+        function endGame() {
+            timeUp = true;
+            clearInterval(gameTimerId);
+            clearTimeout(moleTimerId);
+
+            moles.forEach(mole => mole.classList.remove('up'));
+
+            let isNewHighScore = false;
+            if (score > highScore) {
+                highScore = score;
+                localStorage.setItem('whackAMoleHighScore', highScore);
+                highScoreDisplay.textContent = highScore;
+                isNewHighScore = true;
+            }
+
+            setTimeout(() => {
+                showModal(score, isNewHighScore);
+            }, 500);
+        }
+
+        function showModal(finalScore, isNewHighScore) {
+            finalScoreDisplay.textContent = finalScore;
+            
+            if (isNewHighScore && finalScore > 0) {
+                highScoreMessage.textContent = '🎉 恭喜打破最高分紀錄！ 🎉';
+            } else {
+                highScoreMessage.textContent = '';
+            }
+
+            gameOverModal.classList.add('active');
+        }
+
+        function closeModal() {
+            gameOverModal.classList.remove('active');
+            
+            // 恢復開始按鈕
+            pauseBtn.classList.add('hidden');
+            startBtn.classList.remove('hidden');
+            startBtn.disabled = false;
+            
+            speedSelect.disabled = false; // 解除鎖定
+            speedSelect.classList.remove('opacity-50', 'cursor-not-allowed');
+            startBtn.textContent = '開始遊戲';
+        }
+
+        // 優化靈敏度：將監聽器綁定在「整個洞穴」上，並改用 mousedown 實現「按下即觸發」
+        holes.forEach(hole => hole.addEventListener('mousedown', function(e) {
+            whack.call(this, e);
+        }));
+        
+        // 針對手機版觸控優化，避免預設延遲
+        holes.forEach(hole => hole.addEventListener('touchstart', function(e) {
+            e.preventDefault(); 
+            whack.call(this, e);
+        }, { passive: false }));
+
+        startBtn.addEventListener('click', startGame);
+        pauseBtn.addEventListener('click', togglePause);
+        closeModalBtn.addEventListener('click', closeModal);
+
+    </script>
+</body>
+</html>

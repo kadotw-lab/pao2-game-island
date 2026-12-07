@@ -1,0 +1,856 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>森林狩獵射擊遊戲 (弓箭版)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: #1a202c; /* 深色背景防閃爍 */
+            touch-action: none; /* 防止手機端滑動重整 */
+            user-select: none;
+        }
+        
+        /* 遊戲專用自訂準心 */
+        .game-cursor {
+            cursor: crosshair;
+        }
+        
+        #gameCanvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* 畫面受傷閃紅光效果 */
+        @keyframes flashRed {
+            0% { box-shadow: inset 0 0 0px 0px rgba(255, 0, 0, 0); }
+            50% { box-shadow: inset 0 0 100px 20px rgba(255, 0, 0, 0.7); }
+            100% { box-shadow: inset 0 0 0px 0px rgba(255, 0, 0, 0); }
+        }
+        .flash-red {
+            animation: flashRed 0.4s ease-out;
+        }
+
+        /* 木質計分板 UI 樣式 */
+        .wooden-board {
+            background: linear-gradient(135deg, #8B5A2B, #5C3A21);
+            border: 4px solid #3E2723;
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.5), inset 0 0 10px rgba(0,0,0,0.5);
+            border-radius: 12px;
+        }
+
+        /* Jump Scare 動畫 */
+        @keyframes jumpScareAnim {
+            0% { transform: scale(0.1) translate(0, 0); opacity: 0; }
+            10% { transform: scale(2) translate(-20px, 20px); opacity: 1; filter: drop-shadow(0 0 50px red); }
+            30% { transform: scale(2.5) translate(20px, -20px); filter: drop-shadow(0 0 100px red) sepia(1) hue-rotate(-50deg) saturate(5); }
+            50% { transform: scale(2.2) translate(-20px, -20px); }
+            70% { transform: scale(2.8) translate(20px, 20px); filter: drop-shadow(0 0 150px red); }
+            90% { transform: scale(3) translate(0, 0); filter: drop-shadow(0 0 200px red); opacity: 1;}
+            100% { transform: scale(4) translate(0, 0); opacity: 0; }
+        }
+        .jumpscare-active {
+            animation: jumpScareAnim 0.8s cubic-bezier(0.1, 0.9, 0.2, 1) forwards;
+        }
+    </style>
+</head>
+<body class="w-screen h-screen relative font-sans">
+
+    <!-- 遊戲主畫布 -->
+    <div id="gameContainer" class="w-full h-full relative game-cursor">
+        <canvas id="gameCanvas"></canvas>
+    </div>
+
+    <!-- 左上角木質計分板 -->
+    <div id="scoreBoard" class="absolute top-4 left-4 wooden-board text-amber-100 p-3 hidden md:p-4 z-10 transition-transform duration-300">
+        <div class="flex flex-col gap-1">
+            <div class="flex justify-between items-end border-b border-amber-900/50 pb-1 mb-1 gap-4">
+                <div class="text-sm md:text-lg font-bold text-amber-300/80 uppercase tracking-wider" id="uiLevel">Level 1</div>
+                <div class="text-xs md:text-sm font-bold text-green-400" id="uiTargetScore">目標: 0</div>
+            </div>
+            <div class="text-xs md:text-sm font-bold text-amber-300/80 uppercase tracking-wider">High Score</div>
+            <div id="uiHighScore" class="text-xl md:text-2xl font-black text-yellow-400 leading-none">0</div>
+            <div class="w-full h-px bg-amber-900/50 my-1"></div>
+            <div class="text-xs md:text-sm font-bold text-amber-200/70 uppercase">Score</div>
+            <div id="uiScore" class="text-2xl md:text-4xl font-black text-white leading-none">0</div>
+            <div class="mt-2 text-xs md:text-sm font-semibold flex items-center gap-2">
+                ⏳ <span id="uiTime" class="text-lg text-orange-300">30s</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- 開始畫面 -->
+    <div id="startScreen" class="absolute inset-0 bg-black/70 backdrop-blur-sm flex flex-col items-center justify-center z-50 p-4">
+        <div class="bg-gradient-to-b from-green-800 to-green-900 p-8 rounded-2xl border-4 border-green-700 shadow-2xl max-w-lg w-full text-center">
+            <h1 class="text-4xl md:text-5xl font-black text-yellow-400 mb-2 drop-shadow-lg">🏹 森林狩獵</h1>
+            <p class="text-green-200 text-lg mb-6">拉起你的弓箭，挑戰通關極限！</p>
+            
+            <div class="bg-black/40 rounded-xl p-4 text-left mb-6 border border-green-600/50">
+                <p class="font-bold text-yellow-300 border-b border-green-600/50 pb-2 mb-2">🎯 目標與計分 (通關制)</p>
+                <div class="grid grid-cols-2 gap-2 text-sm md:text-base text-white">
+                    <div>🐰兔: <span class="text-green-400">+20</span></div>
+                    <div>🦊狐: <span class="text-green-400">+15</span></div>
+                    <div>🦌小鹿: <span class="text-green-400">+20</span></div>
+                    <div>🐗野豬: <span class="text-green-400">+30</span> (需2箭)</div>
+                    <div class="col-span-2">🐻棕熊: <span class="text-green-400">+50</span> (跑很快、需3箭)</div>
+                </div>
+                <div class="mt-3 pt-2 border-t border-red-500/30">
+                    <p class="text-red-400 font-bold mb-1">🚫 保育類 (請勿射擊):</p>
+                    <p class="text-red-300 text-sm">🦉貓頭鷹(-30) 🦝浣熊(-50) 🦚孔雀(-80)</p>
+                </div>
+            </div>
+
+            <button id="startBtn" class="w-full bg-yellow-500 hover:bg-yellow-400 text-yellow-950 text-2xl font-black py-4 px-8 rounded-xl shadow-[0_6px_0_#A16207] active:shadow-[0_0px_0_#A16207] active:translate-y-[6px] transition-all">
+                開始狩獵
+            </button>
+        </div>
+    </div>
+
+    <!-- 遊戲結束畫面 -->
+    <div id="gameOverScreen" class="absolute inset-0 bg-black/80 backdrop-blur-md flex flex-col items-center justify-center z-50 p-4 hidden">
+        <div class="text-center bg-gray-900 border-4 border-gray-700 p-8 rounded-2xl shadow-2xl max-w-sm w-full">
+            <h2 class="text-4xl font-black text-white mb-2">時間到！</h2>
+            <p class="text-gray-400 mb-6">狩獵結束</p>
+            
+            <div class="bg-black/50 rounded-lg p-6 mb-6">
+                <p class="text-gray-400 text-sm font-bold uppercase tracking-widest mb-1">本次得分</p>
+                <p id="finalScore" class="text-6xl font-black text-yellow-400 mb-4">0</p>
+                
+                <p class="text-gray-500 text-xs font-bold uppercase tracking-widest">最高紀錄</p>
+                <p id="finalHighScore" class="text-xl font-bold text-white">0</p>
+            </div>
+
+            <button id="restartBtn" class="w-full bg-green-600 hover:bg-green-500 text-white text-xl font-bold py-3 px-6 rounded-lg shadow-[0_5px_0_#166534] active:shadow-[0_0px_0_#166534] active:translate-y-[5px] transition-all">
+                再次挑戰
+            </button>
+        </div>
+    </div>
+
+    <!-- 關卡通關畫面 -->
+    <div id="levelClearScreen" class="absolute inset-0 bg-black/80 backdrop-blur-md flex flex-col items-center justify-center z-50 p-4 hidden">
+        <div class="text-center bg-green-900 border-4 border-green-700 p-8 rounded-2xl shadow-2xl max-w-sm w-full">
+            <h2 class="text-4xl font-black text-yellow-400 mb-2">通關成功！</h2>
+            <p id="clearLevelText" class="text-green-300 mb-6 font-bold text-xl">Level 1 完成</p>
+            
+            <div class="bg-black/40 rounded-lg p-6 mb-6">
+                <p class="text-gray-300 text-sm font-bold uppercase tracking-widest mb-1">目前累計得分</p>
+                <p id="clearScoreText" class="text-5xl font-black text-white mb-2">0</p>
+                <p class="text-yellow-400 text-sm font-bold">下一關動物速度與數量將會提升！</p>
+            </div>
+
+            <button id="nextLevelBtn" class="w-full bg-yellow-500 hover:bg-yellow-400 text-yellow-950 text-xl font-bold py-3 px-6 rounded-lg shadow-[0_5px_0_#A16207] active:shadow-[0_0px_0_#A16207] active:translate-y-[5px] transition-all">
+                進入下一關
+            </button>
+        </div>
+    </div>
+
+    <!-- JUMP SCARE 畫面 -->
+    <div id="jumpScareScreen" class="absolute inset-0 z-[100] hidden flex items-center justify-center pointer-events-none">
+        <div id="jumpScareImage" class="text-[250px] md:text-[400px]">🐻</div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const gameContainer = document.getElementById('gameContainer');
+
+        // UI 元素
+        const startScreen = document.getElementById('startScreen');
+        const gameOverScreen = document.getElementById('gameOverScreen');
+        const levelClearScreen = document.getElementById('levelClearScreen');
+        const scoreBoard = document.getElementById('scoreBoard');
+        const uiScore = document.getElementById('uiScore');
+        const uiTime = document.getElementById('uiTime');
+        const uiHighScore = document.getElementById('uiHighScore');
+        const uiLevel = document.getElementById('uiLevel');
+        const uiTargetScore = document.getElementById('uiTargetScore');
+        const finalScore = document.getElementById('finalScore');
+        const finalHighScore = document.getElementById('finalHighScore');
+        const clearLevelText = document.getElementById('clearLevelText');
+        const clearScoreText = document.getElementById('clearScoreText');
+
+        // 調整 Canvas 尺寸
+        function resize() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+        window.addEventListener('resize', resize);
+        resize();
+
+        // 動物設定表
+        const TARGET_CONFIG = {
+            // 可射擊目標 (存活時間 timeAlive 增加 500ms，延長瞄準時間)
+            rabbit: { emoji: '🐰', points: 20, speedX: 180, hp: 1, baseSize: 45, timeAlive: 2500, bounce: true, isPenalty: false },
+            fox:    { emoji: '🦊', points: 15, speedX: 160, hp: 1, baseSize: 55, timeAlive: 3000, bounce: false, isPenalty: false },
+            deer:   { emoji: '🦌', points: 20, speedX: 120, hp: 1, baseSize: 70, timeAlive: 3500, bounce: false, isPenalty: false },
+            boar:   { emoji: '🐗', points: 30, speedX: 90,  hp: 2, baseSize: 65, timeAlive: 4000, bounce: false, isPenalty: false },
+            bear:   { emoji: '🐻', points: 50, speedX: 130, hp: 3, baseSize: 90, timeAlive: 5000, bounce: false, isPenalty: false },
+            // 不可射擊/保育類目標
+            owl:    { emoji: '🦉', points: -30, speedX: 100, hp: 1, baseSize: 55, timeAlive: 3500, bounce: false, isPenalty: true },
+            raccoon:{ emoji: '🦝', points: -50, speedX: 130, hp: 1, baseSize: 50, timeAlive: 2800, bounce: false, isPenalty: true },
+            peacock:{ emoji: '🦚', points: -80, speedX: 30,  hp: 1, baseSize: 80, timeAlive: 6000, bounce: false, isPenalty: true }
+        };
+
+        // 遊戲狀態變數
+        let gameState = 'START'; // START, PLAYING, GAMEOVER, LEVEL_CLEAR
+        let currentLevel = 1;
+        let currentTargetScore = 150;
+        let score = 0;
+        let highScore = localStorage.getItem('forestHunterHighScore') || 0;
+        let timeLeft = 30;
+        let gameTimer = 0;
+        let spawnTimer = 0;
+        let lastFrameTime = 0;
+
+        let targets = [];
+        let bushes = [];
+        let particles = [];
+        let arrows = [];
+
+        uiHighScore.textContent = highScore;
+
+        // Web Audio API 設定
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        let audioCtx;
+
+        function initAudio() {
+            if (!audioCtx) {
+                audioCtx = new AudioContext();
+            }
+            if (audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+        }
+
+        function playSound(type) {
+            if (!audioCtx) return;
+            const osc = audioCtx.createOscillator();
+            const gainNode = audioCtx.createGain();
+            osc.connect(gainNode);
+            gainNode.connect(audioCtx.destination);
+
+            const now = audioCtx.currentTime;
+
+            if (type === 'shoot') {
+                // 弓弦聲 (快速降低頻率)
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(300, now);
+                osc.frequency.exponentialRampToValueAtTime(50, now + 0.1);
+                gainNode.gain.setValueAtTime(0.5, now);
+                gainNode.gain.exponentialRampToValueAtTime(0.01, now + 0.1);
+                osc.start(now);
+                osc.stop(now + 0.1);
+            } else if (type === 'hit') {
+                // 擊中得分音效
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(800, now);
+                osc.frequency.setValueAtTime(1200, now + 0.05);
+                gainNode.gain.setValueAtTime(0.3, now);
+                gainNode.gain.exponentialRampToValueAtTime(0.01, now + 0.2);
+                osc.start(now);
+                osc.stop(now + 0.2);
+            } else if (type === 'hit_armor') {
+                // 擊中厚皮動物 (野豬/熊的非致命一擊)
+                osc.type = 'square';
+                osc.frequency.setValueAtTime(150, now);
+                gainNode.gain.setValueAtTime(0.4, now);
+                gainNode.gain.exponentialRampToValueAtTime(0.01, now + 0.15);
+                osc.start(now);
+                osc.stop(now + 0.15);
+            } else if (type === 'error') {
+                // 扣分/失誤音效
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(150, now);
+                osc.frequency.linearRampToValueAtTime(50, now + 0.3);
+                gainNode.gain.setValueAtTime(0.5, now);
+                gainNode.gain.linearRampToValueAtTime(0.01, now + 0.3);
+                osc.start(now);
+                osc.stop(now + 0.3);
+            } else if (type === 'gameover') {
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(400, now);
+                osc.frequency.linearRampToValueAtTime(200, now + 0.5);
+                osc.frequency.linearRampToValueAtTime(100, now + 1.0);
+                gainNode.gain.setValueAtTime(0.5, now);
+                gainNode.gain.linearRampToValueAtTime(0.01, now + 1.0);
+                osc.start(now);
+                osc.stop(now + 1.0);
+            } else if (type === 'jumpscare') {
+                // 恐怖突發巨響 (兩組振盪器製造刺耳和低沉的吼叫聲)
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(150, now);
+                osc.frequency.exponentialRampToValueAtTime(20, now + 0.8);
+                
+                const osc2 = audioCtx.createOscillator();
+                osc2.type = 'square';
+                osc2.frequency.setValueAtTime(300, now);
+                osc2.frequency.exponentialRampToValueAtTime(40, now + 0.8);
+                osc2.connect(gainNode);
+                osc2.start(now);
+                osc2.stop(now + 0.8);
+
+                gainNode.gain.setValueAtTime(1, now);
+                gainNode.gain.exponentialRampToValueAtTime(0.01, now + 0.8);
+                osc.start(now);
+                osc.stop(now + 0.8);
+            }
+        }
+
+        // 場景基礎物件，用於 Y 軸排序
+        class SceneObject {
+            constructor() {
+                this.y = 0;
+            }
+            draw(ctx) {}
+        }
+
+        class Target extends SceneObject {
+            constructor() {
+                super();
+                // 提高可射擊動物機率 (總計 85%)，降低保育類動物機率 (總計 15%)
+                const rand = Math.random();
+                if (rand < 0.30) this.type = 'rabbit';      // 30%
+                else if (rand < 0.50) this.type = 'fox';    // 20%
+                else if (rand < 0.65) this.type = 'deer';   // 15%
+                else if (rand < 0.75) this.type = 'boar';   // 10%
+                else if (rand < 0.85) this.type = 'bear';   // 10%
+                else if (rand < 0.92) this.type = 'owl';    // 7%
+                else if (rand < 0.97) this.type = 'raccoon';// 5%
+                else this.type = 'peacock';                 // 3%
+
+                const config = TARGET_CONFIG[this.type];
+                this.emoji = config.emoji;
+                this.points = config.points;
+                this.maxHp = config.hp;
+                this.hp = config.hp;
+                this.timeAlive = config.timeAlive + Math.random() * 1000;
+                this.age = 0;
+                this.isPenalty = config.isPenalty;
+                
+                // 【立體透視核心】決定 Y 軸，越大代表越近
+                const minY = canvas.height * 0.35;
+                const maxY = canvas.height * 0.80;
+                this.y = minY + Math.random() * (maxY - minY);
+                
+                // 計算深度係數 (0 = 最遠, 1 = 最近)
+                this.depth = (this.y - minY) / (maxY - minY);
+                
+                // 近大遠小、近快遠慢
+                const scaleFactor = 0.5 + (this.depth * 1.2); 
+                // 適配手機螢幕寬度
+                const screenRatio = canvas.width < 768 ? 0.7 : (canvas.width > 1200 ? 1 : canvas.width / 1200);
+                this.size = config.baseSize * scaleFactor * screenRatio; 
+                
+                // 根據關卡提升速度 (每關增加 10% 速度，原為 15%，減緩速度變快的壓力)
+                const levelSpeedMultiplier = 1 + (currentLevel - 1) * 0.10;
+
+                this.x = Math.random() * (canvas.width - this.size);
+                this.vx = (Math.random() > 0.5 ? 1 : -1) * config.speedX * scaleFactor * levelSpeedMultiplier;
+                this.vy = 0;
+                this.bounce = config.bounce;
+                this.baseY = this.y;
+
+                this.state = 'spawning'; 
+                this.scale = 0; 
+            }
+
+            update(dt) {
+                if (this.state === 'dead') return;
+
+                this.age += dt * 1000;
+
+                // 生成動畫
+                if (this.state === 'spawning') {
+                    this.scale += dt * 4;
+                    if (this.scale >= 1) {
+                        this.scale = 1;
+                        this.state = 'active';
+                    }
+                } 
+                // 存活狀態
+                else if (this.state === 'active') {
+                    this.x += this.vx * dt;
+                    
+                    // 邊界反彈
+                    if (this.x < 0 || this.x > canvas.width - this.size) {
+                        this.vx *= -1;
+                        this.x = Math.max(0, Math.min(this.x, canvas.width - this.size));
+                    }
+
+                    // 兔子跳躍效果
+                    if (this.bounce) {
+                        this.y = this.baseY - Math.abs(Math.sin(this.age / 150) * this.size * 0.5);
+                    }
+
+                    // 超時消失
+                    if (this.age > this.timeAlive) {
+                        this.state = 'despawning';
+                        
+                        // 【新增機制】棕熊存活到超時未死，觸發貼臉 Jump Scare
+                        if (this.type === 'bear') {
+                            triggerJumpScare();
+                        }
+                    }
+                } 
+                // 消失動畫
+                else if (this.state === 'despawning') {
+                    this.scale -= dt * 4;
+                    if (this.scale <= 0) {
+                        this.state = 'dead';
+                    }
+                }
+            }
+
+            draw(ctx) {
+                if (this.state === 'dead') return;
+
+                ctx.save();
+                ctx.translate(this.x + this.size/2, this.y + this.size/2);
+                ctx.scale(this.scale, this.scale);
+                
+                // 多段血量的受傷濾鏡
+                if (this.type === 'bear' && this.hp < this.maxHp) {
+                    if (this.hp === 2) ctx.filter = 'sepia(0.8) hue-rotate(-20deg) saturate(2)';
+                    if (this.hp === 1) ctx.filter = 'sepia(1) hue-rotate(-50deg) saturate(3)';
+                } else if (this.type === 'boar' && this.hp === 1) {
+                    ctx.filter = 'sepia(1) hue-rotate(50deg) saturate(2)';
+                }
+
+                // 陰影立體感
+                ctx.shadowColor = 'rgba(0, 0, 0, 0.5)';
+                ctx.shadowBlur = 10 * (0.5 + this.depth);
+                ctx.shadowOffsetY = 5 * (0.5 + this.depth);
+
+                ctx.font = `${this.size}px Arial`;
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                
+                // 根據速度鏡像翻轉 (面朝移動方向)
+                if (this.vx > 0) {
+                     ctx.scale(-1, 1);
+                }
+                
+                ctx.fillText(this.emoji, 0, 0);
+                ctx.restore();
+            }
+        }
+
+        class Bush extends SceneObject {
+            constructor() {
+                super();
+                const types = ['🌿', '🌾', '🌲', '🌳', '🪴'];
+                this.emoji = types[Math.floor(Math.random() * types.length)];
+                
+                const minY = canvas.height * 0.35;
+                const maxY = canvas.height * 0.85;
+                this.y = minY + Math.random() * (maxY - minY);
+                this.depth = (this.y - minY) / (maxY - minY);
+                
+                const baseSize = 80 + Math.random() * 40;
+                const scaleFactor = 0.5 + (this.depth * 1.5);
+                const screenRatio = canvas.width < 768 ? 0.7 : (canvas.width > 1200 ? 1 : canvas.width / 1200);
+                this.size = baseSize * scaleFactor * screenRatio;
+                
+                this.x = Math.random() * (canvas.width - this.size);
+            }
+
+            draw(ctx) {
+                ctx.save();
+                ctx.translate(this.x + this.size/2, this.y + this.size/2);
+                
+                ctx.shadowColor = 'rgba(0, 0, 0, 0.6)';
+                ctx.shadowBlur = 15 * (0.5 + this.depth);
+                ctx.shadowOffsetY = 8 * (0.5 + this.depth);
+
+                ctx.font = `${this.size}px Arial`;
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.filter = 'brightness(0.7) contrast(1.2)'; // 讓草叢顏色深一點融入環境
+                ctx.fillText(this.emoji, 0, 0);
+                ctx.restore();
+            }
+        }
+
+        class Particle {
+            constructor(x, y, text, color) {
+                this.x = x;
+                this.y = y;
+                this.text = text;
+                this.color = color;
+                this.life = 1.0;
+                this.vy = -50 - Math.random() * 50;
+                this.vx = (Math.random() - 0.5) * 40;
+            }
+            update(dt) {
+                this.x += this.vx * dt;
+                this.y += this.vy * dt;
+                this.life -= dt * 1.2;
+            }
+            draw(ctx) {
+                if (this.life <= 0) return;
+                ctx.save();
+                ctx.globalAlpha = this.life;
+                ctx.fillStyle = this.color;
+                ctx.font = 'bold 28px sans-serif';
+                ctx.textAlign = 'center';
+                
+                ctx.shadowColor = 'black';
+                ctx.shadowBlur = 4;
+                ctx.shadowOffsetX = 2;
+                ctx.shadowOffsetY = 2;
+
+                ctx.fillText(this.text, this.x, this.y);
+                ctx.restore();
+            }
+        }
+
+        class Arrow {
+            constructor(targetX, targetY) {
+                // 箭頭從畫面正下方中央發射
+                this.startX = canvas.width / 2;
+                this.startY = canvas.height;
+                this.endX = targetX;
+                this.endY = targetY;
+                this.life = 1.0;
+            }
+            update(dt) {
+                this.life -= dt * 4; // 箭影很快消失
+            }
+            draw(ctx) {
+                if (this.life <= 0) return;
+                ctx.save();
+                ctx.globalAlpha = this.life;
+                ctx.beginPath();
+                ctx.moveTo(this.startX, this.startY);
+                ctx.lineTo(this.endX, this.endY);
+                // 繪製半透明白色的氣流殘影
+                ctx.strokeStyle = 'rgba(255, 255, 255, 0.8)';
+                ctx.lineWidth = 3;
+                ctx.stroke();
+                ctx.restore();
+            }
+        }
+
+        function initBushes() {
+            bushes = [];
+            const numBushes = Math.floor(canvas.width / 150) + Math.random() * 5;
+            for(let i=0; i<numBushes; i++) {
+                bushes.push(new Bush());
+            }
+        }
+
+        function drawBackground() {
+            // 天空
+            const skyGradient = ctx.createLinearGradient(0, 0, 0, canvas.height * 0.5);
+            skyGradient.addColorStop(0, '#4facfe');
+            skyGradient.addColorStop(1, '#00f2fe');
+            ctx.fillStyle = skyGradient;
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // 太陽
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.8)';
+            ctx.beginPath();
+            ctx.arc(canvas.width * 0.8, canvas.height * 0.2, 50, 0, Math.PI * 2);
+            ctx.fill();
+
+            // 遠山
+            ctx.fillStyle = '#2d6a4f';
+            ctx.beginPath();
+            ctx.moveTo(0, canvas.height * 0.5);
+            ctx.quadraticCurveTo(canvas.width * 0.2, canvas.height * 0.3, canvas.width * 0.5, canvas.height * 0.5);
+            ctx.quadraticCurveTo(canvas.width * 0.8, canvas.height * 0.4, canvas.width, canvas.height * 0.55);
+            ctx.lineTo(canvas.width, canvas.height);
+            ctx.lineTo(0, canvas.height);
+            ctx.fill();
+
+            // 地面丘陵
+            ctx.fillStyle = '#40916c';
+            ctx.beginPath();
+            ctx.moveTo(0, canvas.height * 0.6);
+            ctx.quadraticCurveTo(canvas.width * 0.5, canvas.height * 0.5, canvas.width, canvas.height * 0.65);
+            ctx.lineTo(canvas.width, canvas.height);
+            ctx.lineTo(0, canvas.height);
+            ctx.fill();
+
+            // 近景草地
+            ctx.fillStyle = '#52b788';
+            ctx.beginPath();
+            ctx.moveTo(0, canvas.height * 0.75);
+            ctx.quadraticCurveTo(canvas.width * 0.5, canvas.height * 0.7, canvas.width, canvas.height * 0.8);
+            ctx.lineTo(canvas.width, canvas.height);
+            ctx.lineTo(0, canvas.height);
+            ctx.fill();
+        }
+
+        function drawForegroundFraming() {
+            // 在畫面兩側畫一些樹幹和葉子做前景框
+            ctx.save();
+            ctx.font = '120px Arial';
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'top';
+            ctx.filter = 'brightness(0.5) blur(2px)';
+            ctx.fillText('🌲', -40, -20);
+            ctx.fillText('🌿', -20, canvas.height - 100);
+            
+            ctx.textAlign = 'right';
+            ctx.fillText('🌳', canvas.width + 40, -20);
+            ctx.fillText('🌿', canvas.width + 20, canvas.height - 150);
+            ctx.restore();
+        }
+
+        function spawnTarget() {
+            // 控制場上最大數量 (隨關卡增加，最多 12 隻)
+            const maxTargets = Math.min(8 + Math.floor(currentLevel / 2), 12);
+            if (targets.length < maxTargets) {
+                targets.push(new Target());
+            }
+            // 隨機下一次生成的間隔，隨關卡變短 (變快出怪)
+            const levelSpawnMultiplier = Math.max(0.4, 1 - (currentLevel - 1) * 0.1);
+            spawnTimer = (0.8 + Math.random() * 1.2) * levelSpawnMultiplier;
+        }
+
+        function triggerFlashRed() {
+            gameContainer.classList.remove('flash-red');
+            void gameContainer.offsetWidth; // 觸發重繪 (Reflow)
+            gameContainer.classList.add('flash-red');
+        }
+
+        function triggerJumpScare() {
+            playSound('jumpscare');
+            const jsScreen = document.getElementById('jumpScareScreen');
+            const jsImage = document.getElementById('jumpScareImage');
+            
+            jsScreen.classList.remove('hidden');
+            jsImage.classList.remove('jumpscare-active');
+            void jsImage.offsetWidth; // 觸發重繪 (Reflow)
+            jsImage.classList.add('jumpscare-active');
+            
+            // 嚴重扣分懲罰
+            updateScore(-50);
+            particles.push(new Particle(canvas.width / 2, canvas.height / 2, "BEAR ATTACK! -50", '#ef4444'));
+
+            setTimeout(() => {
+                jsScreen.classList.add('hidden');
+            }, 800);
+        }
+
+        function updateScore(points) {
+            score += points;
+            if (score < 0) score = 0; // 最低0分
+            uiScore.textContent = score;
+            
+            // 即時更新最高分
+            if (score > highScore) {
+                highScore = score;
+                uiHighScore.textContent = highScore;
+                localStorage.setItem('forestHunterHighScore', highScore);
+            }
+        }
+
+        function handleClick(e) {
+            if (gameState !== 'PLAYING') return;
+            
+            // 處理點擊座標 (支援滑鼠與觸控)
+            const rect = canvas.getBoundingClientRect();
+            const clientX = e.type === 'touchstart' ? e.touches[0].clientX : e.clientX;
+            const clientY = e.type === 'touchstart' ? e.touches[0].clientY : e.clientY;
+            
+            const clickX = clientX - rect.left;
+            const clickY = clientY - rect.top;
+
+            playSound('shoot');
+            arrows.push(new Arrow(clickX, clickY));
+
+            let hitAnything = false;
+
+            // 從後往前判斷點擊，確保點到的是最前面的目標
+            // 注意：要先對 targets 用 y 軸排序來找最前面的
+            let sortedTargets = [...targets].filter(t => t.state === 'active').sort((a, b) => b.y - a.y);
+
+            for (let i = 0; i < sortedTargets.length; i++) {
+                let target = sortedTargets[i];
+                
+                // 簡單的圓形碰撞偵測
+                const centerX = target.x + target.size / 2;
+                const centerY = target.y + target.size / 2;
+                const radius = target.size / 2;
+                
+                const dist = Math.hypot(clickX - centerX, clickY - centerY);
+                
+                if (dist < radius) {
+                    hitAnything = true;
+                    target.hp--;
+
+                    if (target.hp <= 0) {
+                        target.state = 'despawning';
+                        
+                        if (target.isPenalty) {
+                            playSound('error');
+                            triggerFlashRed();
+                            updateScore(target.points);
+                            particles.push(new Particle(centerX, centerY, target.points, '#ef4444'));
+                        } else {
+                            playSound('hit');
+                            updateScore(target.points);
+                            particles.push(new Particle(centerX, centerY, `+${target.points}`, '#4ade80'));
+                        }
+                    } else {
+                        // 擊中厚皮，但還沒死
+                        playSound('hit_armor');
+                        particles.push(new Particle(centerX, centerY, "Hit!", '#fbbf24'));
+                    }
+                    break; // 一箭只能射中一個目標
+                }
+            }
+
+            if (!hitAnything) {
+                playSound('error'); // 沒射中任何東西
+                particles.push(new Particle(clickX, clickY, "Miss!", '#9ca3af'));
+            }
+        }
+
+        canvas.addEventListener('mousedown', handleClick);
+        canvas.addEventListener('touchstart', (e) => {
+            e.preventDefault(); // 防止滾動
+            handleClick(e);
+        }, {passive: false});
+
+        function gameLoop(timestamp) {
+            if (lastFrameTime === 0) lastFrameTime = timestamp;
+            const dt = (timestamp - lastFrameTime) / 1000; // 轉換為秒
+            lastFrameTime = timestamp;
+
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            drawBackground();
+
+            if (gameState === 'PLAYING') {
+                // 更新時間
+                gameTimer += dt;
+                if (gameTimer >= 1) {
+                    gameTimer = 0;
+                    timeLeft--;
+                    uiTime.textContent = timeLeft + 's';
+                    
+                    // 快結束時變紅
+                    if (timeLeft <= 5) {
+                        uiTime.classList.remove('text-orange-300');
+                        uiTime.classList.add('text-red-500', 'animate-pulse');
+                    }
+
+                    if (timeLeft <= 0) {
+                        // 判斷是否達成通關目標分數
+                        if (score >= currentTargetScore) {
+                            levelClear();
+                        } else {
+                            endGame();
+                        }
+                    }
+                }
+
+                // 生成目標
+                spawnTimer -= dt;
+                if (spawnTimer <= 0) {
+                    spawnTarget();
+                }
+
+                // 更新物件
+                targets.forEach(t => t.update(dt));
+                particles.forEach(p => p.update(dt));
+                arrows.forEach(a => a.update(dt));
+
+                // 移除死亡物件
+                targets = targets.filter(t => t.state !== 'dead');
+                particles = particles.filter(p => p.life > 0);
+                arrows = arrows.filter(a => a.life > 0);
+            }
+
+            // 【景深渲染】將動物與草叢混合排序後繪製
+            let renderQueue = [...targets, ...bushes];
+            renderQueue.sort((a, b) => a.y - b.y);
+            renderQueue.forEach(obj => obj.draw(ctx));
+
+            drawForegroundFraming();
+
+            // 箭影與分數特效畫在最上層
+            arrows.forEach(a => a.draw(ctx));
+            particles.forEach(p => p.draw(ctx));
+
+            requestAnimationFrame(gameLoop);
+        }
+
+        function startGame() {
+            initAudio(); // 初始化音效引擎
+            
+            gameState = 'PLAYING';
+            currentLevel = 1;
+            score = 0;
+            currentTargetScore = 100; // 第一關通關目標下調為 100 分 (原為 150)
+            
+            startLevelLogic();
+        }
+
+        function startLevelLogic() {
+            gameState = 'PLAYING';
+            timeLeft = 30; // 每關都是 30 秒
+            targets = [];
+            particles = [];
+            arrows = [];
+            initBushes();
+            
+            gameTimer = 0;
+            spawnTimer = 0;
+            
+            uiScore.textContent = score;
+            uiLevel.textContent = `Level ${currentLevel}`;
+            uiTargetScore.textContent = `目標: ${currentTargetScore}`;
+            
+            uiTime.textContent = timeLeft + 's';
+            uiTime.classList.remove('text-red-500', 'animate-pulse');
+            uiTime.classList.add('text-orange-300');
+            
+            startScreen.classList.add('hidden');
+            gameOverScreen.classList.add('hidden');
+            levelClearScreen.classList.add('hidden');
+            scoreBoard.classList.remove('hidden');
+        }
+
+        function levelClear() {
+            gameState = 'LEVEL_CLEAR';
+            playSound('hit'); 
+            
+            clearLevelText.textContent = `Level ${currentLevel} 完成！`;
+            clearScoreText.textContent = score;
+            
+            levelClearScreen.classList.remove('hidden');
+        }
+
+        function goToNextLevel() {
+            currentLevel++;
+            // 每過一關，目標分數疊加增加幅度下調 (降低通關門檻)
+            currentTargetScore += 100 + (currentLevel * 10); 
+            startLevelLogic();
+        }
+
+        function endGame() {
+            gameState = 'GAMEOVER';
+            playSound('gameover');
+            
+            finalScore.textContent = score;
+            finalHighScore.textContent = highScore;
+            
+            gameOverScreen.classList.remove('hidden');
+        }
+
+        document.getElementById('startBtn').addEventListener('click', startGame);
+        document.getElementById('restartBtn').addEventListener('click', startGame);
+        document.getElementById('nextLevelBtn').addEventListener('click', goToNextLevel);
+
+        // 啟動主迴圈
+        requestAnimationFrame(gameLoop);
+    </script>
+</body>
+</html>

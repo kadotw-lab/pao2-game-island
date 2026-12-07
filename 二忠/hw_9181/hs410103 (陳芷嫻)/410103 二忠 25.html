@@ -1,0 +1,1024 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Neon Runner: Cyber Dash</title>
+    <style>
+        :root {
+            --bg-color: #0d1117; /* 護眼深邃暗色背景 */
+            --dark-blue: #1e3a8a; /* 深藍色 (玩家/UI主色) */
+            --soft-blue: #60a5fa; /* 柔和藍色 (邊框/高亮) */
+            --burgundy: #7f1d1d; /* 酒紅色 (障礙物) */
+            --dark-purple: #4c1d95; /* 深紫色 (衝刺能量) */
+            --muted-gold: #b45309; /* 暗金色 (金幣) */
+            --text-main: #cbd5e1; /* 柔和灰白字體 */
+        }
+        
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-main);
+            font-family: 'Courier New', Courier, monospace;
+            overflow: hidden;
+            width: 100vw;
+            height: 100vh;
+            touch-action: none; /* Prevent scroll on touch */
+        }
+
+        #game-container {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+        }
+
+        #ui-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 10;
+            pointer-events: none; /* Let clicks pass through to canvas when playing */
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            padding: 20px;
+        }
+
+        /* HUD */
+        .hud-top {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            font-size: 1.2rem;
+            font-weight: bold;
+            text-shadow: 0 0 5px var(--soft-blue);
+        }
+
+        .hud-left, .hud-right { display: flex; flex-direction: column; gap: 10px; }
+        .hud-right { text-align: right; }
+
+        /* Energy Bar */
+        .energy-container {
+            width: 150px;
+            height: 15px;
+            border: 2px solid var(--dark-purple);
+            border-radius: 8px;
+            overflow: hidden;
+            box-shadow: 0 0 5px var(--dark-purple);
+            margin-top: 5px;
+            position: relative;
+        }
+        .energy-fill {
+            height: 100%;
+            width: 0%;
+            background-color: var(--dark-purple);
+            box-shadow: 0 0 8px var(--dark-purple);
+            transition: width 0.1s linear;
+        }
+        .energy-text {
+            position: absolute;
+            width: 100%;
+            text-align: center;
+            font-size: 0.7rem;
+            line-height: 15px;
+            color: #fff;
+            mix-blend-mode: overlay;
+        }
+
+        /* Screens (Menu, Game Over) */
+        .screen {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(13, 17, 23, 0.9);
+            backdrop-filter: blur(5px);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            pointer-events: auto;
+            z-index: 20;
+            transition: opacity 0.3s ease;
+        }
+        
+        .hidden { opacity: 0; pointer-events: none; }
+
+        h1 {
+            font-size: 4rem;
+            color: transparent;
+            -webkit-text-stroke: 2px var(--soft-blue);
+            text-shadow: 0 0 10px var(--dark-blue), 0 0 20px var(--dark-blue);
+            margin-bottom: 10px;
+            text-align: center;
+            text-transform: uppercase;
+            font-style: italic;
+        }
+
+        h2 {
+            font-size: 2.5rem;
+            color: var(--burgundy);
+            text-shadow: 0 0 10px var(--burgundy);
+            margin-bottom: 20px;
+        }
+
+        .instructions {
+            text-align: center;
+            line-height: 1.8;
+            margin-bottom: 40px;
+            font-size: 1.1rem;
+            color: var(--text-main);
+            background: rgba(30, 58, 138, 0.1);
+            padding: 20px;
+            border: 1px solid var(--dark-blue);
+            border-radius: 10px;
+            box-shadow: inset 0 0 15px rgba(30, 58, 138, 0.2);
+        }
+        .instructions span { color: var(--soft-blue); font-weight: bold; }
+        .instructions .purple { color: #8b5cf6; } /* Slightly brighter purple for legibility */
+
+        button {
+            padding: 15px 40px;
+            font-size: 1.5rem;
+            font-family: inherit;
+            font-weight: bold;
+            color: var(--text-main);
+            background-color: var(--dark-blue);
+            border: 1px solid var(--soft-blue);
+            border-radius: 5px;
+            cursor: pointer;
+            box-shadow: 0 0 10px var(--dark-blue);
+            transition: all 0.2s ease;
+            text-transform: uppercase;
+        }
+        button:hover {
+            transform: scale(1.05);
+            box-shadow: 0 0 15px var(--soft-blue);
+            background-color: var(--soft-blue);
+            color: var(--bg-color);
+        }
+        
+        .stats-board {
+            display: flex;
+            gap: 30px;
+            margin-bottom: 30px;
+            font-size: 1.5rem;
+        }
+        .stat-item { text-align: center; }
+        .stat-value { font-size: 2rem; font-weight: bold; margin-top: 10px; text-shadow: 0 0 8px var(--muted-gold); }
+
+        @media (max-width: 768px) {
+            h1 { font-size: 2.5rem; }
+            .instructions { font-size: 0.9rem; }
+            button { font-size: 1.2rem; padding: 12px 30px; }
+        }
+    </style>
+</head>
+<body>
+
+    <div id="game-container">
+        <canvas id="gameCanvas"></canvas>
+        
+        <!-- HUD Layer -->
+        <div id="ui-layer">
+            <div class="hud-top">
+                <div class="hud-left">
+                    <div id="scoreDisplay">分數: 0</div>
+                    <div id="coinDisplay">金幣: 0</div>
+                    <div class="energy-container">
+                        <div class="energy-fill" id="energyFill"></div>
+                        <div class="energy-text">衝刺能量</div>
+                    </div>
+                </div>
+                <div class="hud-right">
+                    <div id="highScoreDisplay">最高分: 0</div>
+                    <div id="speedDisplay" style="font-size: 0.8rem; color: #888;">速度: 1.0x</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Start Menu -->
+        <div id="startScreen" class="screen">
+            <h1>霓虹跑酷<br>賽博衝刺</h1>
+            <div class="instructions">
+                <p><span>[空白鍵] / 點擊/上滑</span> : 跳躍 (支援二段跳)</p>
+                <p><span>[方向鍵下] / 下滑</span> : 滑行 / 閃避</p>
+                <p><span class="purple">[D 鍵] / 右滑</span> : 駭客衝刺 (需滿能量)</p>
+                <br>
+                <p>收集 <span style="color:var(--muted-gold);">暗金數據</span> 獲得分數。</p>
+                <p>收集 <span class="purple">深紫晶體</span> 累積衝刺能量。</p>
+                <p>避開 <span style="color:var(--burgundy);">酒紅故障障礙</span>。</p>
+            </div>
+            <button id="startBtn">系統啟動 (開始)</button>
+        </div>
+
+        <!-- Game Over Screen -->
+        <div id="gameOverScreen" class="screen hidden">
+            <h2>系統故障 (遊戲結束)</h2>
+            <div class="stats-board">
+                <div class="stat-item">
+                    <div>分數</div>
+                    <div class="stat-value" id="finalScore" style="color: var(--soft-blue);">0</div>
+                </div>
+                <div class="stat-item">
+                    <div>金幣</div>
+                    <div class="stat-value" id="finalCoins" style="color: var(--muted-gold);">0</div>
+                </div>
+            </div>
+            <button id="restartBtn">重新啟動 (再玩一次)</button>
+        </div>
+    </div>
+
+    <script>
+        // --- System Variables ---
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        let cw, ch;
+        
+        // UI Elements
+        const startScreen = document.getElementById('startScreen');
+        const gameOverScreen = document.getElementById('gameOverScreen');
+        const scoreDisplay = document.getElementById('scoreDisplay');
+        const coinDisplay = document.getElementById('coinDisplay');
+        const highScoreDisplay = document.getElementById('highScoreDisplay');
+        const energyFill = document.getElementById('energyFill');
+        const speedDisplay = document.getElementById('speedDisplay');
+        const finalScore = document.getElementById('finalScore');
+        const finalCoins = document.getElementById('finalCoins');
+
+        // Game State
+        let STATE = 'MENU'; // MENU, PLAYING, GAMEOVER
+        let animationId;
+        let lastTime = 0;
+        
+        // Game Metrics
+        let score = 0;
+        let coins = 0;
+        let highScore = localStorage.getItem('neonRunnerHighScore') || 0;
+        let gameSpeed = 8; // 提升基礎速度 (原本是 5)
+        let speedMultiplier = 1;
+        let groundY; // Ground level
+
+        // Audio Context (Initialized on first interaction)
+        let audioCtx;
+        
+        highScoreDisplay.innerText = `最高分: ${Math.floor(highScore)}`;
+
+        // Resize Canvas to fit screen
+        function resizeCanvas() {
+            cw = window.innerWidth;
+            ch = window.innerHeight;
+            canvas.width = cw;
+            canvas.height = ch;
+            groundY = ch - (ch * 0.2); // Ground is at 80% of screen height
+        }
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        // --- Web Audio API Synth Engine ---
+        function initAudio() {
+            if (!audioCtx) {
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            }
+            if (audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+        }
+
+        function playSound(type) {
+            if (!audioCtx) return;
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            
+            const now = audioCtx.currentTime;
+            
+            if (type === 'jump') {
+                osc.type = 'square';
+                osc.frequency.setValueAtTime(150, now);
+                osc.frequency.exponentialRampToValueAtTime(300, now + 0.1);
+                gain.gain.setValueAtTime(0.1, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.1);
+                osc.start(now);
+                osc.stop(now + 0.1);
+            } else if (type === 'coin') {
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(800, now);
+                osc.frequency.setValueAtTime(1200, now + 0.05);
+                gain.gain.setValueAtTime(0.1, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.1);
+                osc.start(now);
+                osc.stop(now + 0.1);
+            } else if (type === 'energy') {
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(400, now);
+                osc.frequency.linearRampToValueAtTime(800, now + 0.1);
+                gain.gain.setValueAtTime(0.1, now);
+                gain.gain.linearRampToValueAtTime(0.01, now + 0.1);
+                osc.start(now);
+                osc.stop(now + 0.1);
+            } else if (type === 'dash') {
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(200, now);
+                osc.frequency.linearRampToValueAtTime(800, now + 0.3);
+                gain.gain.setValueAtTime(0.2, now);
+                gain.gain.linearRampToValueAtTime(0, now + 0.5);
+                osc.start(now);
+                osc.stop(now + 0.5);
+            } else if (type === 'crash') {
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(100, now);
+                osc.frequency.exponentialRampToValueAtTime(10, now + 0.3);
+                gain.gain.setValueAtTime(0.3, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.3);
+                
+                // Add noise
+                const noise = audioCtx.createBufferSource();
+                const buffer = audioCtx.createBuffer(1, audioCtx.sampleRate * 0.3, audioCtx.sampleRate);
+                const data = buffer.getChannelData(0);
+                for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+                noise.buffer = buffer;
+                
+                const noiseFilter = audioCtx.createBiquadFilter();
+                noiseFilter.type = 'lowpass';
+                noiseFilter.frequency.value = 1000;
+                
+                noise.connect(noiseFilter);
+                noiseFilter.connect(gain);
+                noise.start(now);
+                
+                osc.start(now);
+                osc.stop(now + 0.3);
+            }
+        }
+
+        
+        // --- Game Entities ---
+        
+        // Background Grid (Synthwave Perspective effect)
+        class BackgroundLayer {
+            constructor() {
+                this.gridOffset = 0;
+            }
+            update(speed) {
+                this.gridOffset += speed * 0.5;
+                if (this.gridOffset > 40) this.gridOffset = 0; // Reset based on grid size
+            }
+            draw(ctx) {
+                // Horizon line
+                ctx.beginPath();
+                ctx.moveTo(0, groundY);
+                ctx.lineTo(cw, groundY);
+                ctx.strokeStyle = '#4c1d95';
+                ctx.lineWidth = 2;
+                ctx.shadowBlur = 5;
+                ctx.shadowColor = '#4c1d95';
+                ctx.stroke();
+                
+                // Perspective Grid
+                ctx.beginPath();
+                const center = cw / 2;
+                for (let i = -10; i <= 10; i++) {
+                    ctx.moveTo(center, groundY);
+                    ctx.lineTo(center + i * 200, ch);
+                }
+                
+                // Horizontal moving lines
+                for (let i = 0; i < 15; i++) {
+                    let y = groundY + Math.pow(i, 2.5) + this.gridOffset;
+                    if (y < ch) {
+                        ctx.moveTo(0, y);
+                        ctx.lineTo(cw, y);
+                    }
+                }
+                ctx.strokeStyle = 'rgba(30, 58, 138, 0.4)';
+                ctx.lineWidth = 1;
+                ctx.shadowBlur = 3;
+                ctx.shadowColor = '#1e3a8a';
+                ctx.stroke();
+                ctx.shadowBlur = 0; // Reset
+            }
+        }
+
+        class Player {
+            constructor() {
+                this.width = 30;
+                this.originalHeight = 60;
+                this.slideHeight = 30;
+                this.height = this.originalHeight;
+                this.x = cw * 0.1; // 10% from left
+                this.y = groundY - this.height;
+                this.vy = 0;
+                this.gravity = 0.85; // 增強重力，讓下落更俐落 (原本是 0.6)
+                this.jumpForce = -15; // 增強跳躍力道以對抗重力 (原本是 -12)
+                this.jumps = 0;
+                this.maxJumps = 2;
+                
+                this.isSliding = false;
+                this.slideTimer = 0;
+                this.maxSlideTime = 40; // frames
+                
+                this.isDashing = false;
+                this.dashTimer = 0;
+                this.maxDashTime = 60;
+                this.energy = 0;
+                this.maxEnergy = 100;
+                
+                this.trail = [];
+            }
+
+            jump() {
+                if (this.isDashing) return; // Cannot jump while dashing
+                if (this.isSliding) {
+                    this.stopSlide();
+                }
+                if (this.jumps < this.maxJumps) {
+                    this.vy = this.jumpForce;
+                    this.jumps++;
+                    playSound('jump');
+                    createParticles(this.x + this.width/2, this.y + this.height, '#60a5fa', 5);
+                }
+            }
+
+            slide() {
+                if (!this.isSliding && this.y + this.height >= groundY - 1 && !this.isDashing) {
+                    this.isSliding = true;
+                    this.height = this.slideHeight;
+                    this.y = groundY - this.height;
+                    this.slideTimer = this.maxSlideTime;
+                }
+            }
+            
+            stopSlide() {
+                this.isSliding = false;
+                this.height = this.originalHeight;
+                this.y -= (this.originalHeight - this.slideHeight); // Adjust pos upwards
+            }
+
+            dash() {
+                if (this.energy >= this.maxEnergy && !this.isDashing) {
+                    this.isDashing = true;
+                    this.energy = 0;
+                    this.dashTimer = this.maxDashTime;
+                    this.vy = 0; // Stop falling during dash initialization
+                    if(this.isSliding) this.stopSlide();
+                    playSound('dash');
+                    updateEnergyUI();
+                }
+            }
+
+            addEnergy(amount) {
+                if(!this.isDashing) {
+                    this.energy = Math.min(this.energy + amount, this.maxEnergy);
+                    updateEnergyUI();
+                }
+            }
+
+            update() {
+                // Gravity
+                this.vy += this.gravity;
+                this.y += this.vy;
+
+                // Dash logic
+                if (this.isDashing) {
+                    this.dashTimer--;
+                    this.vy = 0; // hover slightly
+                    this.y = groundY - this.originalHeight - 20; // Dash fixed height
+                    if (this.dashTimer <= 0) {
+                        this.isDashing = false;
+                    }
+                    // Trail effect during dash
+                    if (frameCount % 2 === 0) {
+                        this.trail.push({x: this.x, y: this.y, w: this.width, h: this.height, alpha: 1});
+                    }
+                }
+
+                // Slide logic
+                if (this.isSliding) {
+                    this.slideTimer--;
+                    if (this.slideTimer <= 0) {
+                        this.stopSlide();
+                    }
+                    if (frameCount % 3 === 0) {
+                        createParticles(this.x + this.width/2, groundY, '#60a5fa', 1);
+                    }
+                }
+
+                // Ground Collision
+                if (this.y + this.height >= groundY) {
+                    this.y = groundY - this.height;
+                    this.vy = 0;
+                    this.jumps = 0;
+                }
+
+                // Update trail fading
+                for (let i = 0; i < this.trail.length; i++) {
+                    this.trail[i].alpha -= 0.05;
+                }
+                this.trail = this.trail.filter(t => t.alpha > 0);
+            }
+
+            draw(ctx) {
+                // Draw trail
+                for (let t of this.trail) {
+                    ctx.fillStyle = `rgba(96, 165, 250, ${t.alpha * 0.4})`;
+                    ctx.shadowBlur = 5;
+                    ctx.shadowColor = '#60a5fa';
+                    ctx.fillRect(t.x, t.y, t.w, t.h);
+                }
+
+                ctx.shadowBlur = 8;
+                ctx.lineWidth = 2;
+                
+                if (this.isDashing) {
+                    ctx.fillStyle = '#cbd5e1';
+                    ctx.shadowColor = '#4c1d95';
+                    // Arrow shape for dash
+                    ctx.beginPath();
+                    ctx.moveTo(this.x, this.y);
+                    ctx.lineTo(this.x + this.width + 20, this.y + this.height/2);
+                    ctx.lineTo(this.x, this.y + this.height);
+                    ctx.closePath();
+                    ctx.fill();
+                    
+                    // Dash aura
+                    ctx.strokeStyle = '#4c1d95';
+                    ctx.strokeRect(this.x - Math.random()*5, this.y - Math.random()*5, this.width + 10, this.height + 10);
+
+                } else {
+                    ctx.fillStyle = 'rgba(30, 58, 138, 0.4)';
+                    ctx.strokeStyle = '#60a5fa';
+                    ctx.shadowColor = '#60a5fa';
+                    ctx.fillRect(this.x, this.y, this.width, this.height);
+                    ctx.strokeRect(this.x, this.y, this.width, this.height);
+                    
+                    // Inner details (cyber look)
+                    ctx.beginPath();
+                    ctx.moveTo(this.x + 5, this.y + 5);
+                    ctx.lineTo(this.x + this.width - 5, this.y + 5);
+                    ctx.moveTo(this.x + 5, this.y + this.height - 5);
+                    ctx.lineTo(this.x + this.width - 5, this.y + this.height - 5);
+                    ctx.stroke();
+                }
+                
+                ctx.shadowBlur = 0; // reset
+            }
+        }
+
+        class Obstacle {
+            constructor(type, speed) {
+                this.type = type; // 'ground', 'air'
+                this.width = type === 'ground' ? 30 + Math.random() * 20 : 40;
+                this.height = type === 'ground' ? 40 + Math.random() * 30 : 20;
+                this.x = cw;
+                if (this.type === 'ground') {
+                    this.y = groundY - this.height;
+                } else {
+                    this.y = groundY - 70 - Math.random() * 40; // Air obstacle height
+                }
+                this.speed = speed;
+                this.markedForDeletion = false;
+            }
+            update() {
+                this.x -= this.speed;
+                if (this.x + this.width < 0) this.markedForDeletion = true;
+            }
+            draw(ctx) {
+                ctx.fillStyle = 'rgba(127, 29, 29, 0.6)';
+                ctx.strokeStyle = '#991b1b';
+                ctx.shadowBlur = 8;
+                ctx.shadowColor = '#7f1d1d';
+                ctx.lineWidth = 2;
+                
+                if (this.type === 'ground') {
+                    // Spike shape
+                    ctx.beginPath();
+                    ctx.moveTo(this.x, this.y + this.height);
+                    ctx.lineTo(this.x + this.width/2, this.y);
+                    ctx.lineTo(this.x + this.width, this.y + this.height);
+                    ctx.closePath();
+                    ctx.fill();
+                    ctx.stroke();
+                } else {
+                    // Drone shape
+                    ctx.fillRect(this.x, this.y, this.width, this.height);
+                    ctx.strokeRect(this.x, this.y, this.width, this.height);
+                    // Blinking red light
+                    if (frameCount % 10 < 5) {
+                        ctx.fillStyle = '#f87171';
+                        ctx.fillRect(this.x + this.width/2 - 2, this.y + this.height/2 - 2, 4, 4);
+                    }
+                }
+                ctx.shadowBlur = 0;
+            }
+        }
+
+        class Collectible {
+            constructor(type, speed, overrideY = null) {
+                this.type = type; // 'coin', 'energy'
+                this.size = 15;
+                this.x = cw;
+                // Generate sine wave pattern or fixed height
+                this.y = overrideY !== null ? overrideY : groundY - 20 - Math.random() * 100;
+                this.speed = speed;
+                this.markedForDeletion = false;
+                this.angle = 0;
+                this.baseY = this.y;
+            }
+            update(playerIsDashing, playerX, playerY) {
+                this.x -= this.speed;
+                
+                // Hover effect
+                this.angle += 0.1;
+                this.y = this.baseY + Math.sin(this.angle) * 5;
+
+                // Magnet effect during dash
+                if (playerIsDashing) {
+                    const dx = playerX - this.x;
+                    const dy = playerY - this.y;
+                    const dist = Math.hypot(dx, dy);
+                    if (dist < 400) { // Magnet radius
+                        this.x += dx * 0.1;
+                        this.y += dy * 0.1;
+                    }
+                }
+
+                if (this.x + this.size < 0) this.markedForDeletion = true;
+            }
+            draw(ctx) {
+                ctx.save();
+                ctx.translate(this.x + this.size/2, this.y + this.size/2);
+                ctx.rotate(this.angle * 0.5);
+                ctx.lineWidth = 2;
+                ctx.shadowBlur = 6;
+                
+                if (this.type === 'coin') {
+                    ctx.strokeStyle = '#b45309';
+                    ctx.shadowColor = '#b45309';
+                    // Diamond shape
+                    ctx.beginPath();
+                    ctx.moveTo(0, -this.size);
+                    ctx.lineTo(this.size, 0);
+                    ctx.lineTo(0, this.size);
+                    ctx.lineTo(-this.size, 0);
+                    ctx.closePath();
+                    ctx.stroke();
+                } else if (this.type === 'energy') {
+                    ctx.strokeStyle = '#6b21a8';
+                    ctx.shadowColor = '#4c1d95';
+                    // Hexagon
+                    ctx.beginPath();
+                    for (let i = 0; i < 6; i++) {
+                        ctx.lineTo(this.size * Math.cos(i * Math.PI / 3), this.size * Math.sin(i * Math.PI / 3));
+                    }
+                    ctx.closePath();
+                    ctx.stroke();
+                }
+                ctx.restore();
+            }
+        }
+
+        class Particle {
+            constructor(x, y, color, velocityMult = 1) {
+                this.x = x;
+                this.y = y;
+                this.color = color;
+                this.size = Math.random() * 3 + 1;
+                this.vx = (Math.random() - 0.5) * 10 * velocityMult;
+                this.vy = (Math.random() - 0.5) * 10 * velocityMult;
+                this.life = 1;
+                this.decay = Math.random() * 0.05 + 0.02;
+            }
+            update() {
+                this.x += this.vx;
+                this.y += this.vy;
+                this.life -= this.decay;
+            }
+            draw(ctx) {
+                ctx.globalAlpha = Math.max(0, this.life);
+                ctx.fillStyle = this.color;
+                ctx.shadowBlur = 5;
+                ctx.shadowColor = this.color;
+                ctx.fillRect(this.x, this.y, this.size, this.size);
+                ctx.globalAlpha = 1;
+                ctx.shadowBlur = 0;
+            }
+        }
+
+        // --- Game Globals ---
+        let player;
+        let bgLayer;
+        let obstacles = [];
+        let collectibles = [];
+        let particles = [];
+        let frameCount = 0;
+        let spawnTimer = 0;
+
+        function createParticles(x, y, color, count, velocityMult = 1) {
+            for (let i = 0; i < count; i++) {
+                particles.push(new Particle(x, y, color, velocityMult));
+            }
+        }
+
+        function updateEnergyUI() {
+            const percentage = (player.energy / player.maxEnergy) * 100;
+            energyFill.style.width = `${percentage}%`;
+            if (percentage >= 100) {
+                energyFill.style.boxShadow = "0 0 10px var(--soft-blue), 0 0 20px var(--dark-purple)";
+                energyFill.style.backgroundColor = "var(--soft-blue)";
+            } else {
+                energyFill.style.boxShadow = "0 0 8px var(--dark-purple)";
+                energyFill.style.backgroundColor = "var(--dark-purple)";
+            }
+        }
+
+        
+        // Input Handling
+        let touchStartX = 0;
+        let touchStartY = 0;
+
+        function handleInput(type) {
+            if (STATE !== 'PLAYING') return;
+            if (type === 'jump') player.jump();
+            if (type === 'slide') player.slide();
+            if (type === 'dash') player.dash();
+        }
+
+        // Keyboard
+        window.addEventListener('keydown', (e) => {
+            if (e.code === 'Space' || e.code === 'ArrowUp') handleInput('jump');
+            if (e.code === 'ArrowDown') handleInput('slide');
+            if (e.code === 'KeyD') handleInput('dash');
+            
+            // Prevent default scrolling
+            if(['Space', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault();
+        });
+
+        window.addEventListener('keyup', (e) => {
+            if (e.code === 'ArrowDown') player.stopSlide();
+        });
+
+        // Touch Events
+        window.addEventListener('touchstart', (e) => {
+            touchStartX = e.changedTouches[0].screenX;
+            touchStartY = e.changedTouches[0].screenY;
+        }, {passive: false});
+
+        window.addEventListener('touchend', (e) => {
+            if (STATE !== 'PLAYING') return;
+            const touchEndX = e.changedTouches[0].screenX;
+            const touchEndY = e.changedTouches[0].screenY;
+            const dx = touchEndX - touchStartX;
+            const dy = touchEndY - touchStartY;
+
+            if (Math.abs(dx) > Math.abs(dy)) {
+                // Horizontal Swipe
+                if (dx > 50) handleInput('dash'); // Swipe right
+            } else {
+                // Vertical Swipe or Tap
+                if (dy < -30) handleInput('jump'); // Swipe up
+                else if (dy > 30) handleInput('slide'); // Swipe down
+                else handleInput('jump'); // Tap
+            }
+            player.stopSlide(); // Ensure slide stops after touch ends if not holding
+        }, {passive: false});
+
+
+        
+        function initGame() {
+            player = new Player();
+            bgLayer = new BackgroundLayer();
+            obstacles = [];
+            collectibles = [];
+            particles = [];
+            score = 0;
+            coins = 0;
+            gameSpeed = 8; // 同步重置基礎速度
+            speedMultiplier = 1;
+            frameCount = 0;
+            updateEnergyUI();
+            
+            scoreDisplay.innerText = `分數: 0`;
+            coinDisplay.innerText = `金幣: 0`;
+            speedDisplay.innerText = `速度: 1.0x`;
+            
+            STATE = 'PLAYING';
+            startScreen.classList.add('hidden');
+            gameOverScreen.classList.add('hidden');
+            
+            initAudio(); // Required to unlock audio on first interaction
+            
+            if (animationId) cancelAnimationFrame(animationId);
+            lastTime = performance.now();
+            gameLoop(lastTime);
+        }
+
+        function spawnEntities() {
+            spawnTimer--;
+            
+            // Dynamic difficulty: shorter spawn timer as speed increases
+            let currentSpawnThreshold = 100 / speedMultiplier;
+            
+            if (spawnTimer <= 0) {
+                const r = Math.random();
+                let currentSpeed = gameSpeed * speedMultiplier;
+
+                if (r < 0.6) {
+                    // Spawn Obstacle
+                    const type = Math.random() > 0.6 ? 'air' : 'ground';
+                    obstacles.push(new Obstacle(type, currentSpeed));
+                } else if (r < 0.9) {
+                    // Spawn Coin pattern
+                    let baseY = groundY - 30 - Math.random() * 80;
+                    for(let i=0; i<3; i++) {
+                        collectibles.push(new Collectible('coin', currentSpeed, baseY));
+                        baseY -= 20; // diagonal line up
+                    }
+                } else {
+                    // Spawn Energy
+                    collectibles.push(new Collectible('energy', currentSpeed));
+                }
+                spawnTimer = currentSpawnThreshold + Math.random() * 50;
+            }
+        }
+
+        function checkCollisions() {
+            // Player rect for collision
+            const pRect = { x: player.x, y: player.y, w: player.width, h: player.height };
+
+            // Obstacles
+            for (let obs of obstacles) {
+                const oRect = { x: obs.x, y: obs.y, w: obs.width, h: obs.height };
+                
+                // Simple AABB Collision
+                if (pRect.x < oRect.x + oRect.w &&
+                    pRect.x + pRect.w > oRect.x &&
+                    pRect.y < oRect.y + oRect.h &&
+                    pRect.y + pRect.h > oRect.y) {
+                    
+                    if (player.isDashing) {
+                        // Destroy obstacle
+                        obs.markedForDeletion = true;
+                        createParticles(obs.x + obs.width/2, obs.y + obs.height/2, '#7f1d1d', 20, 2);
+                        playSound('crash'); // Sounds more like breaking
+                        score += 50; // Bonus for smashing
+                    } else {
+                        // Game Over
+                        triggerGameOver();
+                        return;
+                    }
+                }
+            }
+
+            // Collectibles
+            for (let item of collectibles) {
+                const iRect = { x: item.x, y: item.y, w: item.size*2, h: item.size*2 };
+                // Enlarge pickup radius slightly
+                if (pRect.x < iRect.x + iRect.w &&
+                    pRect.x + pRect.w > iRect.x - 10 &&
+                    pRect.y < iRect.y + iRect.h &&
+                    pRect.y + pRect.h > iRect.y - 10) {
+                    
+                    item.markedForDeletion = true;
+                if (item.type === 'coin') {
+                    coins++;
+                    score += 10;
+                    coinDisplay.innerText = `金幣: ${coins}`;
+                    playSound('coin');
+                    createParticles(item.x, item.y, '#b45309', 5);
+                } else if (item.type === 'energy') {
+                        player.addEnergy(20);
+                        score += 5;
+                        playSound('energy');
+                        createParticles(item.x, item.y, '#6b21a8', 5);
+                    }
+                }
+            }
+        }
+
+        
+        function triggerGameOver() {
+            STATE = 'GAMEOVER';
+            playSound('crash');
+            createParticles(player.x + player.width/2, player.y + player.height/2, '#60a5fa', 50, 3);
+            
+            // Check Highscore
+            if (score > highScore) {
+                highScore = Math.floor(score);
+                localStorage.setItem('neonRunnerHighScore', highScore);
+                highScoreDisplay.innerText = `最高分: ${highScore}`;
+            }
+
+            // Show UI
+            finalScore.innerText = Math.floor(score);
+            finalCoins.innerText = coins;
+            setTimeout(() => {
+                gameOverScreen.classList.remove('hidden');
+            }, 500);
+        }
+
+        function update(deltaTime) {
+            frameCount++;
+            
+            // Increase speed gradually
+            if (frameCount % 400 === 0) { // 縮短加速間隔 (原本是 600)
+                speedMultiplier += 0.15; // 增加每次加速的幅度 (原本是 0.1)
+                speedDisplay.innerText = `速度: ${speedMultiplier.toFixed(1)}x`;
+            }
+
+            // Score increases by distance
+            score += (gameSpeed * speedMultiplier) * 0.01;
+            scoreDisplay.innerText = `分數: ${Math.floor(score)}`;
+
+            let currentScrollSpeed = gameSpeed * speedMultiplier;
+            bgLayer.update(currentScrollSpeed);
+            player.update();
+            spawnEntities();
+
+            // Update & filter arrays
+            obstacles.forEach(obs => obs.update());
+            collectibles.forEach(item => item.update(player.isDashing, player.x + player.width/2, player.y + player.height/2));
+            particles.forEach(p => p.update());
+
+            obstacles = obstacles.filter(obs => !obs.markedForDeletion);
+            collectibles = collectibles.filter(item => !item.markedForDeletion);
+            particles = particles.filter(p => p.life > 0);
+
+            checkCollisions();
+        }
+
+        function draw() {
+            // Clear and draw background
+            ctx.fillStyle = 'var(--bg-color)';
+            ctx.fillRect(0, 0, cw, ch);
+
+            // Add retro scanline effect using global composite operation occasionally
+            ctx.globalCompositeOperation = 'source-over';
+            
+            bgLayer.draw(ctx);
+
+            // Add blending for neon elements
+            ctx.globalCompositeOperation = 'lighter';
+
+            particles.forEach(p => p.draw(ctx));
+            collectibles.forEach(item => item.draw(ctx));
+            obstacles.forEach(obs => obs.draw(ctx));
+            
+            if (STATE !== 'GAMEOVER') {
+                player.draw(ctx);
+            }
+            
+            ctx.globalCompositeOperation = 'source-over'; // Reset
+        }
+
+        function gameLoop(timestamp) {
+            if (STATE === 'PLAYING') {
+                const deltaTime = timestamp - lastTime;
+                lastTime = timestamp;
+                
+                update(deltaTime);
+                draw();
+                
+                animationId = requestAnimationFrame(gameLoop);
+            } else if (STATE === 'GAMEOVER') {
+                // Continue drawing particles for death effect
+                draw();
+                particles.forEach(p => p.update());
+                particles = particles.filter(p => p.life > 0);
+                if(particles.length > 0) {
+                     animationId = requestAnimationFrame(gameLoop);
+                }
+            }
+        }
+
+        // --- Button Listeners ---
+        document.getElementById('startBtn').addEventListener('click', initGame);
+        document.getElementById('restartBtn').addEventListener('click', initGame);
+
+        // Initial draw for menu background
+        bgLayer = new BackgroundLayer();
+        draw();
+
+    </script>
+</body>
+</html>

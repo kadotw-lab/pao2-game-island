@@ -1,0 +1,963 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>NEON BLOCK PUZZLE 霓虹方塊解謎</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    :root {
+      --bg-gradient: linear-gradient(135deg, #0f1016 0%, #17152b 100%);
+      --text-main: #f0f6ff;
+      --font-main: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      background: var(--bg-gradient);
+      color: var(--text-main);
+      font-family: var(--font-main);
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      touch-action: none; /* 防止手機瀏覽器滑動與縮放 */
+      transition: background 1.5s ease-in-out; /* 新增背景平滑過渡動畫 */
+    }
+
+    #gameCanvas {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+    }
+
+    /* HUD UI */
+    .hud-container {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      padding: 20px 24px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      z-index: 10;
+      pointer-events: none;
+    }
+
+    .score-box {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 12px;
+      padding: 10px 20px;
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      text-align: center;
+      min-width: 120px;
+    }
+
+    .score-label {
+      font-size: 0.75rem;
+      color: #9cb0d0;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      margin-bottom: 2px;
+    }
+
+    .score-value {
+      font-size: 1.8rem;
+      font-weight: 800;
+      color: #fff;
+      text-shadow: 0 0 10px rgba(255, 255, 255, 0.5);
+    }
+
+    .high-score {
+      color: #ffde00;
+      text-shadow: 0 0 10px rgba(255, 222, 0, 0.5);
+    }
+
+    /* 浮動加分文字容器 */
+    #floating-texts {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 20;
+    }
+
+    .float-text {
+      position: absolute;
+      font-weight: 900;
+      font-size: 2rem;
+      color: #fff;
+      text-shadow: 0 0 15px currentColor;
+      animation: floatUp 1s ease-out forwards;
+      transform: translate(-50%, -50%);
+    }
+
+    @keyframes floatUp {
+      0% { opacity: 0; transform: translate(-50%, -50%) scale(0.5); }
+      20% { opacity: 1; transform: translate(-50%, -70%) scale(1.2); }
+      100% { opacity: 0; transform: translate(-50%, -150%) scale(1); }
+    }
+
+    /* Modal Overlay */
+    .modal-overlay {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: rgba(10, 8, 20, 0.85);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      z-index: 50;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.3s ease;
+    }
+
+    .modal-overlay.active {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .modal-content {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(0, 240, 255, 0.2);
+      border-radius: 24px;
+      padding: 40px;
+      text-align: center;
+      transform: scale(0.9);
+      transition: transform 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+      box-shadow: 0 20px 50px rgba(0,0,0,0.5);
+    }
+
+    .modal-overlay.active .modal-content {
+      transform: scale(1);
+    }
+
+    .game-over-title {
+      font-size: 3rem;
+      font-weight: 900;
+      background: linear-gradient(135deg, #ff007f, #ffde00);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      margin-bottom: 20px;
+      filter: drop-shadow(0 0 10px rgba(255,0,127,0.3));
+    }
+
+    .btn-restart {
+      background: linear-gradient(135deg, #00f0ff, #0072ff);
+      color: #000;
+      border: none;
+      padding: 16px 48px;
+      font-size: 1.2rem;
+      font-weight: 800;
+      border-radius: 50px;
+      cursor: pointer;
+      box-shadow: 0 0 20px rgba(0, 240, 255, 0.4);
+      transition: all 0.2s;
+      margin-top: 20px;
+    }
+
+    .btn-restart:active {
+      transform: scale(0.95);
+    }
+
+    .sound-btn {
+      position: absolute;
+      top: 20px;
+      right: 20px;
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.1);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      color: #fff;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      font-size: 1.2rem;
+      z-index: 15;
+      cursor: pointer;
+      pointer-events: auto;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- UI 層 -->
+  <div class="hud-container">
+    <div class="score-box">
+      <div class="score-label">SCORE</div>
+      <div class="score-value" id="current-score">0</div>
+    </div>
+    <!-- 中間救援次數 -->
+    <div style="flex:1; text-align: center;">
+      <div class="score-label" style="color: #FF0055;">RESCUES</div>
+      <div id="rescue-ui" style="font-size: 1.5rem; letter-spacing: 2px; text-shadow: 0 0 10px rgba(255,0,85,0.5);">🍰🍰🍰</div>
+    </div>
+    <div class="score-box">
+      <div class="score-label">BEST</div>
+      <div class="score-value high-score" id="best-score">0</div>
+    </div>
+  </div>
+
+  <button class="sound-btn" id="soundToggle">🔊</button>
+
+  <!-- 漂浮文字容器 -->
+  <div id="floating-texts"></div>
+
+  <!-- 遊戲主畫布 -->
+  <canvas id="gameCanvas"></canvas>
+
+  <!-- 結束選單 -->
+  <div class="modal-overlay" id="gameOverModal">
+    <div class="modal-content">
+      <div class="game-over-title">NO MOVES</div>
+      <div style="color:#9cb0d0; margin-bottom: 8px;">Final Score</div>
+      <div class="score-value" id="final-score" style="font-size: 3.5rem; margin-bottom: 30px;">0</div>
+      <button class="btn-restart" id="restartBtn">TRY AGAIN</button>
+    </div>
+  </div>
+
+  <script>
+    class AudioEngine {
+      constructor() {
+        this.ctx = null;
+        this.muted = false;
+      }
+      init() {
+        if (!this.ctx) {
+          const AudioContext = window.AudioContext || window.webkitAudioContext;
+          this.ctx = new AudioContext();
+        }
+        if (this.ctx.state === 'suspended') this.ctx.resume();
+      }
+      playTone(freq, type, duration, vol=0.1) {
+        if (this.muted || !this.ctx) return;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, this.ctx.currentTime);
+        gain.gain.setValueAtTime(vol, this.ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + duration);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start();
+        osc.stop(this.ctx.currentTime + duration);
+      }
+      playPickup() { this.playTone(600, 'sine', 0.1, 0.1); }
+      playDrop() { this.playTone(300, 'triangle', 0.15, 0.15); }
+      playError() { this.playTone(150, 'sawtooth', 0.2, 0.15); }
+      playClear(combo) {
+        const baseFreq = 440 * Math.pow(1.05946, (combo-1) * 3);
+        this.playTone(baseFreq, 'square', 0.3, 0.1);
+        setTimeout(() => this.playTone(baseFreq * 1.5, 'sine', 0.4, 0.1), 100);
+      }
+      playGameOver() {
+        this.playTone(200, 'sawtooth', 0.8, 0.2);
+        setTimeout(() => this.playTone(150, 'sawtooth', 1.0, 0.2), 300);
+      }
+      
+      playLevelUp() {
+        const freqs = [440, 554, 659, 880]; // A大調琶音，帶有勝利感
+        freqs.forEach((f, i) => {
+          setTimeout(() => this.playTone(f, 'square', 0.15, 0.1), i * 120);
+        });
+      }
+    }
+    const audio = new AudioEngine();
+
+    // 矩陣 1 表示實體區塊，0 表示空缺
+    // 配合 8x8 網格，重新加入 4 格長條與 3x3 實體方塊
+    const SHAPE_DEFS = [
+      { id: 0, color: '#FF0055', emoji: '🍰', m: [[1]] },                                      // 1x1 (蛋糕 - 救援專用)
+      { id: 1, color: '#00CCFF', emoji: '🧊', m: [[1,1],[1,1]] },                              // 2x2 (冰塊)
+      { id: 2, color: '#00FF99', emoji: '🍏', m: [[1,1]] },                                    // 2x1 H (青蘋果)
+      { id: 3, color: '#FF00FF', emoji: '🍬', m: [[1,1,1]] },                                  // 3x1 H (糖果)
+      { id: 4, color: '#FFDE00', emoji: '🧀', m: [[1],[1]] },                                  // 1x2 V (起司)
+      { id: 5, color: '#3366FF', emoji: '💎', m: [[1],[1],[1]] },                              // 1x3 V (鑽石)
+      { id: 6, color: '#FF6600', emoji: '🧱', m: [[1,0],[1,1]] },                              // Small L 1 (磚頭)
+      { id: 7, color: '#FF6600', emoji: '🧱', m: [[0,1],[1,1]] },                              // Small L 2
+      { id: 8, color: '#00FA9A', emoji: '🍀', m: [[1,1],[1,0]] },                              // Small L 3 (幸運草)
+      { id: 9, color: '#00FA9A', emoji: '🍀', m: [[1,1],[0,1]] },                              // Small L 4
+      { id: 10,color: '#BF00FF', emoji: '🍩', m: [[1,0,0],[1,0,0],[1,1,1]] },                  // Big L 1 (甜甜圈)
+      { id: 11,color: '#BF00FF', emoji: '🍩', m: [[0,0,1],[0,0,1],[1,1,1]] },                  // Big L 2
+      { id: 12,color: '#FF1493', emoji: '🌸', m: [[1,1,1],[1,0,0],[1,0,0]] },                  // Big L 3 (櫻花)
+      { id: 13,color: '#FF1493', emoji: '🌸', m: [[1,1,1],[0,0,1],[0,0,1]] },                  // Big L 4
+      { id: 14,color: '#FF3333', emoji: '🍓', m: [[1,1,1,1]] },                                // 4x1 H (草莓)
+      { id: 15,color: '#8A2BE2', emoji: '🍆', m: [[1],[1],[1],[1]] },                          // 1x4 V (茄子)
+      { id: 16,color: '#FFD700', emoji: '👑', m: [[1,1,1],[1,1,1],[1,1,1]] }                   // 3x3 Solid (皇冠)
+    ];
+
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    
+    let width, height;
+    const GRID_SIZE = 8; // 修改為 8x8
+    let cellSize = 0;
+    let boardX = 0, boardY = 0;
+    
+    // 遊戲狀態
+    let grid = Array(GRID_SIZE).fill().map(() => Array(GRID_SIZE).fill(null));
+    let score = 0;
+    let bestScore = parseInt(localStorage.getItem('neon_block_best')) || 0;
+    let isGameOver = false;
+    let currentCombo = 0;
+    
+    // 降低了主題解鎖的分數門檻，讓玩家更快體驗背景變換
+    const THEMES = [
+      { score: 0,    bg: 'linear-gradient(135deg, #0f1016 0%, #17152b 100%)', name: 'NEON NIGHT' },
+      { score: 200,  bg: 'linear-gradient(135deg, #1f0b2a 0%, #321028 100%)', name: 'CYBER SUNSET' },
+      { score: 500,  bg: 'linear-gradient(135deg, #0b222a 0%, #10322b 100%)', name: 'TOXIC MATRIX' },
+      { score: 1000, bg: 'linear-gradient(135deg, #2a110b 0%, #321d10 100%)', name: 'INFERNO' },
+      { score: 2000, bg: 'linear-gradient(135deg, #2a250b 0%, #322f10 100%)', name: 'GOLDEN ERA' },
+      { score: 4000, bg: 'linear-gradient(135deg, #050505 0%, #111111 100%)', name: 'THE VOID' }
+    ];
+    let currentThemeIndex = 0;
+    let rescueChances = 3; // 新增：全局救援次數限制
+    
+    // 底部 Tray (裝載3個可選積木)
+    let trayShapes = [null, null, null];
+    let trayCenters = []; // 3 個槽位的中心座標 {x, y}
+    
+    // 拖曳狀態
+    let activeShape = null; // 正在被拖曳的形狀物件
+    let activeSlotIndex = -1;
+    let pointerX = 0, pointerY = 0;
+    let dragOffsetX = 0, dragOffsetY = 0;
+
+    // 特效粒子
+    let particles = [];
+    let poppingCells = []; // 紀錄正在消除閃爍的格子
+
+    function resize() {
+      width = window.innerWidth;
+      height = window.innerHeight;
+      canvas.width = width;
+      canvas.height = height;
+
+      // 決定網格大小 (取寬高的較小值來適應)
+      // 稍微放大棋盤最大寬度以適應 8x8
+      const maxBoardWidth = Math.min(width * 0.9, 450); 
+      cellSize = maxBoardWidth / GRID_SIZE;
+      
+      boardX = (width - maxBoardWidth) / 2;
+      boardY = height * 0.15; // 棋盤距離上方 15%
+
+      // 計算底部 Tray 的三個槽位座標
+      const trayY = boardY + maxBoardWidth + (height - (boardY + maxBoardWidth)) * 0.45;
+      const slotWidth = width / 3;
+      trayCenters = [
+        { x: slotWidth * 0.5, y: trayY },
+        { x: slotWidth * 1.5, y: trayY },
+        { x: slotWidth * 2.5, y: trayY }
+      ];
+
+      // 重繪或更新現有托盤形狀的位置
+      trayShapes.forEach((s, idx) => {
+        if(s && s !== activeShape) {
+          s.x = trayCenters[idx].x;
+          s.y = trayCenters[idx].y;
+        }
+      });
+    }
+    window.addEventListener('resize', resize);
+
+    class Shape {
+      constructor(def, slotIndex) {
+        this.def = def;
+        this.m = def.m;
+        this.color = def.color;
+        this.emoji = def.emoji;
+        this.rows = this.m.length;
+        this.cols = this.m[0].length;
+        
+        // 在槽位中的大小比例
+        this.baseScale = 0.55; 
+        this.scale = this.baseScale;
+        
+        // 絕對中心座標
+        this.x = trayCenters[slotIndex].x;
+        this.y = trayCenters[slotIndex].y;
+      }
+
+      // 畫出此形狀
+      draw(ctx, isGhost = false, overrideX = null, overrideY = null) {
+        const drawX = overrideX !== null ? overrideX : this.x;
+        const drawY = overrideY !== null ? overrideY : this.y;
+        
+        const cs = cellSize * this.scale;
+        const totalW = this.cols * cs;
+        const totalH = this.rows * cs;
+        
+        const startX = drawX - totalW / 2;
+        const startY = drawY - totalH / 2;
+
+        ctx.save();
+        if (isGhost) {
+          ctx.globalAlpha = 0.4;
+          // Ghost piece renders exactly at grid scale (scale=1)
+        } else if (this === activeShape) {
+          // 正在拖曳的形狀加點陰影
+          ctx.shadowColor = 'rgba(0,0,0,0.5)';
+          ctx.shadowBlur = 15;
+          ctx.shadowOffsetY = 10;
+        }
+
+        for (let r = 0; r < this.rows; r++) {
+          for (let c = 0; c < this.cols; c++) {
+            if (this.m[r][c] === 1) {
+              this.drawBlock(ctx, startX + c * cs, startY + r * cs, cs, this.color, this.emoji);
+            }
+          }
+        }
+        ctx.restore();
+      }
+
+      // 繪製單一小方塊 (帶有 Emoji 與霓虹外框)
+      drawBlock(ctx, x, y, size, color, emoji) {
+        const pad = size * 0.05;
+        const s = size - pad * 2;
+        
+        // 背景改為半透明，讓中間的物品更凸顯
+        ctx.fillStyle = color + '40'; // 附加 40 的十六進位透明度
+        ctx.beginPath();
+        ctx.roundRect(x + pad, y + pad, s, s, s * 0.2);
+        ctx.fill();
+        
+        // 邊框線條保留科技感與顏色識別
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = color;
+        ctx.stroke();
+
+        // 繪製生活圖案 (Emoji)
+        ctx.fillStyle = '#fff';
+        ctx.font = `${s * 0.65}px "Segoe UI Emoji", "Apple Color Emoji", sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        // y 座標微調 0.05 的比例以確保圖案視覺置中
+        ctx.fillText(emoji, x + size/2, y + size/2 + size * 0.05);
+      }
+    }
+
+    class Particle {
+      constructor(x, y, color) {
+        this.x = x;
+        this.y = y;
+        this.color = color;
+        this.vx = (Math.random() - 0.5) * 10;
+        this.vy = (Math.random() - 0.5) * 10 - 2;
+        this.life = 1.0;
+        this.decay = Math.random() * 0.02 + 0.02;
+        this.size = Math.random() * 6 + 3;
+      }
+      update() {
+        this.x += this.vx;
+        this.y += this.vy;
+        this.life -= this.decay;
+      }
+      draw(ctx) {
+        if(this.life <= 0) return;
+        ctx.globalAlpha = this.life;
+        ctx.fillStyle = this.color;
+        ctx.beginPath();
+        ctx.arc(this.x, this.y, this.size, 0, Math.PI*2);
+        ctx.fill();
+        ctx.globalAlpha = 1.0;
+      }
+    }
+
+    function spawnTrayShapes() {
+      let emptyCount = 0;
+      trayShapes.forEach(s => { if(!s) emptyCount++; });
+      
+      // 只有當三個槽都空了，才重新生成三個
+      if (emptyCount === 3) {
+        for(let i=0; i<3; i++) {
+          // 排除 ID 0 (1x1 方塊) 讓它不會隨機出現，只在必要時作為救援
+          const randIndex = 1 + Math.floor(Math.random() * (SHAPE_DEFS.length - 1));
+          const randDef = SHAPE_DEFS[randIndex];
+          trayShapes[i] = new Shape(randDef, i);
+        }
+      }
+    }
+
+    // 檢查形狀放置在特定 (gridC, gridR) 是否合法
+    function canPlace(shape, gridC, gridR) {
+      for (let r = 0; r < shape.rows; r++) {
+        for (let c = 0; c < shape.cols; c++) {
+          if (shape.m[r][c] === 1) {
+            const tr = gridR + r;
+            const tc = gridC + c;
+            // 越界
+            if (tr < 0 || tr >= GRID_SIZE || tc < 0 || tc >= GRID_SIZE) return false;
+            // 已經有方塊
+            if (grid[tr][tc] !== null) return false;
+          }
+        }
+      }
+      return true;
+    }
+
+    // 將滑鼠/手指的畫面座標轉換為棋盤網格座標 (考慮中心點偏移)
+    function getHoverGridPos(shape) {
+      // shape.x, shape.y 是拖曳時的中心點。我們需要換算形狀的左上角在網格中的相對位置
+      const totalW = shape.cols * cellSize;
+      const totalH = shape.rows * cellSize;
+      
+      const startX = shape.x - totalW / 2;
+      const startY = shape.y - totalH / 2;
+
+      const relativeX = startX - boardX;
+      const relativeY = startY - boardY;
+
+      // 四捨五入找最近的網格交叉點
+      const c = Math.round(relativeX / cellSize);
+      const r = Math.round(relativeY / cellSize);
+
+      return { c, r };
+    }
+
+    function placeShape(shape, gridC, gridR) {
+      let blocksPlaced = 0;
+      for (let r = 0; r < shape.rows; r++) {
+        for (let c = 0; c < shape.cols; c++) {
+          if (shape.m[r][c] === 1) {
+            // 存入物件，包含顏色和表情符號
+            grid[gridR + r][gridC + c] = { color: shape.color, emoji: shape.emoji };
+            blocksPlaced++;
+          }
+        }
+      }
+      
+      addScore(blocksPlaced); // 放置本身也有分數
+      audio.playDrop();
+      trayShapes[activeSlotIndex] = null;
+      activeShape = null;
+      activeSlotIndex = -1;
+
+      checkClears();
+      spawnTrayShapes();
+      
+      // 延遲一點點檢查是否結束，讓特效跑一下
+      setTimeout(checkGameOver, 100);
+    }
+
+    function checkClears() {
+      let rowsToClear = [];
+      let colsToClear = [];
+
+      // 檢查橫列
+      for (let r = 0; r < GRID_SIZE; r++) {
+        let full = true;
+        for (let c = 0; c < GRID_SIZE; c++) {
+          if (grid[r][c] === null) full = false;
+        }
+        if (full) rowsToClear.push(r);
+      }
+
+      // 檢查直行
+      for (let c = 0; c < GRID_SIZE; c++) {
+        let full = true;
+        for (let r = 0; r < GRID_SIZE; r++) {
+          if (grid[r][c] === null) full = false;
+        }
+        if (full) colsToClear.push(c);
+      }
+
+      const totalLines = rowsToClear.length + colsToClear.length;
+      if (totalLines > 0) {
+        currentCombo++;
+        audio.playClear(totalLines + currentCombo);
+        
+        // 收集需要消除的方格，用來做特效
+        let cellsToClear = new Set();
+        rowsToClear.forEach(r => {
+          for(let c=0; c<GRID_SIZE; c++) cellsToClear.add(`${r},${c}`);
+        });
+        colsToClear.forEach(c => {
+          for(let r=0; r<GRID_SIZE; r++) cellsToClear.add(`${r},${c}`);
+        });
+
+        // 轉換為陣列並產生粒子
+        cellsToClear.forEach(key => {
+          const [r, c] = key.split(',').map(Number);
+          const cell = grid[r][c];
+          const color = cell ? cell.color : '#fff'; // 取出顏色用於粒子特效
+          
+          // 產生粒子
+          const cx = boardX + c * cellSize + cellSize/2;
+          const cy = boardY + r * cellSize + cellSize/2;
+          for(let i=0; i<8; i++) particles.push(new Particle(cx, cy, color));
+          
+          // 清除網格
+          grid[r][c] = null;
+        });
+
+        // 計分：基本分 + 連擊加成 + 多線倍率
+        const baseScore = totalLines * totalLines * 50; // 1線=50, 2線=200, 3線=450...
+        const comboMultiplier = 1 + (currentCombo - 1) * 0.5; // 連擊倍率: 1.0x, 1.5x, 2.0x...
+        const lineScore = Math.floor(baseScore * comboMultiplier);
+
+        addScore(lineScore);
+
+        // 顯示分數與特效文字
+        showFloatingText(`+${lineScore}`, boardX + width/2, boardY + height/3, '#00f0ff');
+
+        // 多線消除特效字
+        if (totalLines >= 2) {
+          setTimeout(() => {
+            showFloatingText(`${totalLines} LINES!`, boardX + width/2, boardY + height/3 + 50, '#ffde00');
+          }, 150);
+        }
+
+        // 連擊特效字
+        if (currentCombo >= 2) {
+          setTimeout(() => {
+            showFloatingText(`${currentCombo} COMBO! x${comboMultiplier}`, boardX + width/2, boardY + height/3 - 50, '#ff007f');
+          }, 300);
+        }
+      } else {
+        currentCombo = 0; // 若此次放置沒有消除，則中斷連擊
+      }
+    }
+
+    function checkGameOver() {
+      if (isGameOver) return;
+      
+      // 檢查托盤裡剩下的所有形狀
+      let canMove = false;
+      for (let s of trayShapes) {
+        if (s) {
+          // 檢查這個形狀在網格上是否至少有一個合法的放置位置
+          for (let r = 0; r < GRID_SIZE; r++) {
+            for (let c = 0; c < GRID_SIZE; c++) {
+              if (canPlace(s, c, r)) {
+                canMove = true;
+                break;
+              }
+            }
+            if (canMove) break;
+          }
+        }
+        if (canMove) break;
+      }
+
+      if (!canMove) {
+        // --- 1x1 系統救援機制 (全局次數限制，且全部替換) ---
+        if (rescueChances > 0) {
+          rescueChances--;
+          let replacedCount = 0;
+          for (let i = 0; i < 3; i++) {
+            if (trayShapes[i]) {
+              // 將剩下放不下的所有積木替換成 1x1 蛋糕 (ID: 0)
+              trayShapes[i] = new Shape(SHAPE_DEFS[0], i);
+              replacedCount++;
+            }
+          }
+          if (replacedCount > 0) {
+            updateRescueUI();
+            showFloatingText(`EMERGENCY RESCUE!\n${replacedCount} CAKES DEPLOYED`, width/2, height/2, '#FF0055', 2500, '1.5rem');
+            audio.playLevelUp(); // 播放特殊音效
+            return; // 救援成功，這回合免死，讓玩家繼續遊戲
+          }
+        }
+        // -------------------------------------
+
+        isGameOver = true;
+        audio.playGameOver();
+        document.getElementById('final-score').innerText = score;
+        document.getElementById('gameOverModal').classList.add('active');
+        
+        if (score > bestScore) {
+          bestScore = score;
+          localStorage.setItem('neon_block_best', bestScore);
+          document.getElementById('best-score').innerText = bestScore;
+        }
+      }
+    }
+
+    function updateRescueUI() {
+      const rescueUI = document.getElementById('rescue-ui');
+      if (rescueUI) {
+        rescueUI.innerText = '🍰'.repeat(rescueChances) || '❌';
+      }
+    }
+    
+    updateRescueUI(); // 初始化救援 UI
+
+    function addScore(points) {
+      score += points;
+      document.getElementById('current-score').innerText = score;
+
+      // 檢查是否達成新主題解鎖條件
+      let nextThemeIndex = currentThemeIndex;
+      for(let i = THEMES.length - 1; i >= 0; i--) {
+        if(score >= THEMES[i].score) {
+          nextThemeIndex = i;
+          break;
+        }
+      }
+
+      // 觸發背景變更與特效
+      if(nextThemeIndex !== currentThemeIndex) {
+        currentThemeIndex = nextThemeIndex;
+        document.body.style.background = THEMES[currentThemeIndex].bg;
+        
+        // 在畫面正中央跳出解鎖文字
+        showFloatingText(`THEME UNLOCKED!\n[ ${THEMES[currentThemeIndex].name} ]`, width/2, height/2, '#fff', 2500, '2.5rem');
+        audio.playLevelUp();
+      }
+    }
+
+    function showFloatingText(text, x, y, color='#fff', duration=1000, fontSize='2rem') {
+      const el = document.createElement('div');
+      el.className = 'float-text';
+      el.innerText = text;
+      el.style.left = x + 'px';
+      el.style.top = y + 'px';
+      el.style.color = color;
+      el.style.fontSize = fontSize;
+      el.style.textAlign = 'center';
+      el.style.whiteSpace = 'pre-line'; // 支援換行符號
+      
+      if(duration !== 1000) {
+        el.style.animationDuration = (duration/1000) + 's';
+      }
+      
+      document.getElementById('floating-texts').appendChild(el);
+      
+      setTimeout(() => {
+        el.remove();
+      }, duration);
+    }
+
+    function resetGame() {
+      grid = Array(GRID_SIZE).fill().map(() => Array(GRID_SIZE).fill(null));
+      score = 0;
+      currentCombo = 0;
+      rescueChances = 3;
+      
+      // 重置主題背景
+      currentThemeIndex = 0;
+      document.body.style.background = THEMES[0].bg;
+      
+      document.getElementById('current-score').innerText = score;
+      isGameOver = false;
+      trayShapes = [null, null, null];
+      particles = [];
+      document.getElementById('gameOverModal').classList.remove('active');
+      audio.init();
+      updateRescueUI();
+      spawnTrayShapes();
+    }
+
+    function getEventPos(e) {
+      if (e.touches && e.touches.length > 0) {
+        return { x: e.touches[0].clientX, y: e.touches[0].clientY };
+      }
+      return { x: e.clientX, y: e.clientY };
+    }
+
+    function onPointerDown(e) {
+      if (isGameOver) return;
+      audio.init();
+      
+      const pos = getEventPos(e);
+      const px = pos.x;
+      const py = pos.y;
+
+      // 檢查是否點擊到托盤裡的某個形狀
+      for (let i = 0; i < 3; i++) {
+        const s = trayShapes[i];
+        if (s) {
+          // 簡易點擊碰撞箱檢測 (用槽位中心和大概半徑)
+          const hitRadius = (cellSize * 3) * s.baseScale;
+          const dx = px - trayCenters[i].x;
+          const dy = py - trayCenters[i].y;
+          
+          if (Math.sqrt(dx*dx + dy*dy) < hitRadius) {
+            activeShape = s;
+            activeSlotIndex = i;
+            
+            // 放大為放置的實際大小 1.0
+            activeShape.scale = 1.0;
+            audio.playPickup();
+            
+            // 手機觸控時，將形狀往上偏移避免手指擋住視線
+            const yOffset = e.touches ? -cellSize * 2.5 : -cellSize;
+            
+            dragOffsetX = 0; // 可以紀錄手指在物件上的偏移，這裡直接強制對齊中心體驗更好
+            dragOffsetY = yOffset;
+            
+            activeShape.x = px + dragOffsetX;
+            activeShape.y = py + dragOffsetY;
+            break;
+          }
+        }
+      }
+    }
+
+    function onPointerMove(e) {
+      if (!activeShape) return;
+      // 阻止預設捲動
+      if(e.cancelable) e.preventDefault(); 
+      
+      const pos = getEventPos(e);
+      activeShape.x = pos.x + dragOffsetX;
+      activeShape.y = pos.y + dragOffsetY;
+    }
+
+    function onPointerUp(e) {
+      if (!activeShape) return;
+      
+      const { c, r } = getHoverGridPos(activeShape);
+      
+      if (canPlace(activeShape, c, r)) {
+        // 放下
+        placeShape(activeShape, c, r);
+      } else {
+        // 退回槽位
+        audio.playError();
+        activeShape.scale = activeShape.baseScale;
+        activeShape.x = trayCenters[activeSlotIndex].x;
+        activeShape.y = trayCenters[activeSlotIndex].y;
+        activeShape = null;
+        activeSlotIndex = -1;
+      }
+    }
+
+    // 綁定事件
+    window.addEventListener('mousedown', onPointerDown);
+    window.addEventListener('mousemove', onPointerMove, {passive: false});
+    window.addEventListener('mouseup', onPointerUp);
+    
+    window.addEventListener('touchstart', onPointerDown, {passive: false});
+    window.addEventListener('touchmove', onPointerMove, {passive: false});
+    window.addEventListener('touchend', onPointerUp);
+
+    document.getElementById('restartBtn').addEventListener('click', resetGame);
+    
+    const soundBtn = document.getElementById('soundToggle');
+    soundBtn.addEventListener('click', () => {
+      audio.muted = !audio.muted;
+      soundBtn.innerText = audio.muted ? '🔇' : '🔊';
+    });
+
+    function drawBoard() {
+      // 畫背景網格
+      for (let r = 0; r < GRID_SIZE; r++) {
+        for (let c = 0; c < GRID_SIZE; c++) {
+          const bx = boardX + c * cellSize;
+          const by = boardY + r * cellSize;
+          
+          // 繪製空槽位
+          ctx.fillStyle = 'rgba(255,255,255,0.03)';
+          ctx.beginPath();
+          ctx.roundRect(bx + 1, by + 1, cellSize - 2, cellSize - 2, cellSize*0.1);
+          ctx.fill();
+          
+          // 繪製已放置的方塊
+          const cell = grid[r][c];
+          if (cell) {
+            drawSolidBlock(bx, by, cellSize, cell.color, cell.emoji);
+          }
+        }
+      }
+    }
+
+    // 抽出單獨繪製方塊的函式供網格使用 (包含物品圖案)
+    function drawSolidBlock(x, y, size, color, emoji) {
+        const pad = size * 0.05;
+        const s = size - pad * 2;
+        
+        ctx.fillStyle = color + '40';
+        ctx.beginPath();
+        ctx.roundRect(x + pad, y + pad, s, s, s * 0.2);
+        ctx.fill();
+
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = color;
+        ctx.stroke();
+
+        ctx.fillStyle = '#fff';
+        ctx.font = `${s * 0.65}px "Segoe UI Emoji", "Apple Color Emoji", sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(emoji, x + size/2, y + size/2 + size * 0.05);
+    }
+
+    function render() {
+      ctx.clearRect(0, 0, width, height);
+
+      // 1. 畫棋盤與固定的方塊
+      drawBoard();
+
+      // 2. 如果正在拖曳，畫出預覽落點 (Ghost Piece)
+      if (activeShape) {
+        const { c, r } = getHoverGridPos(activeShape);
+        if (canPlace(activeShape, c, r)) {
+          // 計算對齊網格的實際座標來畫 Ghost
+          const totalW = activeShape.cols * cellSize;
+          const totalH = activeShape.rows * cellSize;
+          
+          // Ghost 座標需要轉換為中心點座標來餵給 draw 函式
+          const ghostStartX = boardX + c * cellSize;
+          const ghostStartY = boardY + r * cellSize;
+          
+          const ghostCenterX = ghostStartX + totalW / 2;
+          const ghostCenterY = ghostStartY + totalH / 2;
+
+          activeShape.draw(ctx, true, ghostCenterX, ghostCenterY);
+        }
+      }
+
+      // 3. 畫底部的托盤形狀 (除了正在拖曳的)
+      trayShapes.forEach(s => {
+        if (s && s !== activeShape) {
+          s.draw(ctx);
+        }
+      });
+
+      // 4. 畫出粒子特效
+      for(let i = particles.length - 1; i >= 0; i--) {
+        particles[i].update();
+        particles[i].draw(ctx);
+        if(particles[i].life <= 0) particles.splice(i, 1);
+      }
+
+      // 5. 將正在拖曳的形狀畫在最上層
+      if (activeShape) {
+        activeShape.draw(ctx);
+      }
+
+      requestAnimationFrame(render);
+    }
+
+    // 啟動遊戲
+    resize();
+    spawnTrayShapes();
+    requestAnimationFrame(render);
+
+  </script>
+</body>
+</html>
